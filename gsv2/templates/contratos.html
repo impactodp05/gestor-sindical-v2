@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Contratos</h1><p>{{ contratos|length }} contrato(s)</p></div><a class="botao" href="/contratos/novo">Novo contrato</a></div>
+<form class="pesquisa" role="search"><input name="q" value="{{ q }}" placeholder="Nome do contrato, apelido, código ou CNPJ do sindicato" aria-label="Pesquisar contratos"><button>Pesquisar</button></form>
+<div class="cartao rolagem">
+{% if contratos %}
+<table><thead><tr><th>Contrato</th><th>Sindicatos vinculados</th><th></th></tr></thead><tbody>
+{% for k in contratos %}<tr><td><b>{{ k.nome }}</b></td>
+<td>{% for v in k.sindicatos %}<a class="selo" href="/sindicatos/{{ v.id }}">{{ v.apelido }}</a> {% endfor %}</td>
+<td><a href="/contratos/{{ k.id }}">Editar</a></td></tr>{% endfor %}
+</tbody></table>
+{% else %}<div class="vazio">{{ 'Nenhum contrato encontrado.' if q else 'Nenhum contrato ainda.' }}</div>{% endif %}
+</div>
+{% endblock %}

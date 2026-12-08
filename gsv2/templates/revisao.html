@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% macro clausula(n) %}{% if n and not editando %}cl. {{ n }}{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro linha_funcao(f) %}
+<tr><td><input name="f_funcao" value="{{ f.funcao }}" aria-label="Função"></td><td><input name="f_cbo" value="{{ f.cbo }}" aria-label="CBO" size="7"></td>
+<td><input name="f_salario" value="{{ f.salario }}" aria-label="Salário" size="10"></td><td><input name="f_clausula" value="{{ f.clausula }}" aria-label="Cláusula" size="4"></td>
+<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+{% endmacro %}
+{% macro linha_beneficio(b) %}
+<tr><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}</td>
+<td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
+<td><select name="b_pago_pela_empresa" aria-label="Pago pela empresa"><option value="">Não informado</option><option value="sim" {{ 'selected' if b.pago_pela_empresa == 'sim' }}>Empresa</option></select></td>
+<td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Parcela do empregado"></td>
+<td><input name="b_observacao" value="{{ b.observacao }}" aria-label="Observação"></td>
+<td><input name="b_clausula" value="{{ b.clausula }}" aria-label="Cláusula" size="4"></td>
+<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+{% endmacro %}
+{% macro linha_contribuicao(c) %}
+<tr><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}</td>
+<td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
+<td><input name="c_valor" value="{{ c.valor }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual }}" aria-label="Percentual" size="4"></td>
+<td><input name="c_mes_desconto" value="{{ c.mes_desconto }}" aria-label="Mês do desconto"></td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
+<td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
+<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+{% endmacro %}
+{% block conteudo %}
+<div class="topo"><div>
+  <h1>{{ 'Editar dados' if editando else 'Revise antes de salvar' }}</h1>
+  <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
+</div></div>
+{% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
+{% for a in dados.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
+{% if not dados.nome_completo and dados.partes %}
+<div class="mensagem atencao">Partes encontradas na CCT: {% for p in dados.partes %}{{ p.nome }} (CNPJ {{ p.cnpj }}){{ '; ' if not loop.last }}{% endfor %}</div>
+{% endif %}
+<form class="revisao" method="post" action="{{ acao }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="cartao"><h2>Identificação</h2>
+    <div class="grade">
+      {% if editando %}
+      <div><label for="cod">Código Domínio</label><input id="cod" name="codigo_dominio" value="{{ dados.sindicato.codigo_dominio }}"></div>
+      <div><label for="ape">Apelido</label><input id="ape" name="apelido" value="{{ dados.sindicato.apelido }}"></div>
+      {% endif %}
+      <div class="larga"><label for="nome">Nome completo do sindicato</label><input id="nome" name="nome_completo" value="{{ dados.nome_completo }}"></div>
+      <div><label for="reg">Registro no MTE</label><input id="reg" name="registro_mte" value="{{ dados.registro_mte }}"></div>
+      <div><label for="vi">Início da vigência</label><input id="vi" name="vigencia_inicio" value="{{ dados.vigencia_inicio }}" placeholder="dd/mm/aaaa"></div>
+      <div><label for="vf">Fim da vigência</label><input id="vf" name="vigencia_fim" value="{{ dados.vigencia_fim }}" placeholder="dd/mm/aaaa"></div>
+      <div><label for="db">Data-base</label><input id="db" name="data_base" value="{{ dados.data_base }}" placeholder="dd/mm"></div>
+      <div class="larga"><label for="mun">Base territorial ({{ dados.municipios|length }} município(s), um por linha)</label><textarea id="mun" name="municipios">{{ dados.municipios|join('\n') }}</textarea></div>
+    </div>
+  </section>
+  <section class="cartao editor"><h2>Benefícios</h2>
+    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>Custeio</th><th>Parcela do empregado</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
+    <tbody>{% for b in dados.beneficios %}{{ linha_beneficio(b) }}{% endfor %}</tbody></table></div>
+    <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
+    <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>
+    <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
+  </section>
+  <section class="cartao editor"><h2>Contribuições</h2>
+    <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th>Valor (R$)</th><th>%</th><th>Mês do desconto</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
+    <tbody>{% for c in dados.contribuicoes %}{{ linha_contribuicao(c) }}{% endfor %}</tbody></table></div>
+    <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>
+    <p><button type="button" class="secundario pequeno" data-adicionar="contrib-t">Adicionar contribuição</button></p>
+  </section>
+  <section class="cartao editor"><h2>Funções e salários ({{ dados.funcoes|length }})</h2>
+    <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th></th></tr></thead>
+    <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f) }}{% endfor %}</tbody></table></div>
+    <template id="funcoes-t-modelo">{{ linha_funcao({}) }}</template>
+    <p><button type="button" class="secundario pequeno" data-adicionar="funcoes-t">Adicionar função</button></p>
+  </section>
+  <section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
+    {% for x in dados.clausulas %}<details><summary>{{ x.numero }}. {{ x.titulo }}</summary><p class="texto">{{ x.texto }}</p></details>{% endfor %}
+  </section>
+  <div class="barra">
+    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar e salvar' }}</button>
+    {% if editando %}<a class="botao secundario" href="/">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
+  </div>
+</form>
+{% endblock %}

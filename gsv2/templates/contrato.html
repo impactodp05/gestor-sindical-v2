@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><h1>{{ 'Editar contrato' if atual else 'Novo contrato' }}</h1></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><label for="nome">Nome do contrato</label><input id="nome" name="nome" value="{{ nome }}" required></p>
+  <p><label>Sindicatos vinculados</label></p>
+  <div class="opcoes">
+    {% for s in sindicatos %}<label><input type="checkbox" name="sindicato" value="{{ s.id }}" {{ 'checked' if s.id in marcados }}>{{ s.apelido }} (código {{ s.codigo_dominio }})</label>
+    {% else %}<p class="suave">Cadastre um sindicato antes.</p>{% endfor %}
+  </div>
+  <p class="acoes"><button>Salvar contrato</button><a class="botao secundario" href="/contratos">Cancelar</a></p>
+</form>
+{% endblock %}

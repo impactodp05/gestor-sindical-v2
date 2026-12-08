@@ -1,0 +1,172 @@
+"""Percurso completo num servidor real, com a leitura do PDF simulada."""
+import http.cookiejar
+import os
+import re
+import socket
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+import pytest
+import uvicorn
+
+from gsv2 import app as aplicacao
+from gsv2 import dados
+
+SENHA = 'senha-de-teste-123'
+CNPJ = '11.222.333/0001-81'
+TEXTO_PDF = b'%PDF-conteudo-que-nao-pode-ser-gravado'
+
+
+def leitura_falsa(conteudo, cnpj):
+    return {
+        'nome_completo': 'SINDICATO DE EXEMPLO', 'partes': [], 'avisos': [],
+        'registro_mte': 'XX000001/2026', 'vigencia_inicio': '01/01/2026', 'vigencia_fim': '31/12/2026',
+        'data_base': '01/01',
+        'base_territorial': {'municipios': ['ÁGUA PRETA/PE'], 'categoria': 'teste', 'clausula': 2},
+        'funcoes': [{'funcao': 'Zelador', 'cbo': '5141', 'salario': '2.000,00', 'clausula': 1}],
+        'beneficios': [{'beneficio': 'PAF', 'itens': [{
+            'clausula': 1, 'titulo': 'PAF', 'valor': '55,77', 'pago_pela_empresa': True, 'conferir': False,
+            'parcela_empregado': {'valor': '51,08', 'opcional': True, 'dependentes': True}}]}],
+        'contribuicoes': [{'clausula': 1, 'tipo': 'NEGOCIAL', 'devido_por': 'empregado', 'conferir': False,
+                           'valores': ['30,00'], 'percentuais': [], 'mes_desconto': 'maio', 'vencimento': ''}],
+        'clausulas': [{'numero': 1, 'ordinal': 'PRIMEIRA', 'titulo': 'FÉRIAS', 'grupo': '',
+                       'texto': '<script>x</script> férias coletivas'}],
+    }
+
+
+class Navegador:
+    def __init__(self, base):
+        self.base = base
+        self.abrir = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())).open
+        self.csrf = ''
+
+    def pedir(self, caminho, campos=None, pdf=None, csrf=True):
+        corpo, cabecalhos = None, {}
+        if campos is not None:
+            itens = list(campos.items()) if isinstance(campos, dict) else list(campos)
+            if csrf:
+                itens.append(('csrf', self.csrf))
+            if pdf:
+                limite = uuid.uuid4().hex
+                partes = [f'--{limite}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode()
+                          for n, v in itens]
+                partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="pdf"; filename="c.pdf"\r\n'
+                              '\r\n'.encode() + pdf + f'\r\n--{limite}--\r\n'.encode())
+                corpo = b''.join(partes)
+                cabecalhos['Content-Type'] = f'multipart/form-data; boundary={limite}'
+            else:
+                corpo = urllib.parse.urlencode(itens).encode()
+        try:
+            r = self.abrir(urllib.request.Request(self.base + caminho, corpo, cabecalhos))
+            status = r.status
+        except urllib.error.HTTPError as e:
+            r, status = e, e.code
+        html = r.read().decode()
+        achou = re.search(r'name="csrf" value="([^"]+)"', html)
+        if achou:
+            self.csrf = achou[1]
+        return status, urllib.parse.urlparse(r.url).path, html
+
+
+@pytest.fixture
+def servidor(tmp_path, monkeypatch):
+    monkeypatch.setattr(aplicacao, 'ler_cct', leitura_falsa)
+    url = os.environ.get('TEST_DATABASE_URL') or f'sqlite:///{tmp_path}/t.db'
+    app = aplicacao.criar_app(url, 'k' * 40, ('admin', SENHA), desenvolvimento=True)
+    if app.state.banco.postgres:
+        with app.state.banco.conectar() as c:
+            c.executar('TRUNCATE contrato_sindicato, contratos, convencoes, sindicatos, rascunhos')
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    porta = s.getsockname()[1]
+    s.close()
+    srv = uvicorn.Server(uvicorn.Config(app, port=porta, log_level='error'))
+    fio = threading.Thread(target=srv.run, daemon=True)
+    fio.start()
+    while not srv.started:
+        time.sleep(0.02)
+    yield app, f'http://127.0.0.1:{porta}'
+    srv.should_exit = True
+    fio.join(5)
+
+
+def logado(base):
+    n = Navegador(base)
+    n.pedir('/entrar')
+    assert n.pedir('/entrar', {'usuario': 'admin', 'senha': SENHA})[1] == '/'
+    n.pedir('/sindicatos/novo')
+    return n
+
+
+def test_sem_login_nao_acessa_e_senha_errada_bloqueia(servidor):
+    _, base = servidor
+    n = Navegador(base)
+    for caminho in ('/', '/contratos', '/sindicatos/novo', '/sindicatos/1', '/convencoes/1/clausulas'):
+        assert n.pedir(caminho)[1] == '/entrar'
+    for _ in range(5):
+        assert n.pedir('/entrar', {'usuario': 'admin', 'senha': 'errada'})[0] == 401
+    assert n.pedir('/entrar', {'usuario': 'admin', 'senha': SENHA})[0] == 429
+
+
+def test_percurso_completo(servidor):
+    app, base = servidor
+    n = logado(base)
+    cadastro = {'codigo_dominio': '99', 'apelido': 'EXEMPLO', 'cnpj': CNPJ}
+
+    assert n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF, csrf=False)[0] == 403
+    assert n.pedir('/sindicatos/novo', {**cadastro, 'cnpj': '11.111.111/1111-11'}, TEXTO_PDF)[0] == 400
+    status, revisao, html = n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF)
+    assert status == 200 and revisao.startswith('/revisao/') and 'SINDICATO DE EXEMPLO' in html
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT id FROM sindicatos')          # nada salvo antes de confirmar
+        assert 'nao-pode-ser-gravado' not in c.um('SELECT dados FROM rascunhos')['dados']
+
+    formulario = [
+        ('acao', 'salvar'), ('nome_completo', 'SINDICATO CORRIGIDO'), ('registro_mte', 'XX000001/2026'),
+        ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
+        ('municipios', 'água preta/pe\nÁGUA PRETA/PE\nXexéu/PE'),
+        ('f_funcao', 'Zelador'), ('f_cbo', '5141'), ('f_salario', '2.000,00'), ('f_clausula', '1'),
+        ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
+        ('b_parcela_empregado', 'R$ 51,08'), ('b_observacao', ''), ('b_clausula', '1'),
+        ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
+        ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '1')]
+    status, painel, html = n.pedir(revisao, formulario)
+    assert status == 200 and painel.startswith('/sindicatos/')
+    assert 'SINDICATO CORRIGIDO' in html and html.count('ÁGUA PRETA/PE') == 1 and 'XEXÉU/PE' in html
+    assert n.pedir(revisao)[0] == 404                          # rascunho apagado
+
+    for termo in ('agua preta', 'zelador', 'corrigido', '11222333000181', 'exemplo'):
+        assert 'SINDICATO CORRIGIDO' in n.pedir('/?q=' + urllib.parse.quote(termo))[2], termo
+    assert 'SINDICATO CORRIGIDO' not in n.pedir('/?q=inexistente')[2]
+
+    cid = re.search(r'/convencoes/(\d+)/clausulas', html)[1]
+    texto = n.pedir(f'/convencoes/{cid}/clausulas?q=ferias')[2]
+    assert 'férias coletivas' in texto and '<script>x</script>' not in texto
+
+    assert n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF)[0] == 400   # não duplica
+    sid = painel.rsplit('/', 1)[1]
+    _, outra, _ = n.pedir(f'/sindicatos/{sid}/importar', {}, TEXTO_PDF)
+    assert 'já está cadastrada' in n.pedir(outra, formulario)[2]
+
+    contrato = [('nome', 'Prefeitura Água Preta'), ('sindicato', sid)]
+    assert n.pedir('/contratos/novo', contrato)[1] == '/contratos'
+    assert 'Já existe' in n.pedir('/contratos/novo', [('nome', 'PREFEITURA AGUA PRETA'), ('sindicato', sid)])[2]
+    assert 'Prefeitura Água Preta' in n.pedir('/contratos?q=exemplo')[2]
+    assert 'Prefeitura Água Preta' in n.pedir(f'/sindicatos/{sid}')[2]
+
+    editar = f'/convencoes/{cid}/editar'
+    n.pedir(editar)
+    novos = dict(codigo_dominio='100', apelido='EXEMPLO NOVO')
+    assert 'Alterações salvas' in n.pedir(editar, formulario + list(novos.items()))[2]
+
+
+def test_regras_de_dados():
+    assert dados.cnpj_valido('62.653.233/0001-40') and not dados.cnpj_valido('62.653.233/0001-41')
+    assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [
+        'ABREU E LIMA/PE', 'ÁGUA PRETA/PE', 'XEXÉU/PE']
+    assert dados.data_iso('31/02/2026') == ''

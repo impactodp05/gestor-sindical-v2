@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titulo %}Gestor Sindical{% endblock %}</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{% block corpo %}
+<div class="casca">
+  <nav class="lateral">
+    <div class="marca">Gestor Sindical<small>Versão 2</small></div>
+    <a href="/" class="{{ 'ativo' if menu == 'sindicatos' }}">Sindicatos</a>
+    <a href="/sindicatos/novo" class="{{ 'ativo' if menu == 'novo' }}">Novo cadastro</a>
+    <a href="/contratos" class="{{ 'ativo' if menu == 'contratos' }}">Contratos</a>
+    <form method="post" action="/sair">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ usuario.usuario }}</span><br><button class="pequeno">Sair</button>
+    </form>
+  </nav>
+  <main>
+    {% if aviso_ok %}<div class="mensagem" role="status">{{ aviso_ok }}</div>{% endif %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+</body>
+</html>

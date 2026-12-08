@@ -1,0 +1,50 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestor Sindical V2 - prévia da leitura</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c2330}
+header{background:#173a5e;color:#fff;padding:12px 20px}main{max-width:1000px;margin:auto;padding:16px}
+nav button{margin:0 6px 8px 0;padding:8px 14px;border:1px solid #173a5e;background:#fff;border-radius:6px;cursor:pointer}
+nav button.on{background:#173a5e;color:#fff}
+section{background:#fff;border-radius:8px;padding:14px 18px;margin:12px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e3e6ea;padding:6px 8px;text-align:left;vertical-align:top}
+.c{background:#fff0c2;border-radius:4px;padding:1px 6px;font-size:12px}.v{color:#777}
+input{width:100%;box-sizing:border-box;padding:9px;font:inherit}details{border-bottom:1px solid #e3e6ea;padding:6px 0}
+details p{white-space:pre-wrap}a{color:#1257a8;cursor:pointer;text-decoration:underline}
+</style>
+<header><b>Gestor Sindical V2</b> — prévia da leitura das CCTs (não é o sistema; nada é gravado)</header>
+<main><nav id="sind"></nav><nav id="abas"></nav><div id="tela"></div></main>
+<script>
+const D=__DADOS__;let s=0,aba='Painel',busca='';
+const e=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const n=t=>String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const cl=x=>x?`<a data-cl="${x}">cl. ${x}</a>`:'';
+const vazio='<span class="v">não encontrado — conferir</span>';
+const tab=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(l=>`<tr>${l.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table>`;
+const nomes=D.map(d=>(d.registro_mte||'').slice(0,2)+' · '+d.nome_completo.slice(0,40));
+function contrib(d,quem,titulo){const emp=quem=='empregado',r=d.contribuicoes.filter(c=>c.devido_por==quem);
+return `<section><h3>${titulo}</h3>${r.length?tab(['Tipo','Valor / percentual',...(emp?['Mês do desconto']:[]),'Vencimento','Cláusula'],r.map(c=>[
+e(c.tipo)+(c.conferir?' <span class="c">conferir quem paga</span>':''),
+[...c.percentuais.map(p=>e(p)+'%'),...c.valores.map(v=>(c.percentuais.length?'teto ':'')+'R$ '+e(v))].join(', ')||vazio,
+...(emp?[e(c.mes_desconto)||vazio]:[]),e(c.vencimento)||vazio,cl(c.clausula)])):'<p>'+vazio+'</p>'}</section>`}
+function painel(d){return `
+<section><h2>${e(d.nome_completo)}</h2>${tab(['Campo','Valor'],[['CNPJ',e(d.cnpj)],['Registro MTE',e(d.registro_mte)],
+['Vigência',e(d.vigencia_inicio)+' a '+e(d.vigencia_fim)],['Data-base',e(d.data_base)]])}
+${d.avisos.map(a=>`<p class="c">${e(a)}</p>`).join('')}</section>
+<section><h3>Benefícios</h3>${tab(['Benefício','Valor e cláusula'],d.beneficios.map(b=>[e(b.beneficio),
+b.itens.length?b.itens.map(i=>`${i.valor?'R$ '+e(i.valor):'sem valor identificado'} (${cl(i.clausula)} ${e(i.titulo)}) ${i.pago_pela_empresa?'<span class="v">· pago pela empresa</span>':''}${i.parcela_empregado?' · <b>empregado: R$ '+e(i.parcela_empregado.valor)+'</b> descontado em folha'+(i.parcela_empregado.dependentes?' (dependentes':' (')+(i.parcela_empregado.opcional?', opcional':'')+')':''} ${i.conferir?'<span class="c">conferir</span>':''}`).join('<br>'):vazio]))}</section>
+${contrib(d,'empregado','Contribuições devidas pelo empregado (descontadas e repassadas ao sindicato)')}
+${contrib(d,'empresa','Contribuições devidas pela empresa')}
+<section><h3>Funções e salários (${d.funcoes.length})</h3>${tab(['Função','CBO','Salário','Cláusula'],d.funcoes.map(f=>[e(f.funcao),e(f.cbo),'R$ '+e(f.salario),cl(f.clausula)]))}</section>
+<section><h3>Base territorial (${d.base_territorial.municipios?.length??d.base_territorial.length})</h3><p>${(d.base_territorial.municipios??d.base_territorial).map(e).join(', ')||vazio}</p></section>`}
+function clausulas(d){return `<section><input id="q" placeholder="Pesquisar nas cláusulas (ex.: ferias, uniforme)" value="${e(busca)}"><div id="lista"></div></section>`}
+function listar(abrir){const q=n(busca);const r=D[s].clausulas.filter(c=>abrir?c.numero==abrir:n(c.titulo+' '+c.texto).includes(q));
+document.getElementById('lista').innerHTML=`<p class="v">${r.length} cláusula(s)</p>`+r.map(c=>`<details ${abrir?'open':''}><summary><b>${c.numero}.</b> ${e(c.titulo)} <span class="v">${e(c.grupo)}</span></summary><p>${e(c.texto)}</p></details>`).join('')}
+function desenhar(abrir){
+document.getElementById('sind').innerHTML=nomes.map((x,i)=>`<button data-s="${i}" class="${i==s?'on':''}">${e(x)}</button>`).join('');
+document.getElementById('abas').innerHTML=['Painel','Cláusulas'].map(x=>`<button data-a="${x}" class="${x==aba?'on':''}">${x}</button>`).join('');
+document.getElementById('tela').innerHTML=(aba=='Painel'?painel:clausulas)(D[s]);
+if(aba!='Painel'){listar(abrir);document.getElementById('q').oninput=ev=>{busca=ev.target.value;listar()}}}
+document.addEventListener('click',ev=>{const d=ev.target.dataset;
+if(d.s!==undefined){s=+d.s;busca='';desenhar()}else if(d.a){aba=d.a;desenhar()}else if(d.cl){aba='Cláusulas';busca='';desenhar(+d.cl);scrollTo(0,0)}});
+desenhar();
+</script></html>

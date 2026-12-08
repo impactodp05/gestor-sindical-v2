@@ -1,0 +1,153 @@
+"""Normalização, validação e conversão entre leitura, formulário e banco."""
+import re
+from datetime import date
+
+from gsv2.leitor import sem_acento, so_digitos
+
+BENEFICIOS_PADRAO = (
+    'Vale alimentação / refeição', 'Cesta básica', 'Prêmio assiduidade', 'Plano de saúde',
+    'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
+
+CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'observacao', 'clausula')
+CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'mes_desconto', 'vencimento', 'clausula')
+
+
+def chave(texto: str) -> str:
+    """Compara ignorando acentos, maiúsculas, pontuação e espaços."""
+    return re.sub(r'[^A-Z0-9]', '', sem_acento(texto or ''))
+
+
+def limpar(texto, limite=300) -> str:
+    return ' '.join(str(texto or '').split())[:limite]
+
+
+def cnpj_valido(cnpj: str) -> bool:
+    n = so_digitos(cnpj)
+    if len(n) != 14 or len(set(n)) == 1:
+        return False
+    pesos = (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
+    for tamanho in (12, 13):
+        resto = sum(int(d) * p for d, p in zip(n[:tamanho], pesos[13 - tamanho:])) % 11
+        if int(n[tamanho]) != (0 if resto < 2 else 11 - resto):
+            return False
+    return True
+
+
+def formatar_cnpj(cnpj: str) -> str:
+    n = so_digitos(cnpj)
+    return f'{n[:2]}.{n[2:5]}.{n[5:8]}/{n[8:12]}-{n[12:]}'
+
+
+def data_iso(texto: str) -> str:
+    """'dd/mm/aaaa' para 'aaaa-mm-dd'; vazio se não for uma data real."""
+    m = re.fullmatch(r'(\d{2})/(\d{2})/(\d{4})', texto or '')
+    if not m:
+        return ''
+    try:
+        return date(int(m[3]), int(m[2]), int(m[1])).isoformat()
+    except ValueError:
+        return ''
+
+
+def municipios(texto: str):
+    """Um por linha (ou separados por vírgula), em maiúsculas, sem repetir."""
+    saida, vistos = [], set()
+    texto = re.sub(r'(/[A-Za-z]{2})\.?\s+e\s+', r'\1\n', texto or '')
+    for item in re.split(r'[\n,;]+', texto):
+        nome = ' '.join(item.split()).strip(' .').upper()
+        if nome and chave(nome) not in vistos:
+            vistos.add(chave(nome))
+            saida.append(nome)
+    return saida
+
+
+def da_leitura(lido: dict) -> dict:
+    """Converte o resultado do leitor para o formato revisado e gravado."""
+    beneficios = []
+    for grupo in lido['beneficios']:
+        for i in grupo['itens']:
+            parcela = i.get('parcela_empregado')
+            texto = ''
+            if parcela:
+                notas = [n for n, vale in (('dependentes', parcela['dependentes']),
+                                           ('opcional', parcela['opcional'])) if vale]
+                texto = f"R$ {parcela['valor']}" + (f" ({', '.join(notas)})" if notas else '')
+            beneficios.append({
+                'beneficio': grupo['beneficio'], 'valor': i['valor'],
+                'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
+                'parcela_empregado': texto, 'observacao': i['titulo'],
+                'clausula': str(i['clausula']), 'conferir': i['conferir']})
+    contribuicoes = [{
+        'tipo': c['tipo'], 'devido_por': c['devido_por'],
+        'valor': ' / '.join(c['valores']), 'percentual': ' / '.join(c['percentuais']),
+        'mes_desconto': c['mes_desconto'], 'vencimento': c['vencimento'],
+        'clausula': str(c['clausula']), 'conferir': c['conferir']} for c in lido['contribuicoes']]
+    return {
+        **{k: lido[k] for k in ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim',
+                                'data_base', 'partes', 'avisos', 'clausulas')},
+        'municipios': lido['base_territorial']['municipios'],
+        'categoria': lido['base_territorial']['categoria'],
+        'funcoes': [{**f, 'clausula': str(f['clausula'])} for f in lido['funcoes']],
+        'beneficios': beneficios, 'contribuicoes': contribuicoes,
+    }
+
+
+def _linhas(form, prefixo, campos, obrigatorio):
+    colunas = [form.getlist(f'{prefixo}_{c}') for c in campos]
+    saida = []
+    for valores in zip(*colunas):
+        linha = {c: limpar(v) for c, v in zip(campos, valores)}
+        if linha[obrigatorio]:
+            saida.append(linha)
+    return saida
+
+
+def do_formulario(form, base: dict) -> dict:
+    """Aplica o que o usuário revisou sobre a leitura; cláusulas não mudam."""
+    dados = dict(base)
+    for campo in ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim', 'data_base'):
+        dados[campo] = limpar(form.get(campo), 400)
+    dados['municipios'] = municipios(form.get('municipios'))
+    dados['funcoes'] = _linhas(form, 'f', CAMPOS_FUNCAO, 'funcao')
+    dados['beneficios'] = _linhas(form, 'b', CAMPOS_BENEFICIO, 'beneficio')
+    dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
+    for c in dados['contribuicoes']:
+        c['devido_por'] = 'empregado' if c['devido_por'] == 'empregado' else 'empresa'
+    dados['avisos'], dados['partes'] = [], []
+    return dados
+
+
+def erros_da_convencao(dados: dict):
+    erros = []
+    if not dados['nome_completo']:
+        erros.append('Preencha o nome completo do sindicato.')
+    for campo, rotulo in (('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência')):
+        if not data_iso(dados[campo]):
+            erros.append(f'{rotulo}: use uma data no formato dd/mm/aaaa.')
+    inicio, fim = data_iso(dados['vigencia_inicio']), data_iso(dados['vigencia_fim'])
+    if inicio and fim and fim < inicio:
+        erros.append('O fim da vigência é anterior ao início.')
+    return erros
+
+
+def busca_da_convencao(dados: dict) -> str:
+    termos = [dados['nome_completo'], dados['registro_mte'], *dados['municipios'],
+              *[f['funcao'] for f in dados['funcoes']]]
+    return '|'.join(chave(t) for t in termos)
+
+
+def situacao(inicio: str, fim: str, hoje: date):
+    """Posição de hoje dentro da vigência, para a régua do painel."""
+    i, f = data_iso(inicio), data_iso(fim)
+    if not (i and f):
+        return None
+    i, f = date.fromisoformat(i), date.fromisoformat(f)
+    if hoje < i:
+        return {'estado': 'futura', 'texto': 'Ainda não começou', 'pct': 0}
+    if hoje > f:
+        return {'estado': 'vencida', 'texto': f'Vencida há {(hoje - f).days} dias', 'pct': 100}
+    dias = (f - hoje).days
+    pct = round(100 * (hoje - i).days / max((f - i).days, 1))
+    texto = 'Vence hoje' if dias == 0 else f'Vence em {dias} dias'
+    return {'estado': 'proxima' if dias <= 60 else 'vigente', 'texto': texto, 'pct': pct}

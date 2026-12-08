@@ -1,0 +1,84 @@
+"""Banco de dados: PostgreSQL em produção, SQLite para uso local e testes."""
+import sqlite3
+from contextlib import contextmanager
+
+TABELAS = (
+    '''CREATE TABLE IF NOT EXISTS usuarios (
+        id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS sindicatos (
+        id {pk}, codigo_dominio TEXT NOT NULL UNIQUE, apelido TEXT NOT NULL,
+        cnpj TEXT NOT NULL UNIQUE, busca TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS convencoes (
+        id {pk}, sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
+        nome_completo TEXT NOT NULL, registro_mte TEXT NOT NULL,
+        vigencia_inicio TEXT NOT NULL, vigencia_fim TEXT NOT NULL, data_base TEXT NOT NULL,
+        ordem TEXT NOT NULL, dados TEXT NOT NULL, busca TEXT NOT NULL, criado_em TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS contratos (
+        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE)''',
+    '''CREATE TABLE IF NOT EXISTS contrato_sindicato (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
+        PRIMARY KEY (contrato_id, sindicato_id))''',
+    # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
+    '''CREATE TABLE IF NOT EXISTS rascunhos (
+        token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,
+        criado_em TEXT NOT NULL)''',
+)
+
+
+class _Conexao:
+    def __init__(self, con, postgres):
+        self._con, self._postgres = con, postgres
+
+    def executar(self, sql, parametros=()):
+        if self._postgres:
+            sql = sql.replace('?', '%s')
+        return self._con.execute(sql, parametros)
+
+    def todos(self, sql, parametros=()):
+        return [dict(l) for l in self.executar(sql, parametros).fetchall()]
+
+    def um(self, sql, parametros=()):
+        linhas = self.todos(sql, parametros)
+        return linhas[0] if linhas else None
+
+    def inserir(self, sql, parametros):
+        return self.todos(sql + ' RETURNING id', parametros)[0]['id']
+
+
+class Banco:
+    def __init__(self, url: str):
+        self.postgres = url.startswith(('postgres://', 'postgresql://', 'postgresql+psycopg://'))
+        if self.postgres:
+            self.url = url.replace('postgresql+psycopg://', 'postgresql://')
+        elif url.startswith('sqlite:///'):
+            self.url = url[len('sqlite:///'):]
+        else:
+            raise ValueError('DATABASE_URL deve começar com postgresql:// ou sqlite:///')
+
+    @contextmanager
+    def conectar(self):
+        """Uma transação: grava tudo ou nada."""
+        if self.postgres:
+            import psycopg
+            from psycopg.rows import dict_row
+            con = psycopg.connect(self.url, row_factory=dict_row)
+        else:
+            con = sqlite3.connect(self.url, timeout=15)
+            con.row_factory = sqlite3.Row
+            con.execute('PRAGMA foreign_keys = ON')
+        try:
+            yield _Conexao(con, self.postgres)
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+
+    def criar_tabelas(self):
+        """Só cria o que falta; nunca apaga nem altera dados existentes."""
+        pk = 'SERIAL PRIMARY KEY' if self.postgres else 'INTEGER PRIMARY KEY AUTOINCREMENT'
+        with self.conectar() as c:
+            for tabela in TABELAS:
+                c.executar(tabela.format(pk=pk))

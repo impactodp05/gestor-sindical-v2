@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo">
+  <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
+  <a class="botao" href="/sindicatos/novo">Novo cadastro</a>
+</div>
+<form class="pesquisa" role="search">
+  <input name="q" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
+  <button>Pesquisar</button>
+</form>
+<div class="cartao rolagem">
+{% if sindicatos %}
+<table>
+  <thead><tr><th>Código</th><th>Sindicato</th><th>CNPJ</th><th>Vigência</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% for s in sindicatos %}
+    <tr>
+      <td class="num">{{ s.codigo_dominio }}</td>
+      <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.cct.nome_completo if s.cct }}</span></td>
+      <td class="num">{{ s.cnpj }}</td>
+      <td>{% if s.cct %}{{ s.cct.vigencia_inicio }} a {{ s.cct.vigencia_fim }}{% endif %}</td>
+      <td>{% if s.situacao %}<span class="selo {{ s.situacao.estado }}">{{ s.situacao.texto }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="vazio">{% if q %}Nenhum sindicato encontrado. Tente outro termo.{% else %}Nenhum sindicato ainda. Comece pelo <a href="/sindicatos/novo">novo cadastro</a> com o PDF da CCT.{% endif %}</div>
+{% endif %}
+</div>
+{% endblock %}

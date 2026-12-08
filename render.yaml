@@ -1,0 +1,21 @@
+# Aplicar somente com aprovação do titular. Serviço novo, separado do sistema anterior.
+services:
+  - type: web
+    name: gestor-sindical-v2
+    runtime: python
+    plan: free
+    autoDeploy: false
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn gsv2.app:criar_app --factory --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /saude
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USUARIO
+        sync: false
+      - key: ADMIN_SENHA
+        sync: false

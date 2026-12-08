@@ -1,0 +1,5 @@
+__pycache__/
+*.db
+*.pdf
+.env
+.pytest_cache/

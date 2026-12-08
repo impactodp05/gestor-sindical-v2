@@ -1,0 +1,76 @@
+from gsv2 import leitor
+
+
+def linha(texto, top, centrada=False, pag=1):
+    return {'pag': pag, 'top': top, 'x0': 150 if centrada else 40, 'texto': texto, 'centrada': centrada}
+
+
+def test_titulo_de_secao_vira_grupo():
+    _, c = leitor.separar_clausulas([
+        linha('CLÁUSULA PRIMEIRA - VIGÊNCIA', 10), linha('Texto da primeira.', 30),
+        linha('Salários, Reajustes e Pagamento', 60, True),
+        linha('CLÁUSULA SEGUNDA - PISO', 90), linha('Texto da segunda.', 110)])
+    assert c[1]['grupo'] == 'Salários, Reajustes e Pagamento'
+    assert 'Salários' not in c[0]['texto']
+
+
+def test_quadro_centralizado_fica_na_clausula():
+    _, c = leitor.separar_clausulas([
+        linha('CLÁUSULA PRIMEIRA - BENEFÍCIOS', 10), linha('Resumo abaixo.', 30),
+        linha('RESUMO DOS BENEFÍCIOS', 60, True), linha('Natalidade R$ 550,00.', 80)])
+    assert 'RESUMO DOS BENEFÍCIOS' in c[0]['texto']
+
+
+def test_assinaturas_e_anexos_ficam_de_fora():
+    _, c = leitor.separar_clausulas([
+        linha('CLÁUSULA PRIMEIRA - FORO', 10), linha('Fica eleito o foro.', 30),
+        linha('}', 60), linha('FULANO DE TAL', 80), linha('ANEXOS', 100)])
+    assert 'FULANO' not in c[0]['texto']
+
+
+def test_vencimento():
+    assert leitor._vencimento('recolher até o dia 10 de cada mês.') == 'até o dia 10 de cada mês'
+    assert leitor._vencimento('boleto vencendo no dia 10 de março de 2026.') == 'vencendo no dia 10 de março de 2026'
+
+
+def clausula(numero, titulo, texto):
+    return {'numero': numero, 'titulo': titulo, 'texto': texto}
+
+
+def test_valor_unico_para_saude_e_odonto_nao_duplica():
+    r = leitor.beneficios([clausula(1, 'PROTEÇÃO SOCIAL', 'Plano odontológico e médico ao custo de R$ 37,09.')])
+    nomes = [b['beneficio'] for b in r]
+    assert 'Plano de saúde e odontológico' in nomes
+    assert 'Plano de saúde' not in nomes and 'Plano odontológico' not in nomes
+    assert sum(i['valor'] == '37,09' for b in r for i in b['itens']) == 1
+
+
+def test_contribuicoes_separadas_e_pqm_somente_em_beneficios():
+    clausulas = [
+        clausula(1, 'CONTRIBUIÇÃO ASSISTENCIAL PATRONAL', 'As empresas recolherão R$ 12,00.'),
+        clausula(2, 'PROGRAMA DE QUALIFICAÇÃO PROFISSIONAL E MARKETING PQM',
+                 'As empresas recolherão, mensalmente, R$ 16,20 por empregado.'),
+        clausula(3, 'CONTRIBUIÇÃO NEGOCIAL', 'As empresas descontarão dos empregados R$ 30,00.')]
+    r = leitor.contribuicoes(clausulas)
+    assert [(c['clausula'], c['devido_por']) for c in r] == [(1, 'empresa'), (3, 'empregado')]
+    pqm = next(b for b in leitor.beneficios(clausulas) if b['beneficio'] == 'PQM')
+    assert pqm['itens'][0]['valor'] == '16,20' and pqm['itens'][0]['pago_pela_empresa']
+
+
+def test_paf_separado_com_parcela_da_empresa_e_do_empregado():
+    r = leitor.beneficios([clausula(1, 'PROGRAMA DE ASSISTÊNCIA FAMILIAR (PAF)', (
+        'A assistência médica cabe ao sindicato, cabendo às empresas, obrigatoriamente, contribuir com R$ 55,77. '
+        'O Empregado que desejar incluir dependentes contribuirá com R$ 51,08, que será descontada em folha.'))])
+    paf = next(b for b in r if b['beneficio'] == 'PAF')['itens'][0]
+    assert (paf['valor'], paf['pago_pela_empresa']) == ('55,77', True)
+    assert paf['parcela_empregado'] == {'valor': '51,08', 'opcional': True, 'dependentes': True}
+    assert not any(i for b in r if b['beneficio'] == 'Plano de saúde' for i in b['itens'])
+
+
+def test_mencao_incidental_nao_vira_plano_de_saude():
+    def saude(texto):
+        r = leitor.beneficios([clausula(1, 'TRANSFERÊNCIAS DE TRABALHADORES', texto)])
+        return next(b for b in r if b['beneficio'] == 'Plano de saúde')['itens']
+
+    assert not saude('Não há que se falar em manutenção de plano de saúde diferenciado.')
+    assert saude('As empresas fornecerão plano de saúde aos empregados.')
