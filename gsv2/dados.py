@@ -2,14 +2,17 @@
 import re
 from datetime import date
 
-from gsv2.leitor import sem_acento, so_digitos
+from gsv2.leitor import desconto_do_vale, jornada_do_vale, sem_acento, so_digitos
+
+UFS = ('AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO').split()
 
 BENEFICIOS_PADRAO = (
     'Vale alimentação / refeição', 'Cesta básica', 'Prêmio assiduidade', 'Plano de saúde',
     'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
-CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'observacao', 'clausula')
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
+                    'observacao', 'clausula')
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'mes_desconto', 'vencimento', 'clausula')
 
 
@@ -62,6 +65,30 @@ def municipios(texto: str):
     return saida
 
 
+def sugerir_vale(dados: dict) -> bool:
+    """Em cadastros antigos, sugere desconto e jornada do vale a partir das cláusulas salvas."""
+    textos = {str(c['numero']): ' '.join(c['texto'].split()) for c in dados.get('clausulas', [])}
+    sugeriu = False
+    for b in dados['beneficios']:
+        if 'carga_horaria' in b or not b['beneficio'].startswith('Vale'):
+            continue
+        texto = textos.get(b.get('clausula'), '')
+        desconto, jornada = desconto_do_vale(texto), jornada_do_vale(texto)
+        b['carga_horaria'] = jornada
+        b['parcela_empregado'] = b.get('parcela_empregado') or desconto
+        if desconto or jornada:
+            b['conferir'] = sugeriu = True
+    return sugeriu
+
+
+def separar_municipio(texto: str):
+    """'ÁGUA PRETA/PE' vira (nome, uf); None se faltar a UF."""
+    m = re.fullmatch(r'\s*(.+?)\s*[/-]\s*([A-Za-z]{2})\s*', texto or '')
+    if not m or m[2].upper() not in UFS:
+        return None
+    return ' '.join(m[1].split()).upper(), m[2].upper()
+
+
 def da_leitura(lido: dict) -> dict:
     """Converte o resultado do leitor para o formato revisado e gravado."""
     beneficios = []
@@ -73,10 +100,12 @@ def da_leitura(lido: dict) -> dict:
                 notas = [n for n, vale in (('dependentes', parcela['dependentes']),
                                            ('opcional', parcela['opcional'])) if vale]
                 texto = f"R$ {parcela['valor']}" + (f" ({', '.join(notas)})" if notas else '')
+            texto = texto or i.get('desconto_vale', '')
             beneficios.append({
                 'beneficio': grupo['beneficio'], 'valor': i['valor'],
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
-                'parcela_empregado': texto, 'observacao': i['titulo'],
+                'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
+                'observacao': i['titulo'],
                 'clausula': str(i['clausula']), 'conferir': i['conferir']})
     contribuicoes = [{
         'tipo': c['tipo'], 'devido_por': c['devido_por'],

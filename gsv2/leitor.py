@@ -282,6 +282,24 @@ def _concede(texto, padrao):
                for frase in re.split(r'(?<=[.;])\s+', plano))
 
 
+def desconto_do_vale(texto):
+    """Quanto pode ser descontado do empregado pelo vale (ex.: "até 20%")."""
+    m = re.search(r'descont[^.]{0,160}?((?:at[ée]\s+)?(?:R\$\s*\d[\d.]*,\d{2}|\d{1,2}(?:,\d+)?\s*%))', texto, re.I)
+    return ' '.join(m.group(1).split()) if m else ''
+
+
+def jornada_do_vale(texto):
+    """Trecho que condiciona o valor à carga horária; é sugestão para revisão."""
+    m = re.search(r'(?:que (?:cumpram|cumprem|laborarem|trabalharem)|jornada (?:di[áa]ria |mensal |semanal )?'
+                  r'(?:de|em|superior|inferior|igual))[^.;]{0,200}?hora[^.;]{0,90}', texto, re.I)
+    if not m:
+        return ''
+    trecho = re.split(r',\s*isto [ée]|\)\s+aux[íi]lio|\s+aux[íi]lio[- ]', m.group(0))[0]
+    if trecho.count('(') > trecho.count(')'):
+        trecho += ')'
+    return ' '.join(trecho.split()).strip(' ,')[:240]
+
+
 def beneficios(clausulas):
     saida = []
     com_titulo_proprio = {c['numero'] for c in clausulas for nome, no_titulo, _ in BENEFICIOS
@@ -302,6 +320,8 @@ def beneficios(clausulas):
                           'pago_pela_empresa': bool(re.search(r'sa[úu]de|odontol|social|PQM|PAF', rotulo, re.I)
                                                     and _PAGO_PELA_EMPRESA.search(_corrido(c))),
                           'parcela_empregado': _parcela_do_empregado(_corrido(c)),
+                          'desconto_vale': desconto_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
+                          'carga_horaria': jornada_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
                           'trechos': trechos[:6],
                           'conferir': origem == 'texto' or not principal})
         saida.append({'beneficio': rotulo, 'itens': itens})

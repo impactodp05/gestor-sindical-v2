@@ -14,6 +14,10 @@ Os dados ficam no arquivo `gsv2.db`; faça cópia dele como backup.
 ## O que faz
 Cadastro por CCT em PDF (padrão Sistema Mediador, com texto selecionável), revisão antes de salvar,
 painel do sindicato, consulta de cláusulas em outra janela, contratos vinculados e login.
+Módulo de municípios (importação do IBGE e vínculo automático) e consulta de benefícios e contribuições.
+
+## Atualizar sem perder dados
+Pare o servidor, copie `gsv2.db` como backup, substitua os arquivos do projeto e rode de novo.
 O PDF é lido em memória e não é armazenado.
 
 ## Testes
@@ -24,7 +28,7 @@ O PDF é lido em memória e não é armazenado.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
 - Um perfil de usuário (o primeiro administrador); sem tela de usuários nem troca de senha.
 - Não há exclusão de sindicatos, convenções ou contratos.
-- PostgreSQL: previsto no código e no CI, ainda não executado.
+- PostgreSQL: testado somente no CI; ainda não há banco publicado.
 - CNPJ alfanumérico ainda não é aceito.
 
 ## Publicação

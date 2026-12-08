@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>{{ m.nome }}/{{ m.uf }}</h1><p>{{ 'Código IBGE ' ~ m.codigo_ibge if m.codigo_ibge else 'Sem código do IBGE' }}</p></div>
+<a class="botao secundario" href="/municipios">Voltar</a></div>
+<div class="cartao rolagem"><h2>Convenções que abrangem o município</h2>
+{% if convencoes %}
+<table><thead><tr><th>Código</th><th>Sindicato</th><th>Vigência</th></tr></thead><tbody>
+{% for v in convencoes %}<tr><td class="num">{{ v.codigo_dominio }}</td><td><a href="/sindicatos/{{ v.sid }}?cct={{ v.cid }}"><b>{{ v.apelido }}</b></a><br><span class="suave">{{ v.nome_completo }}</span></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="suave">Nenhuma convenção vinculada.</p>{% endif %}
+</div>
+{% if removivel %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secundario">Remover município digitado por engano</button></form>{% endif %}
+{% endblock %}

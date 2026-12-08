@@ -19,6 +19,13 @@ TABELAS = (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
         PRIMARY KEY (contrato_id, sindicato_id))''',
+    '''CREATE TABLE IF NOT EXISTS municipios (
+        id {pk}, codigo_ibge TEXT NOT NULL, nome TEXT NOT NULL, uf TEXT NOT NULL,
+        chave TEXT NOT NULL UNIQUE)''',
+    '''CREATE TABLE IF NOT EXISTS convencao_municipio (
+        convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
+        municipio_id INTEGER NOT NULL REFERENCES municipios(id),
+        PRIMARY KEY (convencao_id, municipio_id))''',
     # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
     '''CREATE TABLE IF NOT EXISTS rascunhos (
         token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,
@@ -34,6 +41,15 @@ class _Conexao:
         if self._postgres:
             sql = sql.replace('?', '%s')
         return self._con.execute(sql, parametros)
+
+    def executar_varios(self, sql, lista):
+        if not lista:
+            return
+        if self._postgres:
+            with self._con.cursor() as cursor:
+                cursor.executemany(sql.replace('?', '%s'), lista)
+        else:
+            self._con.executemany(sql, lista)
 
     def todos(self, sql, parametros=()):
         return [dict(l) for l in self.executar(sql, parametros).fetchall()]

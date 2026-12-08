@@ -1,5 +1,6 @@
 """Percurso completo num servidor real, com a leitura do PDF simulada."""
 import http.cookiejar
+import json
 import os
 import re
 import socket
@@ -80,7 +81,8 @@ def servidor(tmp_path, monkeypatch):
     app = aplicacao.criar_app(url, 'k' * 40, ('admin', SENHA), desenvolvimento=True)
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
-            c.executar('TRUNCATE contrato_sindicato, contratos, convencoes, sindicatos, rascunhos')
+            c.executar('TRUNCATE contrato_sindicato, contratos, convencao_municipio, municipios, '
+                       'convencoes, sindicatos, rascunhos')
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
     porta = s.getsockname()[1]
@@ -132,7 +134,7 @@ def test_percurso_completo(servidor):
         ('municipios', 'água preta/pe\nÁGUA PRETA/PE\nXexéu/PE'),
         ('f_funcao', 'Zelador'), ('f_cbo', '5141'), ('f_salario', '2.000,00'), ('f_clausula', '1'),
         ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
-        ('b_parcela_empregado', 'R$ 51,08'), ('b_observacao', ''), ('b_clausula', '1'),
+        ('b_parcela_empregado', 'R$ 51,08'), ('b_carga_horaria', 'acima de 6 horas'), ('b_observacao', ''), ('b_clausula', '1'),
         ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
         ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '1')]
     status, painel, html = n.pedir(revisao, formulario)
@@ -170,3 +172,49 @@ def test_regras_de_dados():
     assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [
         'ABREU E LIMA/PE', 'ÁGUA PRETA/PE', 'XEXÉU/PE']
     assert dados.data_iso('31/02/2026') == ''
+
+
+def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    _, revisao, _ = n.pedir('/sindicatos/novo',
+                            {'codigo_dominio': '7', 'apelido': 'CONSULTA', 'cnpj': CNPJ}, TEXTO_PDF)
+    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE'),
+              ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '31,34'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', 'até 20%'), ('b_carga_horaria', '190 horas ou 12x36'),
+              ('b_observacao', ''), ('b_clausula', '1'),
+              ('c_tipo', 'PATRONAL'), ('c_devido_por', 'empresa'), ('c_valor', '12,00'), ('c_percentual', ''),
+              ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '1')]
+    assert n.pedir(revisao, campos)[1].startswith('/sindicatos/')
+
+    # A base do IBGE completa o município já vinculado, sem duplicar.
+    ibge = [{'id': 2600401, 'nome': 'Água Preta',
+             'microrregiao': {'mesorregiao': {'UF': {'sigla': 'PE'}}}},
+            {'id': 5101837, 'nome': 'Boa Esperança do Norte', 'microrregiao': None,
+             'regiao-imediata': {'regiao-intermediaria': {'UF': {'sigla': 'MT'}}}}]
+    monkeypatch.setattr(aplicacao.mun, 'MINIMO', 2)
+    monkeypatch.setattr(aplicacao.mun, 'baixar_ibge', lambda: json.dumps(ibge).encode())
+    n.pedir('/municipios')
+    for _ in range(2):
+        assert n.pedir('/municipios/importar', {})[1] == '/municipios'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM municipios')['n'] == 2
+        mid = c.um("SELECT id FROM municipios WHERE codigo_ibge = '2600401'")['id']
+    assert 'CONSULTA' in n.pedir(f'/municipios/{mid}')[2]
+    assert 'ÁGUA PRETA' in n.pedir('/municipios?q=agua+preta&uf=PE')[2]
+    assert 'ÁGUA PRETA' in n.pedir('/municipios')[2]
+    n.pedir('/municipios')
+    assert n.pedir(f'/municipios/{mid}', {})[0] == 400          # em uso: não remove
+
+    html = n.pedir('/consultas?item=alimentacao&municipio=agua+preta')[2]
+    assert 'até 20%' in html and '190 horas ou 12x36' in html and '1 resultado' in html
+    assert '0 resultado' in n.pedir('/consultas?municipio=recife')[2]
+    assert 'PATRONAL' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
+    assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&quem=empregado')[2]
+
+
+def test_lista_do_ibge_incompleta_e_recusada():
+    with pytest.raises(ValueError):
+        aplicacao.mun.interpretar(b'[]')

@@ -61,10 +61,19 @@ textarea{min-height:130px;resize:vertical}
 details{border-bottom:1px solid var(--linha);padding:12px 0}
 summary{cursor:pointer;font-weight:600}
 .texto{white-space:pre-wrap;max-width:78ch;line-height:1.7}
-.editor td{padding:5px 4px;border:0}.editor input,.editor select{padding:7px 8px;font-size:.88rem}
-.editor th{padding:6px 4px}.editor table{min-width:1000px}#beneficios-t td:first-child,#contrib-t td:first-child{width:26%}#funcoes-t td:first-child{width:55%}
+.editor td{padding:5px 4px;border:0}.editor input,.editor select{padding:7px 8px;font-size:.88rem;min-width:0}
+.editor th{padding:6px 4px}.editor table{min-width:940px}#beneficios-t{table-layout:fixed}#beneficios-t th:nth-child(1){width:18%}#beneficios-t th:nth-child(2){width:10%}#beneficios-t th:nth-child(3){width:12%}#beneficios-t th:nth-child(4){width:13%}#beneficios-t th:nth-child(5){width:21%}#beneficios-t th:nth-child(6){width:11%}#beneficios-t th:nth-child(7){width:6%}#beneficios-t th:nth-child(8){width:9%}#contrib-t td:first-child{width:20%}#funcoes-t td:first-child{width:55%}
 .barra{position:sticky;bottom:0;background:#f3f5f8f2;border-top:1px solid var(--linha);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap}
 .opcoes{columns:3 240px}.opcoes label{font-weight:400;display:flex;gap:8px;break-inside:avoid}.opcoes input{width:auto}
+.recolhivel>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.recolhivel>summary::-webkit-details-marker{display:none}
+.recolhivel>summary::after{content:'Mostrar';font:600 .82rem DMS,sans-serif;border:1px solid #c5ccd8;border-radius:8px;padding:5px 12px;white-space:nowrap}
+.recolhivel[open]>summary::after{content:'Ocultar'}
+.recolhivel[open]>summary{margin-bottom:14px}
+details.recolhivel{border-bottom:1px solid var(--linha);padding:18px 24px}
+.abas{display:flex;gap:6px;margin-bottom:14px}.abas a{padding:8px 16px;border-radius:8px;text-decoration:none;border:1px solid #c5ccd8;background:#fff;color:var(--noite);font-weight:600}.abas a.ativo{background:var(--noite);color:#fff;border-color:var(--noite)}
+.pesquisa .curto{width:auto}
+.editor textarea{min-height:0;padding:7px 8px;font-size:.88rem}
 .vazio{text-align:center;padding:48px 20px;color:var(--suave)}
 .acesso{max-width:none;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 0,var(--noite2),var(--noite) 70%);padding:20px}
 .acesso form{background:#fff;width:min(380px,100%);border-radius:14px;padding:34px;border-top:4px solid var(--latao);display:grid;gap:16px}

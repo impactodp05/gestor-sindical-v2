@@ -18,6 +18,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
 from gsv2 import dados as d
+from gsv2 import municipios as mun
 from gsv2.db import Banco
 from gsv2.leitor import ler_cct, sem_acento, so_digitos
 from gsv2.seguranca import Tentativas, conferir, gerar_hash
@@ -192,9 +193,12 @@ async def novo(request):
     return ir(f'/revisao/{token}')
 
 
-def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200):
+def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False):
+    with request.app.state.banco.conectar() as c:
+        fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
-                  erros=erros, padrao=d.BENEFICIOS_PADRAO, menu='novo')
+                  erros=erros, padrao=d.BENEFICIOS_PADRAO, menu='sindicatos' if editando else 'novo', fora_do_ibge=fora_do_ibge,
+                  sugestao=sugestao)
 
 
 def _gravar_convencao(c, sid, dados, cid=None):
@@ -211,9 +215,10 @@ def _gravar_convencao(c, sid, dados, cid=None):
                    'vigencia_fim = ?, data_base = ?, ordem = ?, dados = ?, busca = ? WHERE id = ?',
                    (*valores, cid))
     else:
-        c.inserir('INSERT INTO convencoes (sindicato_id, nome_completo, registro_mte, vigencia_inicio, '
+        cid = c.inserir('INSERT INTO convencoes (sindicato_id, nome_completo, registro_mte, vigencia_inicio, '
                   'vigencia_fim, data_base, ordem, dados, busca, criado_em) '
                   'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (sid, *valores, agora()))
+    mun.vincular(c, cid, dados['municipios'])
 
 
 def _busca_sindicato(s):
@@ -269,7 +274,7 @@ async def editar(request):
     dados['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     acao = f'/convencoes/{cid}/editar'
     if request.method == 'GET':
-        return _tela_revisao(request, dados, acao, editando=True)
+        return _tela_revisao(request, dados, acao, editando=True, sugestao=d.sugerir_vale(dados))
     form = await formulario(request)
     novos = d.do_formulario(form, dados)
     s.update({k: d.limpar(form.get(k), 80) for k in ('codigo_dominio', 'apelido')})
@@ -401,6 +406,116 @@ async def contrato(request):
                   marcados=marcados, erro=erro, menu='contratos')
 
 
+# ---------------------------------------------------------------- municípios
+@protegido
+async def municipios(request):
+    banco = request.app.state.banco
+    erro, status = '', 200
+    if request.method == 'POST':
+        form = await formulario(request)
+        partes = d.separar_municipio(f"{d.limpar(form.get('nome'), 100)}/{form.get('uf', '')}")
+        if partes and d.chave(partes[0]):
+            with banco.conectar() as c:
+                mid = mun.obter(c, *partes)
+            request.session['ok'] = f'{partes[0]}/{partes[1]} está no cadastro.'
+            return ir(f'/municipios/{mid}')
+        erro, status = 'Informe o nome do município e a UF.', 400
+    q = d.limpar(request.query_params.get('q'), 100)
+    uf = request.query_params.get('uf', '')
+    uf = uf if uf in d.UFS else ''
+    alvo = d.chave(q)
+    sql = ('SELECT m.id, m.nome, m.uf, m.codigo_ibge, m.chave, COUNT(x.convencao_id) AS ccts '
+           'FROM municipios m LEFT JOIN convencao_municipio x ON x.municipio_id = m.id '
+           'WHERE (? = \'\' OR m.uf = ?) AND (? = \'\' OR m.chave LIKE ?) '
+           'GROUP BY m.id, m.nome, m.uf, m.codigo_ibge, m.chave ')
+    if not (alvo or uf):
+        sql += 'HAVING COUNT(x.convencao_id) > 0 '
+    with banco.conectar() as c:
+        lista = c.todos(sql + 'ORDER BY m.uf, m.nome LIMIT 301', (uf, uf, alvo, f'%{alvo}%/%'))
+        total = c.um('SELECT COUNT(*) AS n FROM municipios')['n']
+        oficiais = c.um("SELECT COUNT(*) AS n FROM municipios WHERE codigo_ibge <> ''")['n']
+    return pagina(request, 'municipios.html', status, lista=lista[:300], cortada=len(lista) > 300,
+                  q=q, uf=uf, ufs=d.UFS, total=total, oficiais=oficiais, erro=erro, menu='municipios')
+
+
+@protegido
+async def importar_municipios(request):
+    form = await formulario(request)
+    try:
+        arquivo = form.get('arquivo')
+        if getattr(arquivo, 'filename', ''):
+            conteudo = await arquivo.read(mun.LIMITE)
+        else:
+            try:
+                conteudo = await run_in_threadpool(mun.baixar_ibge)
+            except OSError as e:
+                raise ValueError('Não consegui acessar o IBGE agora. Tente mais tarde ou envie o arquivo.') from e
+        lista = mun.interpretar(conteudo)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    with request.app.state.banco.conectar() as c:
+        novos, atualizados = mun.importar(c, lista)
+    request.session['ok'] = f'Base do IBGE importada: {novos} novos e {atualizados} atualizados.'
+    return ir('/municipios')
+
+
+@protegido
+async def municipio(request):
+    banco, mid = request.app.state.banco, request.path_params['mid']
+    with banco.conectar() as c:
+        m = c.um('SELECT * FROM municipios WHERE id = ?', (mid,))
+        if not m:
+            raise HTTPException(404, 'Município não encontrado.')
+        convencoes = c.todos(
+            'SELECT s.id AS sid, s.apelido, s.codigo_dominio, v.id AS cid, v.nome_completo, '
+            'v.vigencia_inicio, v.vigencia_fim FROM convencao_municipio x '
+            'JOIN convencoes v ON v.id = x.convencao_id JOIN sindicatos s ON s.id = v.sindicato_id '
+            'WHERE x.municipio_id = ? ORDER BY s.apelido, v.ordem DESC', (mid,))
+    removivel = not convencoes and not m['codigo_ibge']
+    if request.method == 'POST':
+        await formulario(request)
+        if not removivel:
+            raise HTTPException(400, 'Este município está em uso ou pertence à base do IBGE.')
+        with banco.conectar() as c:
+            c.executar('DELETE FROM municipios WHERE id = ?', (mid,))
+        request.session['ok'] = 'Município removido.'
+        return ir('/municipios')
+    return pagina(request, 'municipio.html', m=m, convencoes=convencoes, removivel=removivel,
+                  menu='municipios')
+
+
+# ---------------------------------------------------------------- consultas
+@protegido
+async def consultas(request):
+    p = request.query_params
+    tipo = 'contribuicoes' if p.get('tipo') == 'contribuicoes' else 'beneficios'
+    filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem')}
+    with request.app.state.banco.conectar() as c:
+        sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
+        recentes = {}
+        for v in c.todos('SELECT * FROM convencoes ORDER BY ordem, id'):
+            recentes[v['sindicato_id']] = v
+    linhas = []
+    item, nome, cidade = (d.chave(filtros[k]) for k in ('item', 'sindicato', 'municipio'))
+    for sid, v in recentes.items():
+        s, dados = sindicatos[sid], json.loads(v['dados'])
+        alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'])]
+        if nome and not any(nome in x for x in alvo):
+            continue
+        if cidade and not any(cidade in d.chave(x) for x in dados['municipios']):
+            continue
+        for r in dados[tipo]:
+            texto = r['beneficio'] if tipo == 'beneficios' else r['tipo']
+            if item and item not in d.chave(texto + ' ' + r.get('observacao', '')):
+                continue
+            if tipo == 'contribuicoes' and filtros['quem'] and r['devido_por'] != filtros['quem']:
+                continue
+            linhas.append({'s': s, 'v': v, 'r': r})
+    linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
+    return pagina(request, 'consultas.html', tipo=tipo, linhas=linhas, padrao=d.BENEFICIOS_PADRAO,
+                  menu='consultas', **filtros)
+
+
 # ---------------------------------------------------------------- montagem
 async def saude(request):
     return PlainTextResponse('ok')
@@ -445,6 +560,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         raise RuntimeError('Defina SECRET_KEY com pelo menos 32 caracteres.')
     banco = Banco(url)
     banco.criar_tabelas()
+    with banco.conectar() as c:
+        mun.vincular_pendentes(c)
     usuario, senha = admin or (os.environ.get('ADMIN_USUARIO', ''), os.environ.get('ADMIN_SENHA', ''))
     with banco.conectar() as c:
         if not c.um('SELECT id FROM usuarios'):
@@ -465,6 +582,10 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         Route('/contratos', contratos),
         Route('/contratos/novo', contrato, methods=['GET', 'POST']),
         Route('/contratos/{cid:int}', contrato, methods=['GET', 'POST']),
+        Route('/municipios', municipios, methods=['GET', 'POST']),
+        Route('/municipios/importar', importar_municipios, methods=['POST']),
+        Route('/municipios/{mid:int}', municipio, methods=['GET', 'POST']),
+        Route('/consultas', consultas),
         Mount('/static', StaticFiles(directory=PASTA / 'static'), name='static'),
     ]
     app = Starlette(

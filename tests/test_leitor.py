@@ -74,3 +74,11 @@ def test_mencao_incidental_nao_vira_plano_de_saude():
 
     assert not saude('Não há que se falar em manutenção de plano de saúde diferenciado.')
     assert saude('As empresas fornecerão plano de saúde aos empregados.')
+
+
+def test_desconto_e_jornada_do_vale():
+    mg = 'Aos empregados que laborarem em jornada mensal igual ou superior a 190 horas. Faculta-se o desconto em folha do percentual de até 20% (vinte por cento) do valor.'
+    sp = 'VALOR EM REAIS R$ 21,80 Desconto de até R$ 1,46'
+    assert leitor.desconto_do_vale(mg) == 'até 20%'
+    assert leitor.desconto_do_vale(sp) == 'até R$ 1,46'
+    assert '190 horas' in leitor.jornada_do_vale(mg)
