@@ -704,6 +704,7 @@ async def conferir_aditivo(request):
         s = _sindicato(c, cct['sindicato_id'])
     lido = rascunho['lido']
     destinos, erro, status = adt.sugerir_destinos(dados['clausulas'], lido['clausulas']), '', 200
+    fora = adt.fora_da_vigencia(dados, lido)
     if request.method == 'POST':
         form = await formulario(request)
         if form.get('acao') == 'descartar':
@@ -715,6 +716,8 @@ async def conferir_aditivo(request):
         try:
             if len(destinos) != len(lido['clausulas']):
                 raise ValueError('Formulário incompleto. Atualize a página.')
+            if fora and form.get('confirmo') != 'sim':
+                raise ValueError('Marque a confirmação de que este aditivo pertence a esta CCT, ou descarte.')
             novos, _ = adt.aplicar(dados, lido, destinos, lido['registro_mte'])
             novos['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
             novos['sindicato_id'], novos['convencao_id'] = s['id'], cct['id']
@@ -725,7 +728,7 @@ async def conferir_aditivo(request):
         except ValueError as e:
             erro, status = str(e), 400
     return pagina(request, 'aditivo.html', status, s=s, cct=cct, lido=lido, atuais=dados['clausulas'],
-                  destinos=destinos, erro=erro, menu='sindicatos')
+                  destinos=destinos, erro=erro, fora=fora, cct_dados=dados, menu='sindicatos')
 
 
 # ---------------------------------------------------------------- montagem

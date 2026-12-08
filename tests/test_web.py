@@ -308,6 +308,31 @@ def test_termo_aditivo(servidor, monkeypatch):
     assert 'já foi importado' in n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)[2]
 
 
+def test_aditivo_de_outro_periodo_exige_confirmacao(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n)
+    with app.state.banco.conectar() as c:
+        cid = c.um('SELECT id FROM convencoes')['id']
+        antes = c.um('SELECT dados FROM convencoes')['dados']
+
+    def de_outro_ano(conteudo, cnpj):
+        lido = leitura_falsa(conteudo, cnpj)
+        lido.update(registro_mte='XX000003/2019', vigencia_inicio='01/01/2019', vigencia_fim='31/12/2019')
+        return lido
+
+    monkeypatch.setattr(aplicacao, 'ler_cct', de_outro_ano)
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    _, conferir, html = n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)
+    assert 'parece ser de outra CCT' in html
+    destinos = [('destino', 'nova')] * len(leitura_falsa(b'', '')['clausulas'])
+    assert 'Marque a confirmação' in n.pedir(conferir, destinos + [('acao', 'aplicar')])[2]
+    _, revisao, _ = n.pedir(conferir, destinos + [('confirmo', 'sim'), ('acao', 'aplicar')])
+    assert revisao.startswith('/revisao/')
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT dados FROM convencoes')['dados'] == antes
+
+
 def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):
     import sqlite3
     from gsv2.db import Banco

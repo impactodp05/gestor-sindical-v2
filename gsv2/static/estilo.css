@@ -89,3 +89,6 @@ details.alerta{border-bottom:0;padding:12px 16px}
 .solta{max-width:900px;margin:0 auto}
 @media(max-width:820px){.casca{display:block}.lateral{flex-direction:row;flex-wrap:wrap;align-items:center;padding:14px}.marca{border:0;margin:0;padding:0 10px 0 0}.marca small{display:none}.lateral form{margin:0 0 0 auto}.lateral form span{display:none}.lateral button{margin:0}}
 @media print{.lateral,.acoes,.pesquisa,.barra{display:none}.casca{display:block}}
+
+.marcar{display:flex;align-items:center;gap:.6rem}
+.marcar input{width:auto;min-height:0;margin:0;flex:none}

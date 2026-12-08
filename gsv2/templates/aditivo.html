@@ -5,6 +5,12 @@
 <div class="mensagem atencao">Confira o destino de cada cláusula. Depois você revisa salários, benefícios e contribuições antes de salvar.</div>
 <form class="revisao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if fora %}
+  <div class="mensagem erro" role="alert">
+    <p><b>Este aditivo parece ser de outra CCT.</b> A vigência dele é de {{ lido.vigencia_inicio }} a {{ lido.vigencia_fim }} e a desta CCT é de {{ cct_dados.vigencia_inicio }} a {{ cct_dados.vigencia_fim }}. Aplicar pode trocar valores atuais por valores de outro período.</p>
+    <p><label class="marcar"><input type="checkbox" name="confirmo" value="sim"> Conferi e este aditivo pertence a esta CCT</label></p>
+  </div>
+  {% endif %}
   {% for x in lido.clausulas %}{% set destino = destinos[loop.index0] %}
   <section class="cartao">
     <h2>{{ x.titulo }}</h2>

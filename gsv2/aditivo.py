@@ -3,9 +3,16 @@ import copy
 import re
 from difflib import SequenceMatcher
 
-from gsv2.dados import chave
+from gsv2.dados import chave, data_iso
 
 IGNORAR = re.compile(r'^(?:VIGENCIAEDATABASE|ABRANGENCIA)')
+
+
+def fora_da_vigencia(base, lido) -> bool:
+    """O aditivo começa antes ou depois do período da CCT: provavelmente é de outra."""
+    inicio = data_iso(lido.get('vigencia_inicio', ''))
+    de, ate = data_iso(base.get('vigencia_inicio', '')), data_iso(base.get('vigencia_fim', ''))
+    return bool(inicio and de and ate and not de <= inicio <= ate)
 
 
 def sugerir_destinos(atuais, novas):

@@ -82,3 +82,13 @@ def test_desconto_e_jornada_do_vale():
     assert leitor.desconto_do_vale(mg) == 'até 20%'
     assert leitor.desconto_do_vale(sp) == 'até R$ 1,46'
     assert '190 horas' in leitor.jornada_do_vale(mg)
+
+
+def test_teto_salarial_nao_e_o_valor_do_beneficio():
+    from gsv2.leitor import _valor_do_beneficio, jornada_do_premio, jornada_do_vale
+    texto = ('Os trabalhadores que ganharem até o valor de R$ 2.500,00 receberão prêmio assiduidade '
+             'no valor de R$ 300,00. Aos empregados que laboram 4 (quatro) horas por dia, R$ 150,00.')
+    assert _valor_do_beneficio(texto) == '300,00'
+    assert 'laboram 4' in jornada_do_vale(texto)
+    assert 'R$ 150,00' in jornada_do_premio(texto)
+    assert _valor_do_beneficio('O salário não sofre desconto. O vale será de até R$ 20,00.') == '20,00'
