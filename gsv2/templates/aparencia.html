@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Aparência</h1><p>Vale somente para o seu usuário e fica gravada na sua conta.</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="te">Tema</label><select id="te" name="tema">{% for v, r in temas.items() %}<option value="{{ v }}" {{ 'selected' if v == usuario.tema }}>{{ r }}</option>{% endfor %}</select></div>
+    <div><label for="cp">Cor principal (menu, cabeçalhos e botões)</label><input id="cp" type="color" name="cor_principal" value="{{ usuario.cor_principal or principal }}"></div>
+    <div><label for="cd">Cor de destaque (detalhes e marcações)</label><input id="cd" type="color" name="cor_destaque" value="{{ usuario.cor_destaque or destaque }}"></div>
+  </div>
+  <p class="suave">Se a cor dificultar a leitura, o sistema escurece a principal ou clareia a de destaque.</p>
+  <p class="acoes"><button name="acao" value="salvar">Salvar aparência</button><button class="secundario" name="acao" value="padrao">Voltar às cores originais</button></p>
+</form>
+{% endblock %}

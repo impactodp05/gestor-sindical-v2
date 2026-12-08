@@ -17,6 +17,7 @@
   {% if cortada %}<p class="suave">Há mais resultados; refine a pesquisa.</p>{% endif %}
   {% else %}<div class="vazio">Nenhum município para mostrar.</div>{% endif %}
 </div>
+{% if pode_editar %}
 <details class="cartao recolhivel" {{ 'open' if not oficiais }}><summary><h2>Importar a base do IBGE</h2></summary>
   <p class="suave">Traz todos os municípios brasileiros. Pode repetir a importação: nada é apagado nem duplicado.</p>
   <form method="post" action="/municipios/importar" enctype="multipart/form-data" data-espera="Importando...">
@@ -34,4 +35,5 @@
     <div><label>&nbsp;</label><button>Adicionar</button></div>
   </form>
 </details>
+{% endif %}
 {% endblock %}

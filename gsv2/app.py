@@ -12,14 +12,16 @@ from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
 from gsv2 import aditivo as adt
+from gsv2 import aparencia as apa
 from gsv2 import dados as d
 from gsv2 import municipios as mun
+from gsv2 import usuarios as usr
 from gsv2.db import Banco
 from gsv2.leitor import ler_cct, sem_acento, so_digitos
 from gsv2.seguranca import Tentativas, conferir, gerar_hash
@@ -38,7 +40,9 @@ def agora() -> str:
 def pagina(request, modelo, status=200, **contexto):
     if 'csrf' not in request.session:
         request.session['csrf'] = secrets.token_urlsafe(24)
-    contexto.update(csrf=request.session['csrf'], usuario=getattr(request.state, 'usuario', None),
+    logado = getattr(request.state, 'usuario', None)
+    contexto.update(csrf=request.session['csrf'], usuario=logado,
+                    pode_editar=bool(logado) and usr.pode_editar(logado),
                     aviso_ok=request.session.pop('ok', ''))
     return modelos.TemplateResponse(request, modelo, contexto, status_code=status)
 
@@ -60,16 +64,32 @@ async def formulario(request):
 
 
 def protegido(funcao):
+    """Exige login e confere a permissão em toda requisição."""
     @wraps(funcao)
     async def interna(request):
         uid = request.session.get('uid')
+        u = None
         if uid:
             with request.app.state.banco.conectar() as c:
-                request.state.usuario = c.um('SELECT id, usuario FROM usuarios WHERE id = ?', (uid,))
-        if not getattr(request.state, 'usuario', None):
+                u = c.um('SELECT * FROM usuarios WHERE id = ? AND ativo = 1', (uid,))
+        if not u or request.session.get('marca') != usr.marca_da_sessao(u):
+            request.session.clear()
             return ir('/entrar')
+        request.state.usuario = {k: u[k] for k in ('id', 'usuario', 'admin', 'permissao', 'tema',
+                                                   'cor_principal', 'cor_destaque')}
+        if not usr.pode_acessar(u, funcao.__name__, request.method):
+            raise HTTPException(403, 'Seu usuário não tem autorização para esta ação. Fale com o administrador.')
         return await funcao(request)
     return interna
+
+
+def somente_admin(funcao):
+    @wraps(funcao)
+    async def interna(request):
+        if not request.state.usuario['admin']:
+            raise HTTPException(403, 'Somente o administrador gerencia usuários.')
+        return await funcao(request)
+    return protegido(interna)
 
 
 # ---------------------------------------------------------------- acesso
@@ -84,12 +104,13 @@ async def entrar(request):
         return pagina(request, 'entrar.html', 429, erro='Muitas tentativas. Aguarde 15 minutos.')
     with request.app.state.banco.conectar() as c:
         u = c.um('SELECT * FROM usuarios WHERE usuario = ?', (nome,))
-    if not u or not conferir(senha, u['senha']):
+    if not u or not conferir(senha, u['senha']) or not u['ativo']:
         tentativas.falhou(origem)
         return pagina(request, 'entrar.html', 401, erro='Usuário ou senha incorretos.')
     tentativas.limpar(origem)
     request.session.clear()
     request.session['uid'] = u['id']
+    request.session['marca'] = usr.marca_da_sessao(u)
     return ir('/')
 
 
@@ -757,6 +778,138 @@ async def conferir_aditivo(request):
                   destinos=destinos, erro=erro, fora=fora, cct_dados=dados, menu='sindicatos')
 
 
+# ---------------------------------------------------------------- usuários
+@somente_admin
+async def usuarios(request):
+    banco = request.app.state.banco
+    nome, permissao, erro = '', 'leitura', ''
+    if request.method == 'POST':
+        form = await formulario(request)
+        nome = d.limpar(form.get('nome'), 60).lower()
+        permissao = 'edicao' if form.get('permissao') == 'edicao' else 'leitura'
+        senha = str(form.get('senha', ''))
+        erro = usr.erro_de_nome(nome) or usr.erro_de_senha(senha, str(form.get('repetida', '')))
+        if not erro:
+            with banco.conectar() as c:
+                if c.um('SELECT id FROM usuarios WHERE usuario = ?', (nome,)):
+                    erro = 'Já existe um usuário com este nome.'
+                else:
+                    c.executar('INSERT INTO usuarios (usuario, senha, permissao) VALUES (?, ?, ?)',
+                               (nome, gerar_hash(senha), permissao))
+            if not erro:
+                request.session['ok'] = f'Usuário {nome} incluído.'
+                return ir('/usuarios')
+    with banco.conectar() as c:
+        lista = c.todos('SELECT id, usuario, admin, permissao, ativo FROM usuarios ORDER BY admin DESC, usuario')
+    return pagina(request, 'usuarios.html', 400 if erro else 200, lista=lista, nome=nome, permissao=permissao,
+                  erro=erro, permissoes=usr.PERMISSOES, menu='usuarios')
+
+
+def _usuario_comum(c, uid):
+    """O administrador não pode ser alterado nem excluído por aqui."""
+    alvo = c.um('SELECT id, usuario, permissao, ativo FROM usuarios WHERE id = ? AND admin = 0', (uid,))
+    if not alvo:
+        raise HTTPException(404, 'Usuário não encontrado.')
+    return alvo
+
+
+@somente_admin
+async def usuario_editar(request):
+    banco, uid = request.app.state.banco, request.path_params['uid']
+    with banco.conectar() as c:
+        alvo = _usuario_comum(c, uid)
+    erro = ''
+    if request.method == 'POST':
+        form = await formulario(request)
+        alvo['permissao'] = 'edicao' if form.get('permissao') == 'edicao' else 'leitura'
+        alvo['ativo'] = 0 if form.get('ativo') == '0' else 1
+        senha = str(form.get('senha', ''))
+        if senha:
+            erro = usr.erro_de_senha(senha, str(form.get('repetida', '')))
+        if not erro:
+            with banco.conectar() as c:
+                c.executar('UPDATE usuarios SET permissao = ?, ativo = ? WHERE id = ?',
+                           (alvo['permissao'], alvo['ativo'], uid))
+                if senha:
+                    c.executar('UPDATE usuarios SET senha = ? WHERE id = ?', (gerar_hash(senha), uid))
+            request.session['ok'] = f"Usuário {alvo['usuario']} atualizado."
+            return ir('/usuarios')
+    return pagina(request, 'usuario.html', 400 if erro else 200, alvo=alvo, erro=erro,
+                  permissoes=usr.PERMISSOES, menu='usuarios')
+
+
+@somente_admin
+async def usuario_excluir(request):
+    banco, uid = request.app.state.banco, request.path_params['uid']
+    with banco.conectar() as c:
+        alvo = _usuario_comum(c, uid)
+    if request.method == 'GET':
+        return pagina(request, 'excluir.html', alvo=f"o usuário {alvo['usuario']}", volta='/usuarios',
+                      efeito='Os cadastros permanecem. Para apenas bloquear o acesso, use Editar e marque Inativo.',
+                      menu='usuarios')
+    await formulario(request)
+    with banco.conectar() as c:
+        c.executar('DELETE FROM rascunhos WHERE usuario_id = ?', (uid,))
+        c.executar('DELETE FROM usuarios WHERE id = ? AND admin = 0', (uid,))
+    request.session['ok'] = 'Usuário excluído.'
+    return ir('/usuarios')
+
+
+@protegido
+async def minha_senha(request):
+    banco, uid = request.app.state.banco, request.state.usuario['id']
+    erro = ''
+    if request.method == 'POST':
+        form = await formulario(request)
+        tentativas = request.app.state.tentativas
+        origem = ('senha', uid)
+        with banco.conectar() as c:
+            u = c.um('SELECT * FROM usuarios WHERE id = ?', (uid,))
+        senha = str(form.get('senha', ''))
+        if tentativas.bloqueado(origem):
+            erro = 'Muitas tentativas. Aguarde 15 minutos.'
+        elif not conferir(str(form.get('atual', ''))[:200], u['senha']):
+            tentativas.falhou(origem)
+            erro = 'A senha atual não confere.'
+        else:
+            erro = usr.erro_de_senha(senha, str(form.get('repetida', '')))
+        if not erro:
+            u['senha'] = gerar_hash(senha)
+            with banco.conectar() as c:
+                c.executar('UPDATE usuarios SET senha = ? WHERE id = ?', (u['senha'], uid))
+            request.session['marca'] = usr.marca_da_sessao(u)
+            request.session['ok'] = 'Senha alterada.'
+            return ir('/')
+    return pagina(request, 'minha_senha.html', 400 if erro else 200, erro=erro, menu='senha')
+
+
+# ---------------------------------------------------------------- aparência
+@protegido
+async def aparencia(request):
+    u = request.state.usuario
+    if request.method == 'POST':
+        form = await formulario(request)
+        tema = 'escuro' if form.get('tema') == 'escuro' else 'claro'
+        cores = {}
+        for campo, original in (('cor_principal', apa.PRINCIPAL), ('cor_destaque', apa.DESTAQUE)):
+            cor = str(form.get(campo, '')).lower()
+            # Vazio significa "cor original".
+            cores[campo] = cor if form.get('acao') != 'padrao' and apa.cor_valida(cor) and cor != original else ''
+        with request.app.state.banco.conectar() as c:
+            c.executar('UPDATE usuarios SET tema = ?, cor_principal = ?, cor_destaque = ? WHERE id = ?',
+                       (tema, cores['cor_principal'], cores['cor_destaque'], u['id']))
+        request.session['ok'] = 'Aparência salva.'
+        return ir('/aparencia')
+    return pagina(request, 'aparencia.html', temas=apa.TEMAS, principal=apa.PRINCIPAL, destaque=apa.DESTAQUE,
+                  menu='aparencia')
+
+
+@protegido
+async def tema_css(request):
+    u = request.state.usuario
+    return Response(apa.css(u['cor_principal'], u['cor_destaque']), media_type='text/css')
+
+
 # ---------------------------------------------------------------- montagem
 async def saude(request):
     return PlainTextResponse('ok')
@@ -808,7 +961,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         if not c.um('SELECT id FROM usuarios'):
             if not usuario or len(senha) < 10:
                 raise RuntimeError('Primeiro acesso: defina ADMIN_USUARIO e ADMIN_SENHA (10+ caracteres).')
-            c.executar('INSERT INTO usuarios (usuario, senha) VALUES (?, ?)',
+            c.executar("INSERT INTO usuarios (usuario, senha, admin, permissao) VALUES (?, ?, 1, 'edicao')",
                        (usuario.strip().lower(), gerar_hash(senha)))
 
     rotas = [
@@ -829,6 +982,12 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         Route('/municipios/importar', importar_municipios, methods=['POST']),
         Route('/municipios/{mid:int}', municipio, methods=['GET', 'POST']),
         Route('/consultas', consultas),
+        Route('/usuarios', usuarios, methods=['GET', 'POST']),
+        Route('/usuarios/{uid:int}', usuario_editar, methods=['GET', 'POST']),
+        Route('/usuarios/{uid:int}/excluir', usuario_excluir, methods=['GET', 'POST']),
+        Route('/minha-senha', minha_senha, methods=['GET', 'POST']),
+        Route('/aparencia', aparencia, methods=['GET', 'POST']),
+        Route('/tema.css', tema_css),
         Route('/sugestoes', sugestoes),
         Route('/{tipo}/{ident:int}/excluir', excluir, methods=['GET', 'POST']),
         Route('/contratos/{cid:int}/situacao', situacao_contrato, methods=['POST']),

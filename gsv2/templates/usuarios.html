@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Usuários</h1><p>Somente o administrador vê esta tela.</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<div class="cartao rolagem">
+<table><thead><tr><th>Usuário</th><th>Permissão</th><th>Situação</th><th></th></tr></thead><tbody>
+{% for u in lista %}<tr><td><b>{{ u.usuario }}</b></td>
+<td>{{ 'Administrador' if u.admin else permissoes[u.permissao] }}</td>
+<td><span class="selo {{ 'vigente' if u.ativo else 'vencida' }}">{{ 'Ativo' if u.ativo else 'Inativo' }}</span></td>
+<td><div class="acoes fim">{% if not u.admin %}<a class="botao secundario pequeno" href="/usuarios/{{ u.id }}">Editar</a>
+<a class="botao perigo pequeno" href="/usuarios/{{ u.id }}/excluir">Excluir</a>{% endif %}</div></td></tr>{% endfor %}
+</tbody></table>
+</div>
+<form class="cartao" method="post" autocomplete="off"><h2>Novo usuário</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="nu">Nome de usuário</label><input id="nu" name="nome" value="{{ nome }}" required autocomplete="off"></div>
+    <div><label for="pe">Permissão</label><select id="pe" name="permissao">{% for v, r in permissoes.items() %}<option value="{{ v }}" {{ 'selected' if v == permissao }}>{{ r }}</option>{% endfor %}</select></div>
+    <div><label for="s1">Senha inicial (10 caracteres ou mais)</label><input id="s1" name="senha" type="password" required autocomplete="new-password"></div>
+    <div><label for="s2">Repita a senha</label><input id="s2" name="repetida" type="password" required autocomplete="new-password"></div>
+  </div>
+  <p class="suave">Somente leitura: consulta tudo, sem incluir, alterar ou excluir. A pessoa pode trocar a própria senha depois.</p>
+  <button>Incluir usuário</button>
+</form>
+{% endblock %}

@@ -81,6 +81,7 @@ def servidor(tmp_path, monkeypatch):
     app = aplicacao.criar_app(url, 'k' * 40, ('admin', SENHA), desenvolvimento=True)
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
+            c.executar('DELETE FROM usuarios WHERE admin = 0')
             c.executar('TRUNCATE contrato_sindicato, contratos, convencao_municipio, municipios, '
                        'convencoes, sindicatos, rascunhos')
     s = socket.socket()
@@ -386,6 +387,130 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     assert 'CCTs substituídas (1)' in painel
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
+
+
+def entrar_como(base, usuario, senha):
+    n = Navegador(base)
+    n.pedir('/entrar')
+    return n, n.pedir('/entrar', {'usuario': usuario, 'senha': senha})
+
+
+def test_usuarios_leitura_e_edicao(servidor):
+    app, base = servidor
+    admin = logado(base)
+    sid = cadastrar(admin)
+    admin.pedir('/usuarios')
+    novo = {'nome': 'Maria', 'permissao': 'leitura', 'senha': 'senha-da-maria-1', 'repetida': 'senha-da-maria-1'}
+    assert admin.pedir('/usuarios', {**novo, 'senha': 'curta', 'repetida': 'curta'})[0] == 400
+    assert 'maria' in admin.pedir('/usuarios', novo)[2]
+    assert 'Já existe' in admin.pedir('/usuarios', novo)[2]
+    admin.pedir('/contratos/novo')
+    admin.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    with app.state.banco.conectar() as c:
+        uid = c.um("SELECT id FROM usuarios WHERE usuario = 'maria'")['id']
+        cid = c.um('SELECT id FROM convencoes')['id']
+        kid = c.um('SELECT id FROM contratos')['id']
+
+    leitora, resposta = entrar_como(base, 'maria', 'senha-da-maria-1')
+    assert resposta[1] == '/'
+    for caminho in ('/', f'/sindicatos/{sid}', f'/convencoes/{cid}', f'/convencoes/{cid}/clausulas',
+                    '/contratos', '/consultas', '/municipios', '/minha-senha'):
+        status, _, html = leitora.pedir(caminho)
+        assert status == 200, caminho
+        for proibido in ('/excluir', '/editar', '/importar', '/aditivo"', '/situacao', '/sindicatos/novo',
+                         '/contratos/novo', 'href="/usuarios"'):
+            assert proibido not in html, (caminho, proibido)
+    leitora.pedir('/minha-senha')
+    for caminho in ('/sindicatos/novo', f'/sindicatos/{sid}/editar', f'/sindicatos/{sid}/importar',
+                    f'/convencoes/{cid}/editar', f'/convencoes/{cid}/aditivo', '/contratos/novo',
+                    f'/contratos/{kid}', f'/sindicatos/{sid}/excluir', f'/convencoes/{cid}/excluir',
+                    '/usuarios', f'/usuarios/{uid}'):
+        assert leitora.pedir(caminho)[0] == 403, caminho
+    for caminho in (f'/sindicatos/{sid}/excluir', f'/contratos/{kid}/situacao', '/municipios',
+                    '/municipios/importar', '/usuarios'):
+        leitora.pedir('/minha-senha')
+        assert leitora.pedir(caminho, {'ativo': '0', 'nome': 'x', 'uf': 'PE'})[0] == 403, caminho
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT ativo FROM contratos')['ativo'] == 1 and c.um('SELECT id FROM sindicatos')
+
+    # com edição passa a gravar, mas continua sem gerenciar usuários
+    admin.pedir(f'/usuarios/{uid}')
+    admin.pedir(f'/usuarios/{uid}', {'permissao': 'edicao', 'ativo': '1', 'senha': ''})
+    assert leitora.pedir(f'/sindicatos/{sid}/editar')[0] == 200
+    assert leitora.pedir('/usuarios')[0] == 403
+
+    # trocar a senha mantém quem trocou e derruba as outras sessões
+    outra, _ = entrar_como(base, 'maria', 'senha-da-maria-1')
+    leitora.pedir('/minha-senha')
+    troca = {'atual': 'senha-da-maria-1', 'senha': 'outra-senha-2026', 'repetida': 'outra-senha-2026'}
+    assert leitora.pedir('/minha-senha', troca)[1] == '/'
+    assert outra.pedir('/')[1] == '/entrar' and leitora.pedir('/')[1] == '/'
+
+    admin.pedir(f'/usuarios/{uid}')
+    admin.pedir(f'/usuarios/{uid}', {'permissao': 'edicao', 'ativo': '0', 'senha': ''})
+    assert leitora.pedir('/')[1] == '/entrar'
+    assert entrar_como(base, 'maria', 'outra-senha-2026')[1][0] == 401
+
+    with app.state.banco.conectar() as c:
+        adm = c.um('SELECT id FROM usuarios WHERE admin = 1')['id']
+    assert admin.pedir(f'/usuarios/{adm}/excluir')[0] == 404
+    admin.pedir(f'/usuarios/{uid}/excluir')
+    assert admin.pedir(f'/usuarios/{uid}/excluir', {})[1] == '/usuarios'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM usuarios')['n'] == 1
+
+
+def test_aparencia_fica_no_usuario(servidor):
+    app, base = servidor
+    admin = logado(base)
+    with app.state.banco.conectar() as c:
+        c.executar("UPDATE usuarios SET tema = 'claro', cor_principal = '', cor_destaque = ''")
+    admin.pedir('/usuarios')
+    admin.pedir('/usuarios', {'nome': 'joao', 'permissao': 'leitura', 'senha': 'senha-do-joao-1',
+                              'repetida': 'senha-do-joao-1'})
+    joao, _ = entrar_como(base, 'joao', 'senha-do-joao-1')
+    joao.pedir('/aparencia')
+    html = joao.pedir('/aparencia', {'tema': 'escuro', 'cor_principal': '#224466', 'cor_destaque': '#ffcc00',
+                                     'acao': 'salvar'})[2]
+    assert 'data-tema="escuro"' in html and '/tema.css' in html
+    assert '--latao:#ffcc00' in joao.pedir('/tema.css')[2]
+    assert 'data-tema="claro"' in admin.pedir('/')[2]              # não afeta os outros
+    outro_acesso, _ = entrar_como(base, 'joao', 'senha-do-joao-1')
+    assert 'data-tema="escuro"' in outro_acesso.pedir('/')[2]
+
+    joao.pedir('/aparencia')
+    joao.pedir('/aparencia', {'tema': 'claro', 'cor_principal': 'red;}body{x', 'cor_destaque': '#ffcc00',
+                              'acao': 'padrao'})
+    with app.state.banco.conectar() as c:
+        assert c.um("SELECT cor_principal, cor_destaque FROM usuarios WHERE usuario = 'joao'") == {
+            'cor_principal': '', 'cor_destaque': ''}
+
+
+def test_cores_continuam_legiveis():
+    from gsv2 import aparencia as apa
+    saida = apa.css('#ffee00', '#222222')
+    principal = re.search(r'--noite:(#\w{6})', saida)[1]
+    destaque = re.search(r'--latao:(#\w{6})', saida)[1]
+    assert apa.contraste(principal, '#ffffff') >= 8 and apa.contraste(destaque, principal) >= 4.5
+    assert '--noite:#101d33' in apa.css('x', '') and '--latao:#b8945a' in apa.css('', '')
+
+
+def test_usuario_antigo_vira_administrador(tmp_path):
+    import sqlite3
+    from gsv2.db import Banco
+    arquivo = tmp_path / 'antigo.db'
+    c = sqlite3.connect(arquivo)
+    c.execute('CREATE TABLE usuarios (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL)')
+    c.execute("INSERT INTO usuarios (usuario, senha) VALUES ('dono', 'x$y')")
+    c.commit()
+    c.close()
+    banco = Banco(f'sqlite:///{arquivo}')
+    banco.criar_tabelas()
+    banco.criar_tabelas()
+    with banco.conectar() as con:
+        assert con.um('SELECT usuario, senha, admin, permissao, ativo FROM usuarios') == {
+            'usuario': 'dono', 'senha': 'x$y', 'admin': 1, 'permissao': 'edicao', 'ativo': 1}
+        assert con.um('SELECT tema FROM usuarios')['tema'] == 'claro'
 
 
 def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):

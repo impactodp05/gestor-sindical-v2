@@ -24,8 +24,8 @@
   {% endif %}
   <div class="acoes">
     <a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>
-    <a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
-    <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>
+    {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
+    <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
     <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
   </div>
 </header>
@@ -67,5 +67,5 @@
 <details class="cartao recolhivel" {{ 'open' if dados.municipios|length <= 40 }}><summary><h2>Base territorial ({{ dados.municipios|length }})</h2></summary>
   <ul class="lista-municipios">{% for m in dados.municipios %}<li>{{ m }}</li>{% else %}<li>Nenhum município registrado.</li>{% endfor %}</ul>
 </details>
-<p class="acoes fim"><a class="botao perigo" href="/convencoes/{{ cct.id }}/excluir">Excluir esta CCT</a></p>
+{% if pode_editar %}<p class="acoes fim"><a class="botao perigo" href="/convencoes/{{ cct.id }}/excluir">Excluir esta CCT</a></p>{% endif %}
 {% endblock %}

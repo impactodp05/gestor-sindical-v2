@@ -8,10 +8,10 @@
     <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
     <div><dt>CCTs cadastradas</dt><dd>{{ ccts|length }}</dd></div>
   </dl>
-  <div class="acoes">
+  {% if pode_editar %}<div class="acoes">
     <a class="botao" href="/sindicatos/{{ s.id }}/importar">Adicionar CCT</a>
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
-  </div>
+  </div>{% endif %}
 </header>
 <h2 class="secao">Convenções coletivas</h2>
 {% set atuais = ccts|rejectattr('substituida')|list %}
@@ -29,12 +29,12 @@
       <div><dt>Municípios</dt><dd>{{ v.conteudo.municipios|length }}</dd></div>
     </dl>
     <p class="acoes"><a class="botao pequeno" href="/convencoes/{{ v.id }}">Abrir CCT</a>
-      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>
-      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/editar">{{ 'Editar dados' if v.identificacao else 'Definir apelido' }}</a></p>
+      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% if pode_editar %}
+      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/editar">{{ 'Editar dados' if v.identificacao else 'Definir apelido' }}</a>{% endif %}</p>
   </article>
   {% endfor %}
 </div>
-{% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda. Use “Adicionar CCT” para importar o PDF.</div>{% endif %}
+{% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda.{{ ' Use “Adicionar CCT” para importar o PDF.' if pode_editar }}</div>{% endif %}
 {% if antigas %}
 <details class="cartao recolhivel"><summary><h2>CCTs substituídas ({{ antigas|length }})</h2></summary>
   <div class="rolagem"><table><thead><tr><th>Apelido</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>
@@ -43,7 +43,7 @@
 </details>
 {% endif %}
 <section class="cartao"><h2>Contratos vinculados</h2>
-  {% for k in contratos %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a> {% else %}<p class="suave">Nenhum contrato vinculado. <a href="/contratos/novo">Cadastrar contrato</a></p>{% endfor %}
+  {% for k in contratos %}{% if pode_editar %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a>{% else %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span>{% endif %} {% else %}<p class="suave">Nenhum contrato vinculado.{% if pode_editar %} <a href="/contratos/novo">Cadastrar contrato</a>{% endif %}</p>{% endfor %}
 </section>
-<p class="acoes fim"><a class="botao perigo" href="/sindicatos/{{ s.id }}/excluir">Excluir sindicato</a></p>
+{% if pode_editar %}<p class="acoes fim"><a class="botao perigo" href="/sindicatos/{{ s.id }}/excluir">Excluir sindicato</a></p>{% endif %}
 {% endblock %}

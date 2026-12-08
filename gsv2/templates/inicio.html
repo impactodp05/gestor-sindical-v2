@@ -2,7 +2,7 @@
 {% block conteudo %}
 <div class="topo">
   <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
-  <a class="botao" href="/sindicatos/novo">Novo sindicato</a>
+  {% if pode_editar %}<a class="botao" href="/sindicatos/novo">Novo sindicato</a>{% endif %}
 </div>
 {% for estado, titulo, classe in [('vencida', 'CCTs expiradas', 'erro'), ('proxima', 'CCTs que vencem em até 60 dias', 'atencao')] %}
 {% if alertas[estado] %}
@@ -26,13 +26,13 @@
       <td class="num">{{ s.codigo_dominio }}</td>
       <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.ccts[0].nome_completo if s.ccts }}</span></td>
       <td class="num">{{ s.cnpj }}</td>
-      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}<br><span class="suave">{{ 'Registro ' ~ v.registro_mte if v.registro_mte else 'Sem registro' }}, {{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</span></div>{% else %}<span class="suave">Nenhuma CCT. <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a></span>{% endfor %}</td>
+      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}<br><span class="suave">{{ 'Registro ' ~ v.registro_mte if v.registro_mte else 'Sem registro' }}, {{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</span></div>{% else %}<span class="suave">Nenhuma CCT.{% if pode_editar %} <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a>{% endif %}</span>{% endfor %}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 {% else %}
-<div class="vazio">{% if q %}Nenhum sindicato encontrado. Tente outro termo.{% else %}Nenhum sindicato ainda. Comece cadastrando um <a href="/sindicatos/novo">novo sindicato</a>.{% endif %}</div>
+<div class="vazio">{% if q %}Nenhum sindicato encontrado. Tente outro termo.{% else %}Nenhum sindicato ainda.{% if pode_editar %} Comece cadastrando um <a href="/sindicatos/novo">novo sindicato</a>.{% endif %}{% endif %}</div>
 {% endif %}
 </div>
 {% endblock %}

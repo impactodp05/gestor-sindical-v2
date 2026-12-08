@@ -9,5 +9,5 @@
 </tbody></table>
 {% else %}<p class="suave">Nenhuma convenção vinculada.</p>{% endif %}
 </div>
-{% if removivel %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secundario">Remover município digitado por engano</button></form>{% endif %}
+{% if removivel and pode_editar %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secundario">Remover município digitado por engano</button></form>{% endif %}
 {% endblock %}

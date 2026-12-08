@@ -4,7 +4,10 @@ from contextlib import contextmanager
 
 TABELAS = (
     '''CREATE TABLE IF NOT EXISTS usuarios (
-        id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL)''',
+        id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0,
+        permissao TEXT NOT NULL DEFAULT 'leitura', ativo INTEGER NOT NULL DEFAULT 1,
+        tema TEXT NOT NULL DEFAULT 'claro', cor_principal TEXT NOT NULL DEFAULT '',
+        cor_destaque TEXT NOT NULL DEFAULT '')''',
     '''CREATE TABLE IF NOT EXISTS sindicatos (
         id {pk}, codigo_dominio TEXT NOT NULL UNIQUE, apelido TEXT NOT NULL,
         cnpj TEXT NOT NULL UNIQUE, busca TEXT NOT NULL)''',
@@ -98,8 +101,21 @@ class Banco:
         with self.conectar() as c:
             for tabela in TABELAS:
                 c.executar(tabela.format(pk=pk))
-            # Bancos criados antes desta versão recebem a coluna; os registros continuam.
-            if self.postgres:
-                c.executar('ALTER TABLE contratos ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1')
-            elif 'ativo' not in [col['name'] for col in c.todos('PRAGMA table_info(contratos)')]:
-                c.executar('ALTER TABLE contratos ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1')
+            # Bancos criados antes desta versão recebem as colunas; os registros continuam.
+            self._acrescentar(c, 'contratos', 'ativo', 'INTEGER NOT NULL DEFAULT 1')
+            self._acrescentar(c, 'usuarios', 'admin', 'INTEGER NOT NULL DEFAULT 0')
+            self._acrescentar(c, 'usuarios', 'permissao', "TEXT NOT NULL DEFAULT 'leitura'")
+            self._acrescentar(c, 'usuarios', 'ativo', 'INTEGER NOT NULL DEFAULT 1')
+            self._acrescentar(c, 'usuarios', 'tema', "TEXT NOT NULL DEFAULT 'claro'")
+            self._acrescentar(c, 'usuarios', 'cor_principal', "TEXT NOT NULL DEFAULT ''")
+            self._acrescentar(c, 'usuarios', 'cor_destaque', "TEXT NOT NULL DEFAULT ''")
+            # O primeiro usuário, criado na instalação, é o administrador.
+            c.executar("UPDATE usuarios SET admin = 1, permissao = 'edicao', ativo = 1 "
+                       'WHERE id = (SELECT MIN(id) FROM usuarios) '
+                       'AND NOT EXISTS (SELECT 1 FROM usuarios WHERE admin = 1)')
+
+    def _acrescentar(self, c, tabela, coluna, tipo):
+        if self.postgres:
+            c.executar(f'ALTER TABLE {tabela} ADD COLUMN IF NOT EXISTS {coluna} {tipo}')
+        elif coluna not in [x['name'] for x in c.todos(f'PRAGMA table_info({tabela})')]:
+            c.executar(f'ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}')
