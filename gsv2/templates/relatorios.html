@@ -11,9 +11,11 @@
   <div><label for="sd">Sindicato</label><select id="sd" name="sindicato"><option value="">Todos</option>{% for s in sindicatos %}<option value="{{ s.id }}" {{ 'selected' if s.id == sindicato }}>{{ s.apelido }}</option>{% endfor %}</select></div>
   <div><label for="ct">Contrato (nos relatórios por contrato)</label><select id="ct" name="contrato"><option value="">Todos</option>{% for k in lista_contratos %}<option value="{{ k.id }}" {{ 'selected' if k.id == contrato }}>{{ k.nome }}</option>{% endfor %}</select></div>
   <div><label for="ve">Contratos</label><select id="ve" name="ver">{% for v, r in [('ativos', 'Somente ativos'), ('inativos', 'Somente inativos'), ('todos', 'Todos')] %}<option value="{{ v }}" {{ 'selected' if v == ver }}>{{ r }}</option>{% endfor %}</select></div>
-  <div><label for="ms">Mês (nas contribuições)</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index }}>{{ m }}</option>{% endfor %}</select></div>
+  <div><label for="ms">Mês (nas contribuições e na folha)</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index }}>{{ m }}</option>{% endfor %}</select></div>
+  <div><label for="di">Dias de vale (na estimativa)</label><input id="di" name="dias" type="number" min="1" max="31" value="{{ dias }}"></div>
   <div><label>&nbsp;</label><button>Gerar relatório</button></div>
 </form>
+{% if nota %}<p class="suave">{{ nota }}</p>{% endif %}
 <div class="cartao rolagem">
 {% if linhas %}
 <table class="relatorio"><thead><tr>{% for c in colunas %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>

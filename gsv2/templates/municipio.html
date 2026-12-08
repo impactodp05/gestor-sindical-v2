@@ -9,5 +9,7 @@
 </tbody></table>
 {% else %}<p class="suave">Nenhuma convenção vinculada.</p>{% endif %}
 </div>
+{% if com_postos %}<div class="cartao"><h2>Contratos com postos neste município</h2>
+<ul>{% for k in com_postos %}<li><a href="/contratos/{{ k.id }}/postos">{{ k.nome }}</a></li>{% endfor %}</ul></div>{% endif %}
 {% if removivel and pode_editar %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secundario">Remover município digitado por engano</button></form>{% endif %}
 {% endblock %}

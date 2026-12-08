@@ -82,8 +82,8 @@ def servidor(tmp_path, monkeypatch):
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
             c.executar('DELETE FROM usuarios WHERE admin = 0')
-            c.executar('TRUNCATE contrato_convencao, contrato_sindicato, contratos, convencao_municipio, municipios, '
-                       'convencoes, sindicatos, rascunhos')
+            c.executar('TRUNCATE contrato_posto, historico, contrato_convencao, contrato_sindicato, contratos, '
+                       'convencao_municipio, municipios, convencoes, sindicatos, rascunhos')
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
     porta = s.getsockname()[1]
@@ -583,3 +583,152 @@ def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):
     banco.criar_tabelas()
     with banco.conectar() as con:
         assert con.um('SELECT nome, ativo FROM contratos') == {'nome': 'Antigo', 'ativo': 1}
+
+
+def planilha_de_teste(extra_total=0):
+    import io
+
+    import openpyxl
+    livro = openpyxl.Workbook()
+    aba = livro.active
+    aba.append(['Prefixo', 'Dependencia', 'FUNCIONÁRIO 44h', '30h', '12/36h', 'Carga Horária', 'e-mail',
+                'Cidade', 'UF'])
+    aba.append([10, 'AG AGUA PRETA', 2, None, None, '2 x 44h', 'nao-importar@exemplo.com', ' AGUA PRETA ', ' PE '])
+    aba.append([11, 'STA.CRUZ', None, 3, 1, '', '', 'STA.CRUZ', 'PE'])
+    aba.append([None, None, 2 + extra_total, 3, 1, None, None, None, None])
+    oculta = livro.create_sheet('Outro estado')
+    oculta.append(['Cidade', 'UF', '44h'])
+    oculta.append(['MANAUS', 'AM', 50])
+    oculta.sheet_state = 'hidden'
+    saida = io.BytesIO()
+    livro.save(saida)
+    return saida.getvalue()
+
+
+def test_leitura_da_planilha():
+    from gsv2 import postos
+    lido = postos.ler_planilha(planilha_de_teste())
+    assert [p['municipio'] for p in lido['postos']] == ['AGUA PRETA', 'SANTA CRUZ']
+    assert postos.somar(lido['postos']) == {'44h': 2, '30h': 3, '12/36h': 1}
+    assert lido['conferencia'] and lido['ignoradas'] == ['Outro estado (oculta)']
+    assert 'nao-importar' not in json.dumps(lido)
+    assert any('diferente' in a for a in postos.ler_planilha(planilha_de_teste(5))['avisos'])
+    with pytest.raises(ValueError):
+        postos.ler_planilha(b'isto nao e uma planilha')
+
+
+def enviar_planilha(n, caminho, conteudo):
+    limite = uuid.uuid4().hex
+    corpo = (f'--{limite}\r\nContent-Disposition: form-data; name="csrf"\r\n\r\n{n.csrf}\r\n'
+             f'--{limite}\r\nContent-Disposition: form-data; name="planilha"; filename="q.xlsx"\r\n\r\n'
+             ).encode() + conteudo + f'\r\n--{limite}--\r\n'.encode()
+    r = n.abrir(urllib.request.Request(n.base + caminho, corpo,
+                                       {'Content-Type': f'multipart/form-data; boundary={limite}'}))
+    return urllib.parse.urlparse(r.url).path, r.read().decode()
+
+
+def test_postos_folha_estimativa_e_historico(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid)
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE'),
+              ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '10,00'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', 'até 20%'), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', ''),
+              ('b_beneficio', 'Seguro de vida'), ('b_valor', '9.999,00'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', ''),
+              ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
+              ('c_mes_desconto', 'maio'), ('c_vencimento', 'dia 10'), ('c_clausula', '')]
+    assert n.pedir(revisao, campos)[1].startswith('/convencoes/')
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Banco'), ('cct', primeira_cct(app))])
+    with app.state.banco.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+
+    tela = f'/contratos/{kid}/postos'
+    n.pedir(tela)
+    previa, html = enviar_planilha(n, tela, planilha_de_teste())
+    assert previa.startswith('/postos/') and '6 empregado(s)' in html
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT id FROM contrato_posto')                      # só grava ao confirmar
+    assert n.pedir(previa.replace('/postos/', '/revisao/'))[0] == 404
+    n.pedir(previa)
+    linhas = [('acao', 'salvar'), ('municipio', 'Água Preta'), ('uf', 'PE'), ('municipio', 'Santa Cruz'), ('uf', 'PE')]
+    assert n.pedir(previa, [('acao', 'salvar'), ('municipio', ''), ('uf', 'PE'), *linhas[3:]])[0] == 400
+    assert n.pedir(previa, linhas)[1] == tela
+    previa, _ = enviar_planilha(n, tela, planilha_de_teste())
+    n.pedir(previa)
+    n.pedir(previa, linhas)                                                  # reimportar substitui
+    html = n.pedir(tela)[2]
+    assert '6 empregado(s) em 2 posto(s)' in html and '4 empregado(s), em 1 município(s)' in html
+    assert '6 empregado(s) e municípios' in n.pedir('/contratos')[2]
+
+    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=folha&mes=5')[2]
+    junho = n.pedir('/relatorios?tipo=folha&mes=6')[2]
+    assert 'NEGOCIAL' not in junho and 'Desconto de benefício' in junho
+    custo = n.pedir('/relatorios?tipo=custo&dias=20')[2]
+    assert '2 x R$ 10,00 x 20 dias' in custo and '400,00' in custo and '4 empregado(s) em município fora' in custo
+    assert '19.998,00' not in custo
+    assert 'SANTA CRUZ' in n.pedir('/relatorios?tipo=postos')[2]
+
+    historico = n.pedir('/historico')[2]
+    assert 'Importou postos do contrato' in historico and 'Cadastrou CCT' in historico
+
+    assert 'Baixar cópia agora' in n.pedir('/copia')[2]
+    from gsv2 import backup
+    assert backup.exportar(app.state.banco)[1]
+    n.pedir('/usuarios', {'nome': 'leitor', 'permissao': 'leitura', 'senha': SENHA, 'repetida': SENHA})
+    leitor = Navegador(base)
+    leitor.pedir('/entrar')
+    leitor.pedir('/entrar', {'usuario': 'leitor', 'senha': SENHA})
+    assert leitor.pedir(tela)[0] == 200
+    assert leitor.pedir(tela, {})[0] == 403
+    for caminho in ('/historico', '/copia'):
+        assert leitor.pedir(caminho)[0] == 403
+    assert leitor.pedir('/copia', {})[0] == 403
+
+    n.pedir(f'/contratos/{kid}/excluir')
+    n.pedir(f'/contratos/{kid}/excluir', {})
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT id FROM contrato_posto')
+
+
+def test_comparativo_de_reajuste():
+    from gsv2 import relatorios as rel
+
+    def cct(ident, ano, salario, vale):
+        return {'id': ano, 'sindicato_id': 1, 'identificacao': ident, 'registro_mte': '', 'substituida': False,
+                'situacao': None, 'vigencia_inicio': f'01/01/{ano}', 'vigencia_fim': f'31/12/{ano}',
+                'conteudo': {'funcoes': [{'funcao': 'Zelador', 'salario': salario}],
+                             'beneficios': [{'beneficio': 'Cesta básica', 'valor': vale}], 'contribuicoes': []}}
+
+    _, linhas = rel.gerar('reajuste', [{'id': 1, 'apelido': 'S'}],
+                          [cct('A', 2025, '2.000,00', '100,00'), cct('A', 2026, '2.100,00', '90,00')], [])
+    assert [linha[-1] for linha in linhas] == ['5,00', '-10,00']
+    assert b";-10,00" in rel.planilha(['v'], [['x', '-10,00']])
+
+
+def test_copia_de_seguranca(tmp_path):
+    import sqlite3
+
+    from gsv2 import backup
+    from gsv2.db import Banco
+    arquivo = tmp_path / 'gsv2.db'
+    banco = Banco(f'sqlite:///{arquivo}')
+    assert backup.copia_local(arquivo, tmp_path / 'backups') is None
+    banco.criar_tabelas()
+    pasta = tmp_path / 'backups'
+    pasta.mkdir()
+    for dia in range(1, 4):
+        (pasta / f'gsv2_2020010{dia}_000000.db').write_bytes(b'antiga')
+    (pasta / 'minha_copia.db').write_bytes(b'do usuario')
+    backup.copia_local(arquivo, pasta, manter=2)
+    nomes = sorted(p.name for p in pasta.iterdir())
+    assert len(nomes) == 3 and 'minha_copia.db' in nomes and 'gsv2_20200103_000000.db' in nomes
+    nome, conteudo, _ = backup.exportar(banco)
+    (tmp_path / nome).write_bytes(conteudo)
+    con = sqlite3.connect(tmp_path / nome)
+    assert con.execute('SELECT COUNT(*) FROM historico').fetchone() == (0,)
+    con.close()

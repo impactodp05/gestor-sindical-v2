@@ -33,6 +33,13 @@ TABELAS = (
         convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
         municipio_id INTEGER NOT NULL REFERENCES municipios(id),
         PRIMARY KEY (convencao_id, municipio_id))''',
+    '''CREATE TABLE IF NOT EXISTS contrato_posto (
+        id {pk}, contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        municipio_id INTEGER NOT NULL REFERENCES municipios(id),
+        prefixo TEXT NOT NULL, dependencia TEXT NOT NULL, tipo TEXT NOT NULL, servico TEXT NOT NULL,
+        quadro TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS historico (
+        id {pk}, quando TEXT NOT NULL, usuario TEXT NOT NULL, acao TEXT NOT NULL, alvo TEXT NOT NULL)''',
     # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
     '''CREATE TABLE IF NOT EXISTS rascunhos (
         token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,

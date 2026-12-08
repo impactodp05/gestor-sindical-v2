@@ -8,12 +8,17 @@ import os
 import uvicorn
 
 from gsv2.app import criar_app
+from gsv2.backup import copia_local
 from gsv2.db import Banco
 
 
 def main():
     url = os.environ.get('DATABASE_URL', 'sqlite:///gsv2.db')
     banco = Banco(url)
+    if not banco.postgres:
+        copia = copia_local(banco.url)     # antes de qualquer atualização do banco
+        if copia:
+            print(f'Cópia de segurança criada: {copia}')
     banco.criar_tabelas()
     with banco.conectar() as c:
         existe = c.um('SELECT id FROM usuarios')

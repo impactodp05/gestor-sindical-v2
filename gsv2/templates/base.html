@@ -18,7 +18,9 @@
     <a href="/relatorios" class="{{ 'ativo' if menu == 'relatorios' }}">Relatórios</a>
     <a href="/municipios" class="{{ 'ativo' if menu == 'municipios' }}">Municípios</a>
     <a href="/contratos" class="{{ 'ativo' if menu == 'contratos' }}">Contratos</a>
-    {% if usuario.admin %}<a href="/usuarios" class="{{ 'ativo' if menu == 'usuarios' }}">Usuários</a>{% endif %}
+    {% if usuario.admin %}<a href="/usuarios" class="{{ 'ativo' if menu == 'usuarios' }}">Usuários</a>
+    <a href="/historico" class="{{ 'ativo' if menu == 'historico' }}">Histórico</a>
+    <a href="/copia" class="{{ 'ativo' if menu == 'copia' }}">Cópia de segurança</a>{% endif %}
     <a href="/aparencia" class="{{ 'ativo' if menu == 'aparencia' }}">Aparência</a>
     <a href="/minha-senha" class="{{ 'ativo' if menu == 'senha' }}">Minha senha</a>
     <form method="post" action="/sair">

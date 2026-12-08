@@ -20,10 +20,12 @@ from starlette.templating import Jinja2Templates
 
 from gsv2 import aditivo as adt
 from gsv2 import aparencia as apa
+from gsv2 import backup as bkp
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
 from gsv2 import dados as d
 from gsv2 import municipios as mun
+from gsv2 import postos as pst
 from gsv2 import usuarios as usr
 from gsv2.db import Banco
 from gsv2.leitor import ler_cct, sem_acento, so_digitos
@@ -38,6 +40,29 @@ modelos = Jinja2Templates(directory=PASTA / 'templates')
 
 def agora() -> str:
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def registrar(c, request, acao, alvo=''):
+    """Histórico de quem alterou o quê, na mesma transação da alteração."""
+    c.executar('INSERT INTO historico (quando, usuario, acao, alvo) VALUES (?, ?, ?, ?)',
+               (agora(), request.state.usuario['usuario'], acao, alvo[:300]))
+
+
+SECOES = (('identificacao', 'apelido da CCT'), ('nome_completo', 'nome'), ('registro_mte', 'registro'),
+          ('vigencia_inicio', 'início da vigência'), ('vigencia_fim', 'fim da vigência'),
+          ('data_base', 'data-base'), ('municipios', 'base territorial'), ('funcoes', 'funções e salários'),
+          ('beneficios', 'benefícios'), ('contribuicoes', 'contribuições'))
+
+
+def mudancas(antes, depois):
+    nomes = [rotulo for campo, rotulo in SECOES if (antes.get(campo) or '') != (depois.get(campo) or '')]
+    return ', '.join(nomes) or 'nada'
+
+
+def nome_da_cct(c, sid, dados):
+    s = c.um('SELECT apelido FROM sindicatos WHERE id = ?', (sid,))
+    return f"{s['apelido'] if s else '?'}, {dados.get('identificacao') or 'sem apelido'} " \
+           f"({dados.get('vigencia_inicio', '')} a {dados.get('vigencia_fim', '')})"
 
 
 def pagina(request, modelo, status=200, **contexto):
@@ -90,7 +115,7 @@ def somente_admin(funcao):
     @wraps(funcao)
     async def interna(request):
         if not request.state.usuario['admin']:
-            raise HTTPException(403, 'Somente o administrador gerencia usuários.')
+            raise HTTPException(403, 'Somente o administrador tem acesso a esta tela.')
         return await funcao(request)
     return protegido(interna)
 
@@ -218,6 +243,7 @@ async def cadastro_sindicato(request):
                 else:
                     sid = c.inserir('INSERT INTO sindicatos (codigo_dominio, apelido, cnpj, busca) '
                                     'VALUES (?, ?, ?, ?)', linha)
+                registrar(c, request, 'Editou sindicato' if atual else 'Cadastrou sindicato', valores['apelido'])
     if erro:
         return pagina(request, 'sindicato_form.html', 400, atual=atual, valores=valores, erro=erro,
                       link=link, menu=menu)
@@ -295,7 +321,7 @@ async def revisao(request):
         linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
                      (token, request.state.usuario['id']))
     rascunho = json.loads(linha['dados']) if linha else {}
-    if not rascunho or rascunho.get('tipo') == 'aditivo':
+    if not rascunho or rascunho.get('tipo') in ('aditivo', 'postos'):
         raise HTTPException(404, 'Esta revisão já foi salva, descartada ou expirou.')
     if request.method == 'GET':
         return _tela_revisao(request, rascunho, f'/revisao/{token}')
@@ -315,7 +341,9 @@ async def revisao(request):
                 if not c.um('SELECT id FROM sindicatos WHERE id = ?', (sid,)) or \
                         (cid and not c.um('SELECT id FROM convencoes WHERE id = ?', (cid,))):
                     raise ValueError('O cadastro foi excluído enquanto você revisava. Descarte esta leitura.')
+                acao = 'Aplicou termo aditivo' if cid else 'Cadastrou CCT'
                 cid = _gravar_convencao(c, sid, dados, cid)
+                registrar(c, request, acao, nome_da_cct(c, sid, dados))
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
             request.session['ok'] = 'CCT salva. O PDF não foi armazenado.'
             return ir(f'/convencoes/{cid}')
@@ -341,7 +369,9 @@ async def editar(request):
     if not erros:
         try:
             with banco.conectar() as c:
+                alterado = mudancas(dados, novos)
                 _gravar_convencao(c, s['id'], novos, cid)
+                registrar(c, request, 'Editou CCT', f"{nome_da_cct(c, s['id'], novos)}: {alterado}")
             request.session['ok'] = 'Alterações salvas.'
             return ir(f'/convencoes/{cid}')
         except ValueError as e:
@@ -412,6 +442,11 @@ async def contratos(request):
     ver = ver if ver in ('ativos', 'inativos', 'todos') else 'ativos'
     with request.app.state.banco.conectar() as c:
         lista = vinc.montar(c, _convencoes(c))
+        empregados = {}
+        for p in pst.carregar(c):
+            empregados[p['contrato_id']] = empregados.get(p['contrato_id'], 0) + p['empregados']
+    for k in lista:
+        k['empregados'] = pst.numero(empregados[k['id']]) if k['id'] in empregados else ''
     if ver != 'todos':
         lista = [i for i in lista if bool(i['ativo']) == (ver == 'ativos')]
     if alvo:
@@ -478,6 +513,7 @@ async def contrato(request):
                         novo_id = c.inserir('INSERT INTO contratos (nome, chave) VALUES (?, ?)',
                                             (nome, d.chave(nome)))
                     _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
+                    registrar(c, request, 'Editou contrato' if cid else 'Cadastrou contrato', nome)
             if not erro:
                 request.session['ok'] = 'Contrato salvo.'
                 return ir('/contratos')
@@ -504,6 +540,8 @@ async def atualizar_ccts(request):
         if atuais:
             novas = {(vinc.sucessora(por_id[i], convencoes) or por_id[i])['id'] for i in atuais}
             _gravar_vinculos(c, kid, convencoes, novas, manter)
+            k = c.um('SELECT nome FROM contratos WHERE id = ?', (kid,))
+            registrar(c, request, 'Passou contrato para a CCT nova', k['nome'])
     request.session['ok'] = 'Contrato atualizado para a CCT nova.'
     return ir('/contratos')
 
@@ -520,23 +558,28 @@ async def relatorios(request):
         return int(valor) if valor.isdigit() and len(valor) < 10 else 0
 
     sindicato, contrato_id, mes = numero('sindicato'), numero('contrato'), numero('mes')
+    dias = numero('dias') if 1 <= numero('dias') <= 31 else 22
     with request.app.state.banco.conectar() as c:
         sindicatos = c.todos('SELECT * FROM sindicatos ORDER BY apelido')
         convencoes = _convencoes(c)
         todos = vinc.montar(c, convencoes)
+        quadro, cobre = pst.carregar(c), pst.cobertura(c)
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
     _, usa_contrato, usa_mes = rel.TIPOS[tipo]
     contrato_id = contrato_id if usa_contrato else 0
     mes = mes if usa_mes and mes <= 13 else 0
-    colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes)
+    if tipo == 'folha' and not mes:
+        mes = date.today().month
+    colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
+                                quadro, cobre, dias)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
-                          'ver': ver, 'mes': mes or ''})
+                          'ver': ver, 'mes': mes or '', 'dias': dias})
     return pagina(request, 'relatorios.html', tipo=tipo, tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
-                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta,
+                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, dias=dias, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
 
@@ -551,6 +594,7 @@ async def municipios(request):
         if partes and d.chave(partes[0]):
             with banco.conectar() as c:
                 mid = mun.obter(c, *partes)
+                registrar(c, request, 'Incluiu município', f'{partes[0]}/{partes[1]}')
             request.session['ok'] = f'{partes[0]}/{partes[1]} está no cadastro.'
             return ir(f'/municipios/{mid}')
         erro, status = 'Informe o nome do município e a UF.', 400
@@ -589,6 +633,7 @@ async def importar_municipios(request):
         raise HTTPException(400, str(e)) from e
     with request.app.state.banco.conectar() as c:
         novos, atualizados = mun.importar(c, lista)
+        registrar(c, request, 'Importou a base do IBGE', f'{novos} novos e {atualizados} atualizados')
     request.session['ok'] = f'Base do IBGE importada: {novos} novos e {atualizados} atualizados.'
     return ir('/municipios')
 
@@ -607,16 +652,21 @@ async def municipio(request):
             'WHERE x.municipio_id = ? ORDER BY s.apelido, v.ordem DESC', (mid,))
     for v in convencoes:
         v['identificacao'] = json.loads(v.pop('dados')).get('identificacao', '')
-    removivel = not convencoes and not m['codigo_ibge']
+    with banco.conectar() as c:
+        com_postos = c.todos('SELECT DISTINCT k.id, k.nome FROM contratos k JOIN contrato_posto p '
+                             'ON p.contrato_id = k.id WHERE p.municipio_id = ? ORDER BY k.nome', (mid,))
+    removivel = not convencoes and not com_postos and not m['codigo_ibge']
     if request.method == 'POST':
         await formulario(request)
         if not removivel:
             raise HTTPException(400, 'Este município está em uso ou pertence à base do IBGE.')
         with banco.conectar() as c:
             c.executar('DELETE FROM municipios WHERE id = ?', (mid,))
+            registrar(c, request, 'Removeu município', f"{m['nome']}/{m['uf']}")
         request.session['ok'] = 'Município removido.'
         return ir('/municipios')
     return pagina(request, 'municipio.html', m=m, convencoes=convencoes, removivel=removivel,
+                  com_postos=com_postos,
                   menu='municipios')
 
 
@@ -733,7 +783,8 @@ async def excluir(request):
             if not k:
                 raise HTTPException(404, 'Contrato não encontrado.')
             alvo = f"o contrato {k['nome']}"
-            efeito = 'Os sindicatos permanecem. Se quiser apenas tirá-lo da lista, use Inativar.'
+            efeito = ('Os sindicatos permanecem; os postos e empregados importados deste contrato são apagados. '
+                      'Se quiser apenas tirá-lo da lista, use Inativar.')
             volta, depois = f'/contratos/{ident}', '/contratos'
         else:
             raise HTTPException(404, 'Página não encontrada.')
@@ -749,9 +800,11 @@ async def excluir(request):
         elif tipo == 'convencoes':
             _excluir_convencao(c, ident)
         else:
+            c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_convencao WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_sindicato WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contratos WHERE id = ?', (ident,))
+        registrar(c, request, 'Excluiu', alvo)
     request.session['ok'] = 'Cadastro excluído.'
     return ir(depois)
 
@@ -762,6 +815,9 @@ async def situacao_contrato(request):
     ativo = 1 if form.get('ativo') == '1' else 0
     with request.app.state.banco.conectar() as c:
         c.executar('UPDATE contratos SET ativo = ? WHERE id = ?', (ativo, request.path_params['cid']))
+        k = c.um('SELECT nome FROM contratos WHERE id = ?', (request.path_params['cid'],))
+        if k:
+            registrar(c, request, 'Reativou contrato' if ativo else 'Inativou contrato', k['nome'])
     request.session['ok'] = 'Contrato reativado.' if ativo else 'Contrato inativado.'
     return ir('/contratos')
 
@@ -879,6 +935,7 @@ async def usuarios(request):
                 else:
                     c.executar('INSERT INTO usuarios (usuario, senha, permissao) VALUES (?, ?, ?)',
                                (nome, gerar_hash(senha), permissao))
+                    registrar(c, request, 'Incluiu usuário', f'{nome} ({usr.PERMISSOES[permissao]})')
             if not erro:
                 request.session['ok'] = f'Usuário {nome} incluído.'
                 return ir('/usuarios')
@@ -915,6 +972,9 @@ async def usuario_editar(request):
                            (alvo['permissao'], alvo['ativo'], uid))
                 if senha:
                     c.executar('UPDATE usuarios SET senha = ? WHERE id = ?', (gerar_hash(senha), uid))
+                registrar(c, request, 'Alterou usuário',
+                          f"{alvo['usuario']}: {usr.PERMISSOES[alvo['permissao']]}, "
+                          f"{'ativo' if alvo['ativo'] else 'inativo'}{', senha nova' if senha else ''}")
             request.session['ok'] = f"Usuário {alvo['usuario']} atualizado."
             return ir('/usuarios')
     return pagina(request, 'usuario.html', 400 if erro else 200, alvo=alvo, erro=erro,
@@ -934,6 +994,7 @@ async def usuario_excluir(request):
     with banco.conectar() as c:
         c.executar('DELETE FROM rascunhos WHERE usuario_id = ?', (uid,))
         c.executar('DELETE FROM usuarios WHERE id = ? AND admin = 0', (uid,))
+        registrar(c, request, 'Excluiu usuário', alvo['usuario'])
     request.session['ok'] = 'Usuário excluído.'
     return ir('/usuarios')
 
@@ -960,6 +1021,7 @@ async def minha_senha(request):
             u['senha'] = gerar_hash(senha)
             with banco.conectar() as c:
                 c.executar('UPDATE usuarios SET senha = ? WHERE id = ?', (u['senha'], uid))
+                registrar(c, request, 'Trocou a própria senha')
             request.session['marca'] = usr.marca_da_sessao(u)
             request.session['ok'] = 'Senha alterada.'
             return ir('/')
@@ -991,6 +1053,151 @@ async def aparencia(request):
 async def tema_css(request):
     u = request.state.usuario
     return Response(apa.css(u['cor_principal'], u['cor_destaque']), media_type='text/css')
+
+
+# ---------------------------------------------------------------- postos do contrato
+def _contrato(c, kid):
+    k = c.um('SELECT * FROM contratos WHERE id = ?', (kid,))
+    if not k:
+        raise HTTPException(404, 'Contrato não encontrado.')
+    return k
+
+
+@protegido
+async def postos(request):
+    """Quadro do contrato por município, com a CCT que cobre cada local."""
+    banco, kid = request.app.state.banco, request.path_params['cid']
+    with banco.conectar() as c:
+        k = _contrato(c, kid)
+    erro, status = '', 200
+    if request.method == 'POST':
+        form = await formulario(request)
+        try:
+            arquivo = form.get('planilha')
+            if not getattr(arquivo, 'filename', ''):
+                raise ValueError('Escolha a planilha.')
+            conteudo = await arquivo.read(pst.LIMITE + 1)
+            await arquivo.close()
+            async with request.app.state.fila:
+                lido = await run_in_threadpool(pst.ler_planilha, conteudo)
+            token = _guardar_rascunho(request, {'tipo': 'postos', 'contrato_id': kid, **lido})
+            return ir(f'/postos/{token}')
+        except ValueError as e:
+            erro, status = str(e), 400
+    with banco.conectar() as c:
+        lista = pst.carregar(c, kid)
+        cobre = pst.cobertura(c)
+        convencoes = _convencoes(c)
+        apelidos = {s['id']: s['apelido'] for s in c.todos('SELECT id, apelido FROM sindicatos')}
+        marcadas = {x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))}
+    sugeridas = {}
+    for p in lista:
+        cobrem = [v for v in convencoes if p['municipio_id'] in cobre.get(v['id'], ())
+                  and (v['id'] in marcadas or not v['substituida'])]
+        p['do_contrato'] = [v for v in cobrem if v['id'] in marcadas]
+        p['outras'] = [] if p['do_contrato'] else [v for v in cobrem if v['id'] not in marcadas]
+        p['texto'] = pst.texto_do_quadro(p['quadro'])
+        p['total'] = pst.numero(p['empregados'])
+        for v in p['outras']:
+            item = sugeridas.setdefault(v['id'], {'v': v, 'municipios': set()})
+            item['municipios'].add(p['municipio'])
+    resumo = {
+        'empregados': pst.numero(sum(p['empregados'] for p in lista)),
+        'quadro': pst.texto_do_quadro(pst.somar(lista)),
+        'municipios': len({p['municipio_id'] for p in lista}),
+        'sem': sorted({f"{p['municipio']}/{p['uf']}" for p in lista if not p['do_contrato']}, key=d.chave),
+        'sem_empregados': pst.numero(sum(p['empregados'] for p in lista if not p['do_contrato'])),
+    }
+    return pagina(request, 'postos.html', status, k=k, lista=lista, resumo=resumo, erro=erro,
+                  apelidos=apelidos, sugeridas=list(sugeridas.values()), menu='contratos')
+
+
+@protegido
+async def conferir_postos(request):
+    """Mostra o que foi lido; grava somente depois da confirmação."""
+    banco, token = request.app.state.banco, request.path_params['token']
+    with banco.conectar() as c:
+        linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
+                     (token, request.state.usuario['id']))
+        rascunho = json.loads(linha['dados']) if linha else {}
+        if rascunho.get('tipo') != 'postos':
+            raise HTTPException(404, 'Esta importação já foi salva, descartada ou expirou.')
+        k = _contrato(c, rascunho['contrato_id'])
+        atuais = c.um('SELECT COUNT(*) AS n FROM contrato_posto WHERE contrato_id = ?', (k['id'],))['n']
+    itens = rascunho['postos']
+    erro, status = '', 200
+    if request.method == 'POST':
+        form = await formulario(request)
+        if form.get('acao') == 'descartar':
+            with banco.conectar() as c:
+                c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+            request.session['ok'] = 'Importação descartada. Nada foi alterado.'
+            return ir(f"/contratos/{k['id']}/postos")
+        nomes, ufs = form.getlist('municipio'), form.getlist('uf')
+        if len(nomes) != len(itens) or len(ufs) != len(itens):
+            raise HTTPException(400, 'Formulário incompleto. Atualize a página.')
+        for p, nome, uf in zip(itens, nomes, ufs):
+            p['municipio'], p['uf'] = pst.nome_do_municipio(nome), d.limpar(uf, 2).upper()
+        ruins = [str(p['linha']) for p in itens if not (d.chave(p['municipio']) and pst.uf_valida(p['uf']))]
+        if ruins:
+            erro, status = f"Informe cidade e UF nas linhas da planilha: {', '.join(ruins)}.", 400
+        else:
+            with banco.conectar() as c:
+                c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (k['id'],))
+                for p in itens:
+                    mid = mun.obter(c, p['municipio'], p['uf'])
+                    c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
+                               'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                               (k['id'], mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'],
+                                json.dumps(p['quadro'])))
+                c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+                registrar(c, request, 'Importou postos do contrato',
+                          f"{k['nome']}: {len(itens)} postos, {pst.numero(sum(pst.somar(itens).values()))} "
+                          f'empregados (antes: {atuais} postos)')
+            request.session['ok'] = 'Postos e empregados gravados.'
+            return ir(f"/contratos/{k['id']}/postos")
+    with banco.conectar() as c:
+        fora = set(mun.sem_codigo(c, [f"{p['municipio']}/{p['uf']}" for p in itens]))
+        sem_ibge = not c.um("SELECT id FROM municipios WHERE codigo_ibge <> '' LIMIT 1")
+    for p in itens:
+        p['conferir'] = f"{p['municipio']}/{p['uf']}" in fora or not pst.uf_valida(p['uf'])
+        p['texto'] = pst.texto_do_quadro(p['quadro'])
+    soma = pst.somar(itens)
+    return pagina(request, 'postos_conferir.html', status, k=k, lido=rascunho, itens=itens, atuais=atuais,
+                  total=pst.numero(sum(soma.values())), quadro=pst.texto_do_quadro(soma),
+                  municipios=len({(d.chave(p['municipio']), p['uf']) for p in itens}),
+                  a_conferir=sum(p['conferir'] for p in itens), sem_ibge=sem_ibge, erro=erro, menu='contratos')
+
+
+# ---------------------------------------------------------------- histórico e cópia de segurança
+@somente_admin
+async def historico(request):
+    q = d.limpar(request.query_params.get('q'), 100)
+    alvo = d.chave(q)
+    with request.app.state.banco.conectar() as c:
+        lista = c.todos('SELECT * FROM historico ORDER BY id DESC' + ('' if alvo else ' LIMIT 500'))
+    if alvo:
+        lista = [x for x in lista if any(alvo in d.chave(x[k]) for k in ('usuario', 'acao', 'alvo'))][:500]
+    for x in lista:
+        try:
+            x['quando'] = datetime.fromisoformat(x['quando']).astimezone().strftime('%d/%m/%Y %H:%M')
+        except ValueError:
+            pass
+    return pagina(request, 'historico.html', lista=lista, q=q, menu='historico')
+
+
+@somente_admin
+async def copia_seguranca(request):
+    banco = request.app.state.banco
+    if request.method == 'POST':
+        await formulario(request)
+        with banco.conectar() as c:
+            registrar(c, request, 'Baixou cópia de segurança')
+        nome, conteudo, tipo = await run_in_threadpool(bkp.exportar, banco)
+        return Response(conteudo, media_type=tipo,
+                        headers={'content-disposition': f'attachment; filename="{nome}"'})
+    return pagina(request, 'copia.html', postgres=banco.postgres, menu='copia')
 
 
 # ---------------------------------------------------------------- montagem
@@ -1076,6 +1283,10 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         Route('/contratos/{cid:int}/situacao', situacao_contrato, methods=['POST']),
         Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
         Route('/relatorios', relatorios),
+        Route('/contratos/{cid:int}/postos', postos, methods=['GET', 'POST']),
+        Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
+        Route('/historico', historico),
+        Route('/copia', copia_seguranca, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/aditivo', novo_aditivo, methods=['GET', 'POST']),
         Route('/aditivos/{token}', conferir_aditivo, methods=['GET', 'POST']),
         Mount('/static', StaticFiles(directory=PASTA / 'static'), name='static'),

@@ -27,6 +27,7 @@
     {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
     <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
     <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
+    {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Comparar reajuste</a>{% endif %}
   </div>
 </header>
 {% if dados.aditivos %}

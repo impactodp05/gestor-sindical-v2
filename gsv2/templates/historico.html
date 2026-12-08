@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Histórico de alterações</h1><p>{{ lista|length }} registro(s), do mais novo para o mais antigo</p></div></div>
+<form class="pesquisa" role="search"><input name="q" value="{{ q }}" placeholder="Usuário, ação ou cadastro" aria-label="Pesquisar no histórico"><button>Pesquisar</button></form>
+<div class="cartao rolagem">
+{% if lista %}<table><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Cadastro</th></tr></thead><tbody>
+{% for x in lista %}<tr><td class="num">{{ x.quando }}</td><td>{{ x.usuario }}</td><td>{{ x.acao }}</td><td>{{ x.alvo }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="vazio">{{ 'Nada encontrado.' if q else 'O histórico começa a partir desta versão.' }}</div>{% endif %}
+</div>
+{% endblock %}
