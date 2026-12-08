@@ -376,7 +376,15 @@ def _unir_compartilhados(entradas):
 
 
 # ---------------------------------------------------------------- contribuições
+_INCLUI_13 = re.compile(r'(?:inclusive|incluindo|inclu[íi]d[oa])[^.;]{0,40}?(?:13\s*[º°]|13\s*sal|d[ée]cimo[\s-]terceiro)', re.I)
+
+
 def _meses_de_desconto(texto):
+    meses = _meses_do_texto(texto)
+    return f'{meses}, inclusive 13º salário' if meses and _INCLUI_13.search(texto) else meses
+
+
+def _meses_do_texto(texto):
     """Só afirma o mês quando a redação é explícita; senão, fica pendente."""
     m = re.search(r'descont[^.]{0,200}?(?:de cada m[êe]s|mensalmente)[^.]{0,40}?a partir de (' + _MES + r') de (\d{4})', texto, re.I)
     if m:

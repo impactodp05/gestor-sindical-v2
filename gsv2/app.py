@@ -517,7 +517,7 @@ async def municipio(request):
 async def consultas(request):
     p = request.query_params
     tipo = 'contribuicoes' if p.get('tipo') == 'contribuicoes' else 'beneficios'
-    filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem')}
+    filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem', 'mes')}
     with request.app.state.banco.conectar() as c:
         sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
         atuais = [v for v in _convencoes(c) if not v['substituida']]
@@ -540,10 +540,17 @@ async def consultas(request):
                 continue
             if tipo == 'contribuicoes' and filtros['quem'] and r['devido_por'] != filtros['quem']:
                 continue
+            if tipo == 'contribuicoes' and filtros['mes']:
+                meses = d.meses_da_contribuicao(r)
+                if filtros['mes'] == 'sem':
+                    if meses:
+                        continue
+                elif not any(str(m) == filtros['mes'] for m in meses):
+                    continue
             linhas.append({'s': s, 'v': v, 'r': r})
     linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
     return pagina(request, 'consultas.html', tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
-                  menu='consultas', **filtros)
+                  menu='consultas', meses=d.MESES_FILTRO, **filtros)
 
 
 # ---------------------------------------------------------------- preenchimento automático

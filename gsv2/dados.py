@@ -167,6 +167,40 @@ def busca_da_convencao(dados: dict) -> str:
     return '|'.join(chave(t) for t in termos)
 
 
+MESES_FILTRO = ('Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro',
+                'Outubro', 'Novembro', 'Dezembro', '13º salário')
+_NOMES = tuple(sem_acento(m) for m in MESES_FILTRO[:12])
+_DECIMO = r'\b13\s*(?:[ºO°]|SAL)(?:\s*SALARIO)?|DECIMO[\s-]+TERCEIRO(?:\s+SALARIO)?'
+
+
+def _meses_citados(texto: str) -> set:
+    """Meses (1 a 12) e 13º salário (13) escritos em um texto já sem acentos."""
+    achados = set()
+    if re.search(_DECIMO, texto):
+        achados.add(13)
+        texto = re.sub(_DECIMO, ' ', texto)
+    nome = '|'.join(_NOMES)
+    for de, ate in re.findall(rf'\b({nome})\s+(?:A|ATE)\s+({nome})\b', texto):
+        achados.update(range(_NOMES.index(de) + 1, _NOMES.index(ate) + 2))
+    achados.update(i for i, m in enumerate(_NOMES, 1) if re.search(rf'\b(?:{m}|{m[:3]}(?=/))\b', texto))
+    # Datas numéricas: 10/03/2026 ou 03/2026.
+    achados.update(int(m) for m in re.findall(r'(?<!\d)(?:\d{1,2}/)?(0?[1-9]|1[0-2])/20\d\d', texto))
+    return achados
+
+
+def meses_da_contribuicao(item: dict) -> set:
+    """Usa o mês do desconto; na contribuição da empresa sem ele, o do vencimento."""
+    texto = item.get('mes_desconto', '')
+    if not texto and item.get('devido_por') == 'empresa':
+        texto = item.get('vencimento', '')
+    texto = ' '.join(sem_acento(texto).split())
+    partes = re.split(r'\b(?:EXCETO|MENOS|SALVO)\b', texto, maxsplit=1)
+    meses = _meses_citados(partes[0])
+    if re.search(r'TODO MES|TODOS OS MESES|MENSAL|CADA MES', partes[0]):
+        meses |= set(range(1, 13))
+    return meses - (_meses_citados(partes[1]) if len(partes) > 1 else set())
+
+
 def periodos_cruzam(a: dict, b: dict) -> bool:
     ai, af = data_iso(a['vigencia_inicio']), data_iso(a['vigencia_fim'])
     bi, bf = data_iso(b['vigencia_inicio']), data_iso(b['vigencia_fim'])
