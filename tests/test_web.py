@@ -979,3 +979,36 @@ def test_instalacao_anterior_vira_primeira_empresa_sem_perder_dados(tmp_path):
         central.banco_de(segunda)
     assert central.atualizar_bancos()[0][0] == 'Outra'
     assert not (tmp_path / segunda['banco']).exists()
+
+
+def test_cct_cadastrada_manualmente(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    tela = f'/sindicatos/{sid}/manual'
+    assert 'Cadastrar CCT sem PDF' in n.pedir(tela)[2]
+    campos = [('acao', 'salvar'), ('identificacao', ''), ('nome_completo', 'SINDICATO DIGITADO'),
+              ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+              ('data_base', '01/01'), ('municipios', 'Água Preta/PE'),
+              ('b_beneficio', 'PAF'), ('b_valor', '55,00'), ('b_pago_pela_empresa', 'sim'),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '7'),
+              ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
+              ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '')]
+    status, _, html = n.pedir(tela, campos)
+    assert status == 400 and 'SINDICATO DIGITADO' in html            # sem apelido: nada é perdido
+    campos[1] = ('identificacao', 'Digitada')
+    _, caminho, html = n.pedir(tela, campos)
+    assert caminho.startswith('/convencoes/') and 'CCT cadastrada.' in html and 'cadastrada sem PDF' in html
+    assert 'Consultar cláusulas' not in html and 'termo aditivo' not in html and 'ÁGUA PRETA' in html
+    assert n.pedir(caminho + '/aditivo')[0] == 400
+    assert n.pedir(caminho + '/editar')[0] == 200
+    assert n.pedir(tela, campos)[0] == 400                           # não duplica
+    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=contribuicoes&mes=5')[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert len(c.todos('SELECT id FROM convencoes')) == 1
+        assert c.um("SELECT id FROM historico WHERE acao = 'Cadastrou CCT sem PDF'")
+
+    n.pedir('/usuarios', {'nome': 'leitor', 'permissao': 'leitura', 'senha': SENHA, 'repetida': SENHA})
+    leitor = Navegador(base)
+    entrar_em(leitor, 'leitor')
+    assert leitor.pedir(tela)[0] == 403

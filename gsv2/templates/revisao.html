@@ -23,10 +23,10 @@
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
-{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Revisão da CCT' }}</span>{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Cadastrar CCT' if manual else 'Revisão da CCT' }}</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div>
-  <h1>{{ 'Editar dados' if editando else 'Revise antes de salvar' }}</h1>
+  <h1>{{ 'Editar dados' if editando else 'Cadastrar CCT sem PDF' if manual else 'Revise antes de salvar' }}</h1>
   <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
 </div></div>
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
@@ -62,18 +62,18 @@
     <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="contrib-t">Adicionar contribuição</button></p>
   </section>
-  <details class="cartao editor recolhivel"><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
+  <details class="cartao editor recolhivel" {{ 'open' if manual }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
     <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f) }}{% endfor %}</tbody></table></div>
     <template id="funcoes-t-modelo">{{ linha_funcao({}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="funcoes-t">Adicionar função</button></p>
   </details>
-  <section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
+  {% if dados.clausulas %}<section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
     {% for x in dados.clausulas %}<details><summary>{{ x.numero }}. {{ x.titulo }}</summary><p class="texto">{{ x.texto }}</p></details>{% endfor %}
-  </section>
+  </section>{% endif %}
   <div class="barra">
-    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar e salvar' }}</button>
-    {% if editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
+    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>
+    {% if manual %}<a class="botao secundario" href="{{ acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
   </div>
 </form>
 {% endblock %}

@@ -27,7 +27,9 @@ senhas codificadas.
 - Esqueceu a senha geral: `python -m scripts.rodar_local --nova-senha-geral`.
 
 ## O que faz
-Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). CCT importada de PDF
+Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). A CCT também pode ser
+cadastrada manualmente, sem PDF (fica sem texto de cláusulas e sem termo aditivo; os valores são
+alterados em "Editar dados"). CCT importada de PDF
 (padrão Sistema Mediador, com texto selecionável), revisão antes de salvar, painel por CCT, consulta de cláusulas em outra janela, contratos vinculados e login.
 Módulo de municípios (importação do IBGE e vínculo automático) e consulta de benefícios e contribuições.
 

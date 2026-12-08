@@ -358,13 +358,43 @@ async def importar_cct(request):
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
-def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False):
+def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False, manual=False):
     with request.state.banco.conectar() as c:
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
         padrao = config.carregar(c)['beneficios']
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
                   erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge,
-                  sugestao=sugestao)
+                  sugestao=sugestao, manual=manual)
+
+
+@protegido
+async def cct_manual(request):
+    """Nova CCT digitada, sem PDF. Fica sem o texto das cláusulas."""
+    banco = request.state.banco
+    with banco.conectar() as c:
+        s = _sindicato(c, request.path_params['sid'])
+        outras = _convencoes(c, s['id'])
+    base = {'identificacao': '', 'nome_completo': outras[0]['conteudo']['nome_completo'] if outras else '',
+            'registro_mte': '', 'vigencia_inicio': '', 'vigencia_fim': '', 'data_base': '', 'categoria': '',
+            'municipios': [], 'funcoes': [], 'beneficios': [], 'contribuicoes': [], 'clausulas': [],
+            'partes': [], 'avisos': [], 'sindicato': {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}}
+    acao = f"/sindicatos/{s['id']}/manual"
+    if request.method == 'GET':
+        return _tela_revisao(request, base, acao, manual=True)
+    form = await formulario(request)
+    dados = d.do_formulario(form, base)
+    erros = d.erros_da_convencao(dados)
+    if not erros:
+        try:
+            with banco.conectar() as c:
+                _sindicato(c, s['id'])
+                cid = _gravar_convencao(c, s['id'], dados)
+                registrar(c, request, 'Cadastrou CCT sem PDF', nome_da_cct(c, s['id'], dados))
+            request.session['ok'] = 'CCT cadastrada.'
+            return ir(f'/convencoes/{cid}')
+        except ValueError as e:
+            erros = [str(e)]
+    return _tela_revisao(request, dados, acao, erros=erros, status=400, manual=True)
 
 
 def _gravar_convencao(c, sid, dados, cid=None):
@@ -966,6 +996,9 @@ async def novo_aditivo(request):
     with request.state.banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
+    if not dados['clausulas']:
+        raise HTTPException(400, 'Esta CCT foi cadastrada sem PDF, então não há cláusulas para o aditivo alterar. '
+                                 'Use “Editar dados” para atualizar os valores.')
     if request.method == 'GET':
         return pagina(request, 'aditivo_novo.html', s=s, cct=linha, cct_nome=dados.get('identificacao'), menu='sindicatos')
     form = await formulario(request)
@@ -1669,6 +1702,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/sindicatos/{sid:int}', painel_sindicato),
         Route('/sindicatos/{sid:int}/editar', cadastro_sindicato, methods=['GET', 'POST']),
         Route('/sindicatos/{sid:int}/importar', importar_cct, methods=['GET', 'POST']),
+        Route('/sindicatos/{sid:int}/manual', cct_manual, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}', painel_convencao),
         Route('/revisao/{token}', revisao, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/editar', editar, methods=['GET', 'POST']),
