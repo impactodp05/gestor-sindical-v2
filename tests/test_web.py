@@ -82,7 +82,7 @@ def servidor(tmp_path, monkeypatch):
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
             c.executar('DELETE FROM usuarios WHERE admin = 0')
-            c.executar('TRUNCATE contrato_posto, historico, contrato_convencao, contrato_sindicato, contratos, '
+            c.executar('TRUNCATE configuracoes, folha_conferida, contrato_posto, historico, contrato_convencao, contrato_sindicato, contratos, '
                        'convencao_municipio, municipios, convencoes, sindicatos, rascunhos')
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
@@ -744,3 +744,94 @@ def test_relatorio_na_tela_junta_a_cct_sem_mudar_a_planilha():
     assert cabecalho == ['Sindicato', 'CCT']
     assert corpo == [[('S', []), ('Asseio', ['R1', '2026'])]]
     assert b'Registro MTE' in rel.planilha(colunas, [])
+
+
+def test_resumo_da_jornada_so_quando_seguro():
+    longo = ('que laborarem em jornada mensal, já compreendidos os dias de repousos semanais remunerados, '
+             'igual ou superior a 190 (cento e noventa) horas ou em jornada especial de 12x36 horas')
+    assert dados.resumir_jornada(longo) == 'A partir de 190 h por mês ou escala 12x36'
+    assert dados.resumir_jornada('que cumpram jornada diária de trabalho superior a 6 (seis) horas') == \
+        'Acima de 6 h por dia'
+    for texto in ('jornada de quatro horas cumpridas aos sábados (para quem cumpre jornada de 44 horas semanais)',
+                  'R$ 300,00 para jornada de 8 horas diárias e R$ 150,00 para quem trabalha menos que isso',
+                  'jornada de 6 horas diárias ou de 8 horas diárias conforme o posto de trabalho indicado', '44h'):
+        assert dados.resumir_jornada(texto) == '', texto
+
+
+def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n, '31/12/2099')
+    cid = primeira_cct(app)
+    n.pedir('/contratos/novo')
+    campos = [('nome', 'Banco'), ('numero', 'CTR 118'), ('cliente', 'Cliente Ágil'), ('inicio', '01/01/2020'),
+              ('fim', '01/01/2021'), ('cct', cid)]
+    assert n.pedir('/contratos/novo', [('nome', 'Banco'), ('fim', '31/02/2026'), ('cct', cid)])[0] == 400
+    assert n.pedir('/contratos/novo', campos)[1] == '/contratos'
+    with app.state.banco.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    ficha = f'/contratos/{kid}/ficha'
+    html = n.pedir(ficha)[2]
+    assert 'Contrato encerrado em 01/01/2021' in html and 'CTR 118' in html
+    for termo in ('ctr118', 'agil'):
+        assert 'Banco' in n.pedir('/busca?q=' + termo)[2]
+    assert 'SÃO JOÃO' in n.pedir('/busca?q=sao+joao')[2]
+    assert 'FÉRIAS' in n.pedir('/busca?q=ferias')[2]
+    assert 'Digite ao menos' in n.pedir('/busca?q=a')[2]
+
+    n.pedir(ficha)
+    assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'}, csrf=False)[0] == 403
+    n.pedir(ficha)
+    html = n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[2]
+    assert 'conferida por admin' in n.pedir(ficha + '?mes=3&ano=2026')[2]
+    assert 'conferida por admin' not in n.pedir(ficha + '?mes=3&ano=2025')[2]
+    with app.state.banco.conectar() as c:
+        c.executar("UPDATE folha_conferida SET assinatura = 'outra'")
+    assert 'Os itens mudaram' in n.pedir(ficha + '?mes=3&ano=2026')[2]
+
+    n.pedir('/configuracoes')
+    pasta = tmp_path / 'copias'
+    pasta.mkdir()
+    valores = {'alerta_dias': '90', 'dias_vale': '20', 'empresa': 'Empresa Teste', 'pasta_copias': str(pasta),
+               'beneficios': 'Auxílio creche\nauxilio creche\nPAF'}
+    assert n.pedir('/configuracoes', {**valores, 'alerta_dias': '0'})[0] == 400
+    with app.state.banco.conectar() as c:
+        postgres = app.state.banco.postgres
+    if not postgres:
+        assert n.pedir('/configuracoes', {**valores, 'pasta_copias': 'nao-existe'})[0] == 400
+    assert 'Configurações salvas' in n.pedir('/configuracoes', valores)[2]
+    with app.state.banco.conectar() as c:
+        cfg = aplicacao.config.carregar(c)
+    assert cfg['beneficios'] == ['Auxílio creche', 'PAF'] and cfg['alerta_dias'] == 90
+    assert 'a vencer em 90 dias' in n.pedir('/')[2]
+    assert 'Empresa Teste' in n.pedir('/relatorios')[2]
+    assert 'Auxílio creche' in n.pedir('/consultas')[2]
+    if not postgres:
+        from scripts.rodar_local import copia_extra
+        copia_extra(app.state.banco)
+        assert list(pasta.glob('gsv2_*.db'))
+
+    n.pedir('/aparencia')
+    html = n.pedir('/aparencia', {'tema': 'claro', 'letra': 'grande', 'acao': 'salvar'})[2]
+    assert 'data-letra="grande"' in html
+
+    n.pedir('/usuarios', {'nome': 'leitor', 'permissao': 'leitura', 'senha': SENHA, 'repetida': SENHA})
+    leitor = Navegador(base)
+    leitor.pedir('/entrar')
+    leitor.pedir('/entrar', {'usuario': 'leitor', 'senha': SENHA})
+    assert leitor.pedir(ficha)[0] == 200 and leitor.pedir('/busca?q=banco')[0] == 200
+    assert leitor.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026'})[0] == 403
+    assert leitor.pedir('/configuracoes')[0] == 403
+
+    n.pedir(f'/contratos/{kid}/excluir')
+    n.pedir(f'/contratos/{kid}/excluir', {})
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT contrato_id FROM folha_conferida')
+
+
+def test_logotipo_aceita_so_imagem_pequena():
+    from gsv2 import config
+    assert config.ler_logo(b'\x89PNG\r\n\x1a\n123')[0] == 'image/png'
+    for ruim in (b'<svg></svg>', b'\x89PNG\r\n\x1a\n' + b'0' * config.LIMITE_LOGO):
+        with pytest.raises(ValueError):
+            config.ler_logo(ruim)

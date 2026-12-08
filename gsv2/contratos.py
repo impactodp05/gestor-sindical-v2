@@ -1,5 +1,7 @@
 """Vínculo entre contratos e a CCT específica que cada um segue."""
-from gsv2.dados import chave, data_iso
+from datetime import date
+
+from gsv2.dados import chave, data_iso, situacao
 
 
 def sucessora(cct, convencoes):
@@ -11,7 +13,15 @@ def sucessora(cct, convencoes):
     return max(grupo, key=lambda v: (data_iso(v['vigencia_inicio']), v['id']))
 
 
-def montar(c, convencoes):
+def prazo_do_contrato(k, prazo):
+    """Situação do contrato pela data final; None se não informada."""
+    if not data_iso(k['fim']):
+        return None
+    inicio = k['inicio'] if data_iso(k['inicio']) else '01/01/1900'
+    return situacao(inicio, k['fim'], date.today(), prazo)
+
+
+def montar(c, convencoes, prazo=60):
     """Contratos com os sindicatos, as CCTs escolhidas e o que precisa de atenção."""
     contratos = c.todos('SELECT * FROM contratos ORDER BY nome')
     sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
@@ -37,4 +47,9 @@ def montar(c, convencoes):
                     k['pendencias'].append(f'{nome}: CCT vencida em {v["vigencia_fim"]}')
         if not k['vinculos']:
             k['pendencias'].append('Sem sindicato e CCT vinculados')
+        k['prazo'] = prazo_do_contrato(k, prazo)
+        if k['prazo'] and k['prazo']['estado'] == 'vencida':
+            k['pendencias'].append(f"Contrato encerrado em {k['fim']}")
+        elif k['prazo'] and k['prazo']['estado'] == 'proxima':
+            k['pendencias'].append(f"Contrato termina em {k['fim']}")
     return contratos

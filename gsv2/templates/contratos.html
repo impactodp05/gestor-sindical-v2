@@ -2,11 +2,12 @@
 {% block conteudo %}
 <div class="topo"><div><h1>Contratos</h1><p>{{ contratos|length }} contrato(s)</p></div>{% if pode_editar %}<a class="botao" href="/contratos/novo">Novo contrato</a>{% endif %}</div>
 <nav class="abas">{% for v, rotulo in [('ativos', 'Ativos'), ('inativos', 'Inativos'), ('todos', 'Todos')] %}<a href="?ver={{ v }}" class="{{ 'ativo' if ver == v }}">{{ rotulo }}</a>{% endfor %}</nav>
-<form class="pesquisa" role="search"><input type="hidden" name="ver" value="{{ ver }}"><input name="q" data-sugerir="contrato" value="{{ q }}" placeholder="Nome do contrato, apelido, código ou CNPJ do sindicato" aria-label="Pesquisar contratos"><button>Pesquisar</button></form>
+<form class="pesquisa" role="search"><input type="hidden" name="ver" value="{{ ver }}"><input name="q" data-sugerir="contrato" value="{{ q }}" placeholder="Nome, número, cliente do contrato ou dados do sindicato" aria-label="Pesquisar contratos"><button>Pesquisar</button></form>
 <div class="cartao rolagem">
 {% if contratos %}
 <table><thead><tr><th>Contrato</th><th>Sindicato e CCT</th><th></th></tr></thead><tbody>
-{% for k in contratos %}<tr><td><b>{{ k.nome }}</b>{% if not k.ativo %} <span class="selo vencida">Inativo</span>{% endif %}
+{% for k in contratos %}<tr><td><a href="/contratos/{{ k.id }}/ficha"><b>{{ k.nome }}</b></a>{% if not k.ativo %} <span class="selo vencida">Inativo</span>{% endif %}
+{% if k.numero or k.cliente %}<div class="suave">{{ [k.numero, k.cliente]|select|join(', ') }}</div>{% endif %}{% if k.fim %}<div class="suave">Até {{ k.fim }}{% if k.prazo %} <span class="selo {{ k.prazo.estado }}">{{ k.prazo.texto }}</span>{% endif %}</div>{% endif %}
 <div><a href="/contratos/{{ k.id }}/postos">{{ k.empregados ~ ' empregado(s) e municípios' if k.empregados else 'Postos e empregados' }}</a></div></td>
 <td>{% for x in k.vinculos %}{% for v in x.ccts %}<div><a href="/convencoes/{{ v.id }}"><b>{{ x.sindicato.apelido }}</b>, {{ v.identificacao or 'Sem apelido' }}</a> <span class="suave">{{ v.registro_mte }}</span></div>{% else %}<div><a href="/sindicatos/{{ x.sindicato.id }}">{{ x.sindicato.apelido }}</a> <span class="selo conferir">Escolher a CCT</span></div>{% endfor %}{% endfor %}
 {% for p in k.pendencias if k.ativo and 'escolher' not in p %}<div class="suave">{{ p }}</div>{% endfor %}

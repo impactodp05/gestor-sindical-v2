@@ -1,17 +1,19 @@
 <!doctype html>
-<html lang="pt-BR" data-tema="{{ usuario.tema if usuario and usuario.tema else 'claro' }}">
+<html lang="pt-BR" data-tema="{{ usuario.tema if usuario and usuario.tema else 'claro' }}" data-letra="{{ usuario.letra if usuario and usuario.letra else 'normal' }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Gestor Sindical{% endblock %}</title>
-<link rel="stylesheet" href="/static/estilo.css?v=3">
+<link rel="stylesheet" href="/static/estilo.css?v=4">
 {% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
-<script src="/static/app.js?v=3" defer></script>
+<script src="/static/app.js?v=4" defer></script>
 </head>
 <body>
+{% if false %}{% block caminho %}{% endblock %}{% endif %}
 {% block corpo %}
 <div class="casca">
   <nav class="lateral">
     <div class="marca">Gestor Sindical<small>Versão 2</small></div>
+    <form class="busca-geral" action="/busca" role="search"><input name="q" placeholder="Buscar em tudo" aria-label="Buscar em tudo" value="{{ q if menu == 'busca' else '' }}"></form>
     <p class="grupo">Cadastros</p>
     <a href="/" class="{{ 'ativo' if menu in ('sindicatos', 'novo') }}">Sindicatos</a>
     <a href="/contratos" class="{{ 'ativo' if menu == 'contratos' }}">Contratos</a>
@@ -22,17 +24,19 @@
     {% if usuario.admin %}<p class="grupo">Administração</p>
     <a href="/usuarios" class="{{ 'ativo' if menu == 'usuarios' }}">Usuários</a>
     <a href="/historico" class="{{ 'ativo' if menu == 'historico' }}">Histórico</a>
+    <a href="/configuracoes" class="{{ 'ativo' if menu == 'configuracoes' }}">Configurações</a>
     <a href="/copia" class="{{ 'ativo' if menu == 'copia' }}">Cópia de segurança</a>{% endif %}
     <p class="grupo">Minha conta</p>
     <a href="/aparencia" class="{{ 'ativo' if menu == 'aparencia' }}">Aparência</a>
     <a href="/minha-senha" class="{{ 'ativo' if menu == 'senha' }}">Minha senha</a>
-    <form method="post" action="/sair">
+    <form class="saida" method="post" action="/sair">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <span>{{ usuario.usuario }}{{ '' if pode_editar else ' (somente leitura)' }}</span> <button class="pequeno">Sair</button>
     </form>
   </nav>
   <main class="{{ 'amplo' if menu == 'relatorios' }}">
     {% if aviso_ok %}<div class="mensagem" role="status">{{ aviso_ok }}</div>{% endif %}
+    {% set trilha = self.caminho()|trim %}{% if trilha %}<nav class="trilha sem-impressao" aria-label="Você está em">{{ trilha|safe }}</nav>{% endif %}
     {% block conteudo %}{% endblock %}
   </main>
 </div>

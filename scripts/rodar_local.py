@@ -7,9 +7,24 @@ import os
 
 import uvicorn
 
+from gsv2 import config
 from gsv2.app import criar_app
 from gsv2.backup import copia_local
 from gsv2.db import Banco
+
+
+def copia_extra(banco):
+    """Segunda cópia na pasta escolhida em Configurações; uma falha não impede o sistema de abrir."""
+    with banco.conectar() as c:
+        pasta = config.carregar(c)['pasta_copias']
+    if not pasta:
+        return
+    try:
+        if config.erro_de_pasta(pasta):
+            raise OSError('pasta não encontrada')
+        print(f'Cópia também criada em: {copia_local(banco.url, pasta)}')
+    except OSError as e:
+        print(f'ATENÇÃO: não foi possível copiar para {pasta} ({e}).')
 
 
 def main():
@@ -20,6 +35,8 @@ def main():
         if copia:
             print(f'Cópia de segurança criada: {copia}')
     banco.criar_tabelas()
+    if not banco.postgres:
+        copia_extra(banco)
     with banco.conectar() as c:
         existe = c.um('SELECT id FROM usuarios')
     admin = None

@@ -1,5 +1,6 @@
 """Relatórios: cada um vira uma lista de colunas e linhas, para tela, impressão ou planilha."""
 import csv
+import hashlib
 import io
 import re
 from decimal import Decimal, InvalidOperation
@@ -33,6 +34,12 @@ NOTAS = {
     'reajuste': 'Compara a CCT mais nova com a anterior de mesmo sindicato e mesmo apelido. Funções e '
                 'benefícios são ligados pelo nome.',
 }
+GRUPOS = (
+    ('Sindicatos e CCTs', ('beneficios', 'contribuicoes', 'pisos', 'reajuste')),
+    ('Contratos', ('folha', 'sindicatos_contrato', 'beneficios_contrato', 'contribuicoes_contrato',
+                   'pisos_contrato', 'postos', 'custo')),
+    ('Prazos e acompanhamento', ('vencimentos', 'pendencias')),
+)
 CCT = ('Sindicato', 'CCT', 'Registro MTE', 'Vigência')
 
 
@@ -317,6 +324,12 @@ def para_tela(colunas, linhas, um_contrato=False):
         saida.append([(linha[i], [linha[j] for j in juntar if linha[j]] if colunas[i] == 'CCT' else [])
                       for i in ficam])
     return [colunas[i] for i in ficam], saida
+
+
+def assinatura(linhas) -> str:
+    """Muda quando os itens da folha mudam; ignora a contagem de dias da situação da CCT."""
+    base = sorted('|'.join(str(v) for i, v in enumerate(linha) if i != 3) for linha in linhas)
+    return hashlib.sha256('\n'.join(base).encode()).hexdigest()
 
 
 def planilha(colunas, linhas) -> bytes:

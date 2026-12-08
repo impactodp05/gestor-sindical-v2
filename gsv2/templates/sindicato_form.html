@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block caminho %}<a href="/">Sindicatos</a>{% if atual %}<a href="/sindicatos/{{ atual.id }}">{{ atual.apelido }}</a><span>Editar</span>{% else %}<span>Novo sindicato</span>{% endif %}{% endblock %}
 {% block conteudo %}
 <div class="topo"><div>
   <h1>{{ 'Editar sindicato' if atual else 'Novo sindicato' }}</h1>

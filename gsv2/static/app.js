@@ -87,3 +87,28 @@ window.addEventListener('resize', ajustarTabelas);
 document.addEventListener('toggle', ajustarTabelas, true);
 // Trocar o relatório já mostra os filtros dele.
 document.querySelectorAll('select[data-envia]').forEach(s => s.addEventListener('change', () => s.form.requestSubmit()));
+
+// Abas: sem JavaScript, todas as seções continuam visíveis.
+document.querySelectorAll('[data-abas]').forEach(area => {
+  const secoes = [...area.querySelectorAll('[data-aba]')];
+  const nomes = [...new Set(secoes.map(s => s.dataset.aba))];
+  const barra = document.createElement('div');
+  barra.className = 'abas';
+  barra.setAttribute('role', 'tablist');
+  const chave = nome => sem(nome).replace(/[^a-z]+/g, '-');
+  const mostrar = nome => {
+    secoes.forEach(s => { s.hidden = s.dataset.aba !== nome; });
+    [...barra.children].forEach(b => b.setAttribute('aria-selected', b.textContent === nome));
+    ajustarTabelas();
+  };
+  nomes.forEach(nome => {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.setAttribute('role', 'tab');
+    botao.textContent = nome;
+    botao.addEventListener('click', () => { history.replaceState(null, '', `#${chave(nome)}`); mostrar(nome); });
+    barra.append(botao);
+  });
+  area.prepend(barra);
+  mostrar(nomes.find(n => `#${chave(n)}` === location.hash) || nomes[0]);
+});

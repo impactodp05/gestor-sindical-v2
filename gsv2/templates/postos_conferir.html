@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block caminho %}<a href="/contratos">Contratos</a><a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a><span>Conferir importação</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div><h1>Conferir importação</h1><p>Contrato {{ k.nome }}. Nada foi gravado ainda.</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}

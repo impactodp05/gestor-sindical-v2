@@ -8,7 +8,7 @@
 <section class="painel" aria-label="Resumo">
   {% set n_cct = alertas.vencida|length + alertas.proxima|length %}
   <details class="cartao indicador {{ 'erro' if alertas.vencida else 'atencao' if alertas.proxima }}">
-    <summary><b>{{ n_cct }}</b><span>CCTs vencidas ou a vencer em 60 dias</span>{% if n_cct %}<small>Ver quais</small>{% endif %}</summary>
+    <summary><b>{{ n_cct }}</b><span>CCTs vencidas ou a vencer em {{ painel.prazo }} dias</span>{% if n_cct %}<small>Ver quais</small>{% endif %}</summary>
     <ul>{% for a in alertas.vencida + alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if atencao }}">
@@ -21,7 +21,9 @@
   </details>
   <details class="cartao indicador {{ 'atencao' if painel.conferir }}">
     <summary><b>{{ painel.folha }}</b><span>Itens na folha de {{ painel.mes }}</span><small>Ver detalhe</small></summary>
-    <p>{% if painel.conferir %}{{ painel.conferir }} item(ns) sem mês identificado, para conferir. {% endif %}<a href="/relatorios?tipo=folha">Abrir a conferência da folha</a></p>
+    {% if painel.folhas %}<p>{{ painel.conferidas }} de {{ painel.folhas|length }} contrato(s) com a folha conferida.</p>
+    <ul>{% for f in painel.folhas %}<li><a href="/contratos/{{ f.id }}/ficha#folha">{{ f.nome }}</a>: {{ 'conferida' if f.ok else 'a conferir' }}</li>{% endfor %}</ul>{% endif %}
+    <p>{% if painel.conferir %}{{ painel.conferir }} item(ns) sem mês identificado. {% endif %}<a href="/relatorios?tipo=folha">Abrir a conferência da folha</a></p>
   </details>
 </section>
 {% endif %}

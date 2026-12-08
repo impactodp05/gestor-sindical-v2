@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Configurações</h1><p>Valem para todos os usuários.</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="cartao"><h2>Alertas e estimativas</h2>
+    <div class="grade">
+      <div><label for="al">Avisar vencimento com quantos dias de antecedência</label><input id="al" name="alerta_dias" type="number" min="1" max="365" value="{{ cfg.alerta_dias }}" required></div>
+      <div><label for="dv">Dias de vale no mês (na estimativa)</label><input id="dv" name="dias_vale" type="number" min="1" max="31" value="{{ cfg.dias_vale }}" required></div>
+    </div>
+  </section>
+  <section class="cartao"><h2>Relatórios impressos</h2>
+    <p><label for="em">Nome da empresa</label><input id="em" name="empresa" value="{{ cfg.empresa }}"></p>
+    <p><label for="lg">Logotipo (PNG ou JPG, até 300 KB)</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg"></p>
+    {% if cfg.logo %}<p><img src="/logo" alt="Logotipo atual" height="48"></p><label class="marcar"><input type="checkbox" name="tirar_logo" value="sim"> Remover o logotipo</label>{% endif %}
+  </section>
+  <section class="cartao"><h2>Tipos de benefício</h2>
+    <p><label for="bn">Um por linha. Aparecem nas sugestões, nos filtros e no aviso de benefício sem registro.</label><textarea id="bn" name="beneficios" rows="10">{{ cfg.beneficios|join('\n') }}</textarea></p>
+    <p class="suave">Mudar a lista não altera benefícios já gravados nem a leitura do PDF.</p>
+  </section>
+  {% if not postgres %}<section class="cartao"><h2>Cópia de segurança extra</h2>
+    <p><label for="pc">Pasta (caminho completo, opcional)</label><input id="pc" name="pasta_copias" value="{{ cfg.pasta_copias }}" placeholder="C:\Users\voce\Pasta de copias"></p>
+    <p class="suave">A cada início do sistema, além da pasta backups, uma cópia vai para esta pasta. A cópia tem todos os cadastros e as senhas codificadas: use somente uma pasta da empresa, sem compartilhamento aberto.</p>
+  </section>{% endif %}
+  <p class="acoes"><button>Salvar configurações</button></p>
+</form>
+{% endblock %}

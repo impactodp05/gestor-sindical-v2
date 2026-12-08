@@ -45,8 +45,15 @@ Em "Relatórios": conferência da folha do mês, quadro por contrato, estimativa
 (aproximada, sem descontos nem proporção por jornada) e comparativo de reajuste. O "Histórico",
 visível ao administrador, registra quem alterou o quê a partir desta versão.
 
+## Ficha do contrato, busca e configurações
+Cada contrato tem uma ficha com CCTs, postos, folha do mês e pendências; aceita número, cliente,
+início e fim. A folha de cada mês pode ser marcada como conferida, e o sistema avisa se os itens
+mudarem depois. "Buscar em tudo", no menu, procura em sindicatos, CCTs, contratos, postos,
+municípios e títulos de cláusulas. Em "Configurações" (administrador): prazo dos alertas, dias de
+vale, nome e logotipo nos relatórios, tipos de benefício e uma pasta extra para as cópias.
+
 ## Aparência
-Cada usuário escolhe tema claro ou escuro e duas cores; a escolha fica gravada na conta dele.
+Cada usuário escolhe tema claro ou escuro, letra normal ou grande e duas cores; a escolha fica gravada na conta dele.
 
 ## Várias CCTs no mesmo sindicato
 Cada CCT tem um apelido obrigatório, mostrado junto do número de registro. Na renovação, repita o nome: a CCT vencida passa a "Substituída"

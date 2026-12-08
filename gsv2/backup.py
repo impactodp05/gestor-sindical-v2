@@ -7,7 +7,8 @@ from datetime import datetime
 from pathlib import Path
 
 TABELAS = ('usuarios', 'sindicatos', 'convencoes', 'contratos', 'municipios', 'contrato_sindicato',
-           'contrato_convencao', 'convencao_municipio', 'contrato_posto', 'historico')
+           'contrato_convencao', 'convencao_municipio', 'contrato_posto', 'historico',
+           'configuracoes', 'folha_conferida')
 _NOME_DA_COPIA = re.compile(r'gsv2_\d{8}_\d{6}\.db')
 
 

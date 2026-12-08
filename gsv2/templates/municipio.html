@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block caminho %}<a href="/municipios">Municípios</a><span>{{ m.nome }}/{{ m.uf }}</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div><h1>{{ m.nome }}/{{ m.uf }}</h1><p>{{ 'Código IBGE ' ~ m.codigo_ibge if m.codigo_ibge else 'Sem código do IBGE' }}</p></div>
 <a class="botao secundario" href="/municipios">Voltar</a></div>
