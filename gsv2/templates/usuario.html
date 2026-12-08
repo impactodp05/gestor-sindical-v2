@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Editar usuário</h1><p>{{ alvo.usuario }}</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="pe">Permissão</label><select id="pe" name="permissao">{% for v, r in permissoes.items() %}<option value="{{ v }}" {{ 'selected' if v == alvo.permissao }}>{{ r }}</option>{% endfor %}</select></div>
+    <div><label for="at">Situação</label><select id="at" name="ativo"><option value="1" {{ 'selected' if alvo.ativo }}>Ativo</option><option value="0" {{ 'selected' if not alvo.ativo }}>Inativo (não consegue entrar)</option></select></div>
+    <div><label for="s1">Nova senha (deixe em branco para manter)</label><input id="s1" name="senha" type="password" autocomplete="new-password"></div>
+    <div><label for="s2">Repita a nova senha</label><input id="s2" name="repetida" type="password" autocomplete="new-password"></div>
+  </div>
+  <p class="acoes"><button>Salvar</button><a class="botao secundario" href="/usuarios">Cancelar</a></p>
+</form>
+{% endblock %}

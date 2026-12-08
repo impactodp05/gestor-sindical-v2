@@ -4,7 +4,10 @@ from contextlib import contextmanager
 
 TABELAS = (
     '''CREATE TABLE IF NOT EXISTS usuarios (
-        id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL)''',
+        id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0,
+        permissao TEXT NOT NULL DEFAULT 'leitura', ativo INTEGER NOT NULL DEFAULT 1,
+        tema TEXT NOT NULL DEFAULT 'claro', cor_principal TEXT NOT NULL DEFAULT '',
+        cor_destaque TEXT NOT NULL DEFAULT '')''',
     '''CREATE TABLE IF NOT EXISTS sindicatos (
         id {pk}, codigo_dominio TEXT NOT NULL UNIQUE, apelido TEXT NOT NULL,
         cnpj TEXT NOT NULL UNIQUE, busca TEXT NOT NULL)''',
@@ -14,11 +17,18 @@ TABELAS = (
         vigencia_inicio TEXT NOT NULL, vigencia_fim TEXT NOT NULL, data_base TEXT NOT NULL,
         ordem TEXT NOT NULL, dados TEXT NOT NULL, busca TEXT NOT NULL, criado_em TEXT NOT NULL)''',
     '''CREATE TABLE IF NOT EXISTS contratos (
-        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE)''',
+        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE, ativo INTEGER NOT NULL DEFAULT 1)''',
     '''CREATE TABLE IF NOT EXISTS contrato_sindicato (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
         PRIMARY KEY (contrato_id, sindicato_id))''',
+    '''CREATE TABLE IF NOT EXISTS municipios (
+        id {pk}, codigo_ibge TEXT NOT NULL, nome TEXT NOT NULL, uf TEXT NOT NULL,
+        chave TEXT NOT NULL UNIQUE)''',
+    '''CREATE TABLE IF NOT EXISTS convencao_municipio (
+        convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
+        municipio_id INTEGER NOT NULL REFERENCES municipios(id),
+        PRIMARY KEY (convencao_id, municipio_id))''',
     # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
     '''CREATE TABLE IF NOT EXISTS rascunhos (
         token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,
@@ -34,6 +44,15 @@ class _Conexao:
         if self._postgres:
             sql = sql.replace('?', '%s')
         return self._con.execute(sql, parametros)
+
+    def executar_varios(self, sql, lista):
+        if not lista:
+            return
+        if self._postgres:
+            with self._con.cursor() as cursor:
+                cursor.executemany(sql.replace('?', '%s'), lista)
+        else:
+            self._con.executemany(sql, lista)
 
     def todos(self, sql, parametros=()):
         return [dict(l) for l in self.executar(sql, parametros).fetchall()]
@@ -82,3 +101,21 @@ class Banco:
         with self.conectar() as c:
             for tabela in TABELAS:
                 c.executar(tabela.format(pk=pk))
+            # Bancos criados antes desta versão recebem as colunas; os registros continuam.
+            self._acrescentar(c, 'contratos', 'ativo', 'INTEGER NOT NULL DEFAULT 1')
+            self._acrescentar(c, 'usuarios', 'admin', 'INTEGER NOT NULL DEFAULT 0')
+            self._acrescentar(c, 'usuarios', 'permissao', "TEXT NOT NULL DEFAULT 'leitura'")
+            self._acrescentar(c, 'usuarios', 'ativo', 'INTEGER NOT NULL DEFAULT 1')
+            self._acrescentar(c, 'usuarios', 'tema', "TEXT NOT NULL DEFAULT 'claro'")
+            self._acrescentar(c, 'usuarios', 'cor_principal', "TEXT NOT NULL DEFAULT ''")
+            self._acrescentar(c, 'usuarios', 'cor_destaque', "TEXT NOT NULL DEFAULT ''")
+            # O primeiro usuário, criado na instalação, é o administrador.
+            c.executar("UPDATE usuarios SET admin = 1, permissao = 'edicao', ativo = 1 "
+                       'WHERE id = (SELECT MIN(id) FROM usuarios) '
+                       'AND NOT EXISTS (SELECT 1 FROM usuarios WHERE admin = 1)')
+
+    def _acrescentar(self, c, tabela, coluna, tipo):
+        if self.postgres:
+            c.executar(f'ALTER TABLE {tabela} ADD COLUMN IF NOT EXISTS {coluna} {tipo}')
+        elif coluna not in [x['name'] for x in c.todos(f'PRAGMA table_info({tabela})')]:
+            c.executar(f'ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}')

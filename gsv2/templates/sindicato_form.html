@@ -1,21 +1,17 @@
 {% extends "base.html" %}
 {% block conteudo %}
 <div class="topo"><div>
-  <h1>{{ 'Importar nova CCT' if existente else 'Novo cadastro' }}</h1>
-  <p>{{ existente.apelido if existente else 'Informe os três dados e envie a CCT. Você revisa tudo antes de salvar.' }}</p>
+  <h1>{{ 'Editar sindicato' if atual else 'Novo sindicato' }}</h1>
+  <p>{{ atual.apelido if atual else 'Cadastre o sindicato uma vez. Depois adicione as CCTs dele.' }}</p>
 </div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }} {% if link %}<a href="{{ link }}">Abrir cadastro</a>{% endif %}</div>{% endif %}
-<form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo a CCT...">
+<form class="cartao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grade">
-    {% if not existente %}
     <div><label for="cod">Código Domínio</label><input id="cod" name="codigo_dominio" value="{{ valores.codigo_dominio }}" required></div>
     <div><label for="ape">Apelido do sindicato</label><input id="ape" name="apelido" value="{{ valores.apelido }}" required></div>
     <div><label for="cnpj">CNPJ do sindicato</label><input id="cnpj" name="cnpj" value="{{ valores.cnpj }}" placeholder="00.000.000/0000-00" required></div>
-    {% endif %}
-    <div class="larga"><label for="pdf">CCT em PDF (com texto selecionável, até 15 MB)</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></div>
   </div>
-  <p class="suave">O PDF é lido e descartado. Ficam guardados os dados confirmados e o texto das cláusulas.</p>
-  <button type="submit">Ler a CCT</button>
+  <p class="acoes"><button>Salvar sindicato</button><a class="botao secundario" href="{{ '/sindicatos/' ~ atual.id if atual else '/' }}">Cancelar</a></p>
 </form>
 {% endblock %}

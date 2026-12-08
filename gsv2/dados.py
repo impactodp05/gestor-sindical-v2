@@ -2,14 +2,17 @@
 import re
 from datetime import date
 
-from gsv2.leitor import sem_acento, so_digitos
+from gsv2.leitor import desconto_do_vale, jornada_do_vale, sem_acento, so_digitos
+
+UFS = ('AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO').split()
 
 BENEFICIOS_PADRAO = (
     'Vale alimentação / refeição', 'Cesta básica', 'Prêmio assiduidade', 'Plano de saúde',
     'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
-CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'observacao', 'clausula')
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
+                    'observacao', 'clausula')
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'mes_desconto', 'vencimento', 'clausula')
 
 
@@ -62,6 +65,30 @@ def municipios(texto: str):
     return saida
 
 
+def sugerir_vale(dados: dict) -> bool:
+    """Em cadastros antigos, sugere desconto e jornada do vale a partir das cláusulas salvas."""
+    textos = {str(c['numero']): ' '.join(c['texto'].split()) for c in dados.get('clausulas', [])}
+    sugeriu = False
+    for b in dados['beneficios']:
+        if 'carga_horaria' in b or not b['beneficio'].startswith('Vale'):
+            continue
+        texto = textos.get(b.get('clausula'), '')
+        desconto, jornada = desconto_do_vale(texto), jornada_do_vale(texto)
+        b['carga_horaria'] = jornada
+        b['parcela_empregado'] = b.get('parcela_empregado') or desconto
+        if desconto or jornada:
+            b['conferir'] = sugeriu = True
+    return sugeriu
+
+
+def separar_municipio(texto: str):
+    """'ÁGUA PRETA/PE' vira (nome, uf); None se faltar a UF."""
+    m = re.fullmatch(r'\s*(.+?)\s*[/-]\s*([A-Za-z]{2})\s*', texto or '')
+    if not m or m[2].upper() not in UFS:
+        return None
+    return ' '.join(m[1].split()).upper(), m[2].upper()
+
+
 def da_leitura(lido: dict) -> dict:
     """Converte o resultado do leitor para o formato revisado e gravado."""
     beneficios = []
@@ -73,10 +100,12 @@ def da_leitura(lido: dict) -> dict:
                 notas = [n for n, vale in (('dependentes', parcela['dependentes']),
                                            ('opcional', parcela['opcional'])) if vale]
                 texto = f"R$ {parcela['valor']}" + (f" ({', '.join(notas)})" if notas else '')
+            texto = texto or i.get('desconto_vale', '')
             beneficios.append({
                 'beneficio': grupo['beneficio'], 'valor': i['valor'],
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
-                'parcela_empregado': texto, 'observacao': i['titulo'],
+                'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
+                'observacao': i['titulo'],
                 'clausula': str(i['clausula']), 'conferir': i['conferir']})
     contribuicoes = [{
         'tipo': c['tipo'], 'devido_por': c['devido_por'],
@@ -106,6 +135,7 @@ def _linhas(form, prefixo, campos, obrigatorio):
 def do_formulario(form, base: dict) -> dict:
     """Aplica o que o usuário revisou sobre a leitura; cláusulas não mudam."""
     dados = dict(base)
+    dados['identificacao'] = limpar(form.get('identificacao'), 80)
     for campo in ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim', 'data_base'):
         dados[campo] = limpar(form.get(campo), 400)
     dados['municipios'] = municipios(form.get('municipios'))
@@ -120,6 +150,8 @@ def do_formulario(form, base: dict) -> dict:
 
 def erros_da_convencao(dados: dict):
     erros = []
+    if not dados.get('identificacao'):
+        erros.append('Dê um apelido à CCT, por exemplo: Asseio, Interior ou Montadoras.')
     if not dados['nome_completo']:
         erros.append('Preencha o nome completo do sindicato.')
     for campo, rotulo in (('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência')):
@@ -132,9 +164,61 @@ def erros_da_convencao(dados: dict):
 
 
 def busca_da_convencao(dados: dict) -> str:
-    termos = [dados['nome_completo'], dados['registro_mte'], *dados['municipios'],
+    termos = [dados.get('identificacao', ''), dados['nome_completo'], dados['registro_mte'], *dados['municipios'],
               *[f['funcao'] for f in dados['funcoes']]]
     return '|'.join(chave(t) for t in termos)
+
+
+MESES_FILTRO = ('Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro',
+                'Outubro', 'Novembro', 'Dezembro', '13º salário')
+_NOMES = tuple(sem_acento(m) for m in MESES_FILTRO[:12])
+_DECIMO = r'\b13\s*(?:[ºO°]|SAL)(?:\s*SALARIO)?|DECIMO[\s-]+TERCEIRO(?:\s+SALARIO)?'
+
+
+def _meses_citados(texto: str) -> set:
+    """Meses (1 a 12) e 13º salário (13) escritos em um texto já sem acentos."""
+    achados = set()
+    if re.search(_DECIMO, texto):
+        achados.add(13)
+        texto = re.sub(_DECIMO, ' ', texto)
+    nome = '|'.join(_NOMES)
+    for de, ate in re.findall(rf'\b({nome})\s+(?:A|ATE)\s+({nome})\b', texto):
+        achados.update(range(_NOMES.index(de) + 1, _NOMES.index(ate) + 2))
+    achados.update(i for i, m in enumerate(_NOMES, 1) if re.search(rf'\b(?:{m}|{m[:3]}(?=/))\b', texto))
+    # Datas numéricas: 10/03/2026 ou 03/2026.
+    achados.update(int(m) for m in re.findall(r'(?<!\d)(?:\d{1,2}/)?(0?[1-9]|1[0-2])/20\d\d', texto))
+    return achados
+
+
+def meses_da_contribuicao(item: dict) -> set:
+    """Usa o mês do desconto; na contribuição da empresa sem ele, o do vencimento."""
+    texto = item.get('mes_desconto', '')
+    if not texto and item.get('devido_por') == 'empresa':
+        texto = item.get('vencimento', '')
+    texto = ' '.join(sem_acento(texto).split())
+    partes = re.split(r'\b(?:EXCETO|MENOS|SALVO)\b', texto, maxsplit=1)
+    meses = _meses_citados(partes[0])
+    if re.search(r'TODO MES|TODOS OS MESES|MENSAL|CADA MES', partes[0]):
+        meses |= set(range(1, 13))
+    return meses - (_meses_citados(partes[1]) if len(partes) > 1 else set())
+
+
+def periodos_cruzam(a: dict, b: dict) -> bool:
+    ai, af = data_iso(a['vigencia_inicio']), data_iso(a['vigencia_fim'])
+    bi, bf = data_iso(b['vigencia_inicio']), data_iso(b['vigencia_fim'])
+    return bool(ai and af and bi and bf and ai <= bf and bi <= af)
+
+
+def substituidas(convencoes, hoje: date) -> set:
+    """CCTs vencidas que já têm sucessora: mesmo sindicato, mesma identificação e
+    início posterior. As demais continuam valendo para alertas e consultas."""
+    inicios = {}
+    for v in convencoes:
+        grupo = (v['sindicato_id'], chave(v['identificacao']))
+        inicios[grupo] = max(inicios.get(grupo, ''), data_iso(v['vigencia_inicio']))
+    return {v['id'] for v in convencoes
+            if '' < data_iso(v['vigencia_fim']) < hoje.isoformat()
+            and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
 
 
 def situacao(inicio: str, fim: str, hoje: date):

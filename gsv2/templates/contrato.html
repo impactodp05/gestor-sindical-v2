@@ -12,4 +12,5 @@
   </div>
   <p class="acoes"><button>Salvar contrato</button><a class="botao secundario" href="/contratos">Cancelar</a></p>
 </form>
+{% if atual %}<p class="acoes fim"><a class="botao perigo" href="/contratos/{{ atual.id }}/excluir">Excluir contrato</a></p>{% endif %}
 {% endblock %}

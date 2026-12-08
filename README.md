@@ -12,19 +12,37 @@ Abra http://localhost:8000. Na primeira vez o terminal pede usuário e senha.
 Os dados ficam no arquivo `gsv2.db`; faça cópia dele como backup.
 
 ## O que faz
-Cadastro por CCT em PDF (padrão Sistema Mediador, com texto selecionável), revisão antes de salvar,
-painel do sindicato, consulta de cláusulas em outra janela, contratos vinculados e login.
+Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). CCT importada de PDF
+(padrão Sistema Mediador, com texto selecionável), revisão antes de salvar, painel por CCT, consulta de cláusulas em outra janela, contratos vinculados e login.
+Módulo de municípios (importação do IBGE e vínculo automático) e consulta de benefícios e contribuições.
+
+## Atualizar sem perder dados
+Pare o servidor, copie `gsv2.db` como backup, substitua os arquivos do projeto e rode de novo.
 O PDF é lido em memória e não é armazenado.
 
 ## Testes
     pip install -r requirements-dev.txt
     python -m pytest
 
+## Usuários
+O administrador inclui usuários em "Usuários", com somente leitura ou leitura e edição, e pode
+inativar, excluir ou redefinir senhas. Cada pessoa troca a própria senha em "Minha senha".
+
+## Aparência
+Cada usuário escolhe tema claro ou escuro e duas cores; a escolha fica gravada na conta dele.
+
+## Várias CCTs no mesmo sindicato
+Cada CCT tem um apelido obrigatório, mostrado junto do número de registro. Na renovação, repita o nome: a CCT vencida passa a "Substituída"
+e sai dos alertas e consultas.
+
 ## Limites atuais
+- Contratos são vinculados ao sindicato, não a uma CCT específica.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
-- Um perfil de usuário (o primeiro administrador); sem tela de usuários nem troca de senha.
-- Não há exclusão de sindicatos, convenções ou contratos.
-- PostgreSQL: previsto no código e no CI, ainda não executado.
+- Um único administrador (o primeiro usuário), que cadastra os demais com leitura ou edição. Se ele
+  esquecer a senha, não há recuperação pela tela.
+- Exclusão é definitiva (com confirmação); contratos também podem ser inativados.
+- Termo aditivo: conferido com um único PDF real (SIEMACO SP 2025); outros modelos podem exigir ajuste. Não há como desfazer um aditivo salvo. O PPR não é lido como benefício.
+- PostgreSQL: testado somente no CI; ainda não há banco publicado.
 - CNPJ alfanumérico ainda não é aceito.
 
 ## Publicação

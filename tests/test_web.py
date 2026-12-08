@@ -1,5 +1,6 @@
 """Percurso completo num servidor real, com a leitura do PDF simulada."""
 import http.cookiejar
+import json
 import os
 import re
 import socket
@@ -80,7 +81,9 @@ def servidor(tmp_path, monkeypatch):
     app = aplicacao.criar_app(url, 'k' * 40, ('admin', SENHA), desenvolvimento=True)
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
-            c.executar('TRUNCATE contrato_sindicato, contratos, convencoes, sindicatos, rascunhos')
+            c.executar('DELETE FROM usuarios WHERE admin = 0')
+            c.executar('TRUNCATE contrato_sindicato, contratos, convencao_municipio, municipios, '
+                       'convencoes, sindicatos, rascunhos')
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
     porta = s.getsockname()[1]
@@ -103,6 +106,17 @@ def logado(base):
     return n
 
 
+def novo_sindicato(n, codigo='99', apelido='EXEMPLO', cnpj=CNPJ):
+    n.pedir('/sindicatos/novo')
+    _, caminho, _ = n.pedir('/sindicatos/novo', {'codigo_dominio': codigo, 'apelido': apelido, 'cnpj': cnpj})
+    return caminho.rsplit('/', 1)[1]
+
+
+def enviar_cct(n, sid, identificacao='Asseio'):
+    n.pedir(f'/sindicatos/{sid}/importar')
+    return n.pedir(f'/sindicatos/{sid}/importar', {'identificacao': identificacao}, TEXTO_PDF)
+
+
 def test_sem_login_nao_acessa_e_senha_errada_bloqueia(servidor):
     _, base = servidor
     n = Navegador(base)
@@ -118,25 +132,28 @@ def test_percurso_completo(servidor):
     n = logado(base)
     cadastro = {'codigo_dominio': '99', 'apelido': 'EXEMPLO', 'cnpj': CNPJ}
 
-    assert n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF, csrf=False)[0] == 403
-    assert n.pedir('/sindicatos/novo', {**cadastro, 'cnpj': '11.111.111/1111-11'}, TEXTO_PDF)[0] == 400
-    status, revisao, html = n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF)
+    assert n.pedir('/sindicatos/novo', cadastro, csrf=False)[0] == 403
+    assert n.pedir('/sindicatos/novo', {**cadastro, 'cnpj': '11.111.111/1111-11'})[0] == 400
+    sid = novo_sindicato(n)                                    # o sindicato existe sem nenhuma CCT
+    assert 'Nenhuma CCT ainda' in n.pedir(f'/sindicatos/{sid}')[2]
+    assert n.pedir('/sindicatos/novo', cadastro)[0] == 400     # não duplica
+    status, revisao, html = enviar_cct(n, sid)
     assert status == 200 and revisao.startswith('/revisao/') and 'SINDICATO DE EXEMPLO' in html
     with app.state.banco.conectar() as c:
-        assert not c.um('SELECT id FROM sindicatos')          # nada salvo antes de confirmar
+        assert not c.um('SELECT id FROM convencoes')          # CCT só é salva após confirmar
         assert 'nao-pode-ser-gravado' not in c.um('SELECT dados FROM rascunhos')['dados']
 
     formulario = [
-        ('acao', 'salvar'), ('nome_completo', 'SINDICATO CORRIGIDO'), ('registro_mte', 'XX000001/2026'),
+        ('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO CORRIGIDO'), ('registro_mte', 'XX000001/2026'),
         ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
         ('municipios', 'água preta/pe\nÁGUA PRETA/PE\nXexéu/PE'),
         ('f_funcao', 'Zelador'), ('f_cbo', '5141'), ('f_salario', '2.000,00'), ('f_clausula', '1'),
         ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
-        ('b_parcela_empregado', 'R$ 51,08'), ('b_observacao', ''), ('b_clausula', '1'),
+        ('b_parcela_empregado', 'R$ 51,08'), ('b_carga_horaria', 'acima de 6 horas'), ('b_observacao', ''), ('b_clausula', '1'),
         ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
         ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '1')]
     status, painel, html = n.pedir(revisao, formulario)
-    assert status == 200 and painel.startswith('/sindicatos/')
+    assert status == 200 and painel.startswith('/convencoes/')
     assert 'SINDICATO CORRIGIDO' in html and html.count('ÁGUA PRETA/PE') == 1 and 'XEXÉU/PE' in html
     assert n.pedir(revisao)[0] == 404                          # rascunho apagado
 
@@ -148,9 +165,7 @@ def test_percurso_completo(servidor):
     texto = n.pedir(f'/convencoes/{cid}/clausulas?q=ferias')[2]
     assert 'férias coletivas' in texto and '<script>x</script>' not in texto
 
-    assert n.pedir('/sindicatos/novo', cadastro, TEXTO_PDF)[0] == 400   # não duplica
-    sid = painel.rsplit('/', 1)[1]
-    _, outra, _ = n.pedir(f'/sindicatos/{sid}/importar', {}, TEXTO_PDF)
+    _, outra, _ = enviar_cct(n, sid)
     assert 'já está cadastrada' in n.pedir(outra, formulario)[2]
 
     contrato = [('nome', 'Prefeitura Água Preta'), ('sindicato', sid)]
@@ -161,8 +176,10 @@ def test_percurso_completo(servidor):
 
     editar = f'/convencoes/{cid}/editar'
     n.pedir(editar)
-    novos = dict(codigo_dominio='100', apelido='EXEMPLO NOVO')
-    assert 'Alterações salvas' in n.pedir(editar, formulario + list(novos.items()))[2]
+    assert 'Alterações salvas' in n.pedir(editar, formulario)[2]
+    novos = {'codigo_dominio': '100', 'apelido': 'EXEMPLO NOVO', 'cnpj': CNPJ}
+    n.pedir(f'/sindicatos/{sid}/editar')
+    assert 'EXEMPLO NOVO' in n.pedir(f'/sindicatos/{sid}/editar', novos)[2]
 
 
 def test_regras_de_dados():
@@ -170,3 +187,343 @@ def test_regras_de_dados():
     assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [
         'ABREU E LIMA/PE', 'ÁGUA PRETA/PE', 'XEXÉU/PE']
     assert dados.data_iso('31/02/2026') == ''
+
+
+def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    _, revisao, _ = enviar_cct(n, novo_sindicato(n, '7', 'CONSULTA'))
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE'),
+              ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '31,34'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', 'até 20%'), ('b_carga_horaria', '190 horas ou 12x36'),
+              ('b_observacao', ''), ('b_clausula', '1'),
+              ('c_tipo', 'PATRONAL'), ('c_devido_por', 'empresa'), ('c_valor', '12,00'), ('c_percentual', ''),
+              ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '1')]
+    assert n.pedir(revisao, campos)[1].startswith('/convencoes/')
+
+    # A base do IBGE completa o município já vinculado, sem duplicar.
+    ibge = [{'id': 2600401, 'nome': 'Água Preta',
+             'microrregiao': {'mesorregiao': {'UF': {'sigla': 'PE'}}}},
+            {'id': 5101837, 'nome': 'Boa Esperança do Norte', 'microrregiao': None,
+             'regiao-imediata': {'regiao-intermediaria': {'UF': {'sigla': 'MT'}}}}]
+    monkeypatch.setattr(aplicacao.mun, 'MINIMO', 2)
+    monkeypatch.setattr(aplicacao.mun, 'baixar_ibge', lambda: json.dumps(ibge).encode())
+    n.pedir('/municipios')
+    for _ in range(2):
+        assert n.pedir('/municipios/importar', {})[1] == '/municipios'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM municipios')['n'] == 2
+        mid = c.um("SELECT id FROM municipios WHERE codigo_ibge = '2600401'")['id']
+    assert 'CONSULTA' in n.pedir(f'/municipios/{mid}')[2]
+    assert 'ÁGUA PRETA' in n.pedir('/municipios?q=agua+preta&uf=PE')[2]
+    assert 'ÁGUA PRETA' in n.pedir('/municipios')[2]
+    n.pedir('/municipios')
+    assert n.pedir(f'/municipios/{mid}', {})[0] == 400          # em uso: não remove
+
+    html = n.pedir('/consultas?item=alimentacao&municipio=agua+preta')[2]
+    assert 'até 20%' in html and '190 horas ou 12x36' in html and '1 resultado' in html
+    assert '0 resultado' in n.pedir('/consultas?municipio=recife')[2]
+    assert 'PATRONAL' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
+    assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&quem=empregado')[2]
+    assert '1 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=sem')[2]
+    assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=13')[2]
+
+
+def test_lista_do_ibge_incompleta_e_recusada():
+    with pytest.raises(ValueError):
+        aplicacao.mun.interpretar(b'[]')
+
+
+def cadastrar(n, vigencia_fim='31/12/2026'):
+    sid = novo_sindicato(n, '7', 'SÃO JOÃO')
+    _, revisao, _ = enviar_cct(n, sid)
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+              ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', vigencia_fim), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE'),
+              ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.000,00'), ('f_clausula', '1'),
+              ('f_funcao', 'Porteiro'), ('f_cbo', ''), ('f_salario', '1.900,00'), ('f_clausula', '1')]
+    assert n.pedir(revisao, campos)[1].startswith('/convencoes/')
+    return sid
+
+
+def test_alerta_sugestoes_inativar_e_excluir(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/01/2020')
+    inicio = n.pedir('/')[2]
+    assert 'CCTs expiradas: 1' in inicio
+    for campo, termo, esperado in (('busca', 'sao joao', 'SÃO JOÃO'), ('busca', 'ZELA', 'Zelador'),
+                                   ('cidade', 'agua pr', 'ÁGUA PRETA'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
+        resposta = n.pedir(f'/sugestoes?campo={campo}&q={urllib.parse.quote(termo)}')[2]
+        assert esperado in json.loads(resposta), (campo, termo)
+    assert Navegador(base).pedir('/sugestoes?campo=busca&q=sao')[1] == '/entrar'
+
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    with app.state.banco.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    n.pedir('/contratos')
+    n.pedir(f'/contratos/{kid}/situacao', {'ativo': '0'})
+    assert '<b>Contrato A</b>' not in n.pedir('/contratos')[2]
+    assert '<b>Contrato A</b>' in n.pedir('/contratos?ver=inativos')[2]
+
+    assert 'Confirmar exclusão' in n.pedir(f'/sindicatos/{sid}/excluir')[2]
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT id FROM sindicatos')               # só abrir a tela não apaga
+    assert n.pedir(f'/sindicatos/{sid}/excluir', {}, csrf=False)[0] == 403
+    n.pedir(f'/sindicatos/{sid}/excluir')
+    assert n.pedir(f'/sindicatos/{sid}/excluir', {})[1] == '/'
+    with app.state.banco.conectar() as c:
+        for tabela in ('sindicatos', 'convencoes', 'contrato_sindicato', 'convencao_municipio'):
+            assert c.um(f'SELECT COUNT(*) AS n FROM {tabela}')['n'] == 0, tabela
+        assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 1
+    n.pedir(f'/contratos/{kid}/excluir')
+    n.pedir(f'/contratos/{kid}/excluir', {})
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT id FROM contratos')
+
+
+def test_termo_aditivo(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n)
+    with app.state.banco.conectar() as c:
+        cid = c.um('SELECT id FROM convencoes')['id']
+
+    def aditivo_falso(conteudo, cnpj):
+        lido = leitura_falsa(conteudo, cnpj)
+        lido.update(registro_mte='XX000002/2026', beneficios=[], contribuicoes=[], clausulas=[
+            {'numero': 1, 'ordinal': 'PRIMEIRA', 'titulo': 'FÉRIAS', 'grupo': '', 'texto': 'nova redação'},
+            {'numero': 2, 'ordinal': 'SEGUNDA', 'titulo': 'UNIFORMES', 'grupo': '', 'texto': 'dois por ano'}])
+        lido['funcoes'] = [{'funcao': 'Zelador', 'cbo': '', 'salario': '2.100,00', 'clausula': 1}]
+        return lido
+
+    monkeypatch.setattr(aplicacao, 'ler_cct', aditivo_falso)
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    _, conferir, html = n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)
+    assert conferir.startswith('/aditivos/') and 'Substituir 1.' in html
+    _, revisao, html = n.pedir(conferir, [('destino', '1'), ('destino', 'nova'), ('acao', 'aplicar')])
+    assert revisao.startswith('/revisao/') and '2.100,00' in html and '1.900,00' in html
+    with app.state.banco.conectar() as c:
+        assert 'nova redação' not in c.um('SELECT dados FROM convencoes')['dados']   # só após confirmar
+
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+              ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE')]
+    assert n.pedir(revisao, campos)[1] == f'/convencoes/{cid}'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM convencoes')['n'] == 1
+        dados_salvos = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+    primeira, segunda = dados_salvos['clausulas']
+    assert primeira['texto'] == 'nova redação' and 'férias coletivas' in primeira['anteriores'][0]['texto']
+    assert segunda['numero'] == 2 and segunda['incluida']
+    html = n.pedir(f'/convencoes/{cid}/clausulas')[2]
+    assert 'Redação anterior' in html and 'Incluída por termo aditivo' in html
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    assert 'já foi importado' in n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)[2]
+
+
+def test_aditivo_de_outro_periodo_exige_confirmacao(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n)
+    with app.state.banco.conectar() as c:
+        cid = c.um('SELECT id FROM convencoes')['id']
+        antes = c.um('SELECT dados FROM convencoes')['dados']
+
+    def de_outro_ano(conteudo, cnpj):
+        lido = leitura_falsa(conteudo, cnpj)
+        lido.update(registro_mte='XX000003/2019', vigencia_inicio='01/01/2019', vigencia_fim='31/12/2019')
+        return lido
+
+    monkeypatch.setattr(aplicacao, 'ler_cct', de_outro_ano)
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    _, conferir, html = n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)
+    assert 'parece ser de outra CCT' in html
+    destinos = [('destino', 'nova')] * len(leitura_falsa(b'', '')['clausulas'])
+    assert 'Marque a confirmação' in n.pedir(conferir, destinos + [('acao', 'aplicar')])[2]
+    _, revisao, _ = n.pedir(conferir, destinos + [('confirmo', 'sim'), ('acao', 'aplicar')])
+    assert revisao.startswith('/revisao/')
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT dados FROM convencoes')['dados'] == antes
+
+
+def test_sindicato_com_varias_ccts(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    contador = iter(range(10))
+
+    def outra_leitura(conteudo, cnpj):
+        lido = leitura_falsa(conteudo, cnpj)
+        lido['registro_mte'] = f'XX00001{next(contador)}/2026'
+        return lido
+
+    monkeypatch.setattr(aplicacao, 'ler_cct', outra_leitura)
+
+    def salvar(identificacao, inicio, fim, valor):
+        _, revisao, _ = enviar_cct(n, sid, identificacao)
+        return n.pedir(revisao, [
+            ('acao', 'salvar'), ('identificacao', identificacao), ('nome_completo', 'SINDICATO X'),
+            ('registro_mte', ''), ('vigencia_inicio', inicio), ('vigencia_fim', fim), ('data_base', '01/01'),
+            ('municipios', 'Recife/PE'), ('b_beneficio', 'Cesta básica'), ('b_valor', valor),
+            ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+            ('b_observacao', ''), ('b_clausula', '')])
+
+    assert enviar_cct(n, sid, '')[0] == 400                       # apelido é obrigatório
+    assert salvar('Interior', '01/01/2020', '31/12/2020', '100,00')[1].startswith('/convencoes/')
+    assert salvar('Capital', '01/01/2020', '31/12/2020', '200,00')[1].startswith('/convencoes/')
+    # mesmo nome no mesmo período confundiria as duas
+    assert 'nome diferente' in salvar('interior', '01/06/2020', '31/05/2021', '1,00')[2]
+    # renovação: só a do Interior substitui a vencida de mesmo nome
+    assert salvar('INTERIOR', '01/01/2021', '31/12/2099', '300,00')[1].startswith('/convencoes/')
+
+    painel = n.pedir(f'/sindicatos/{sid}')[2]
+    assert 'Capital' in painel and 'Registro MTE' in painel
+    inicio = n.pedir('/')[2]
+    assert 'CCTs expiradas: 1' in inicio and 'EXEMPLO, Capital' in inicio
+    assert 'CCTs substituídas (1)' in painel
+    consulta = n.pedir('/consultas?item=cesta')[2]
+    assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
+
+
+def entrar_como(base, usuario, senha):
+    n = Navegador(base)
+    n.pedir('/entrar')
+    return n, n.pedir('/entrar', {'usuario': usuario, 'senha': senha})
+
+
+def test_usuarios_leitura_e_edicao(servidor):
+    app, base = servidor
+    admin = logado(base)
+    sid = cadastrar(admin)
+    admin.pedir('/usuarios')
+    novo = {'nome': 'Maria', 'permissao': 'leitura', 'senha': 'senha-da-maria-1', 'repetida': 'senha-da-maria-1'}
+    assert admin.pedir('/usuarios', {**novo, 'senha': 'curta', 'repetida': 'curta'})[0] == 400
+    assert 'maria' in admin.pedir('/usuarios', novo)[2]
+    assert 'Já existe' in admin.pedir('/usuarios', novo)[2]
+    admin.pedir('/contratos/novo')
+    admin.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    with app.state.banco.conectar() as c:
+        uid = c.um("SELECT id FROM usuarios WHERE usuario = 'maria'")['id']
+        cid = c.um('SELECT id FROM convencoes')['id']
+        kid = c.um('SELECT id FROM contratos')['id']
+
+    leitora, resposta = entrar_como(base, 'maria', 'senha-da-maria-1')
+    assert resposta[1] == '/'
+    for caminho in ('/', f'/sindicatos/{sid}', f'/convencoes/{cid}', f'/convencoes/{cid}/clausulas',
+                    '/contratos', '/consultas', '/municipios', '/minha-senha'):
+        status, _, html = leitora.pedir(caminho)
+        assert status == 200, caminho
+        for proibido in ('/excluir', '/editar', '/importar', '/aditivo"', '/situacao', '/sindicatos/novo',
+                         '/contratos/novo', 'href="/usuarios"'):
+            assert proibido not in html, (caminho, proibido)
+    leitora.pedir('/minha-senha')
+    for caminho in ('/sindicatos/novo', f'/sindicatos/{sid}/editar', f'/sindicatos/{sid}/importar',
+                    f'/convencoes/{cid}/editar', f'/convencoes/{cid}/aditivo', '/contratos/novo',
+                    f'/contratos/{kid}', f'/sindicatos/{sid}/excluir', f'/convencoes/{cid}/excluir',
+                    '/usuarios', f'/usuarios/{uid}'):
+        assert leitora.pedir(caminho)[0] == 403, caminho
+    for caminho in (f'/sindicatos/{sid}/excluir', f'/contratos/{kid}/situacao', '/municipios',
+                    '/municipios/importar', '/usuarios'):
+        leitora.pedir('/minha-senha')
+        assert leitora.pedir(caminho, {'ativo': '0', 'nome': 'x', 'uf': 'PE'})[0] == 403, caminho
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT ativo FROM contratos')['ativo'] == 1 and c.um('SELECT id FROM sindicatos')
+
+    # com edição passa a gravar, mas continua sem gerenciar usuários
+    admin.pedir(f'/usuarios/{uid}')
+    admin.pedir(f'/usuarios/{uid}', {'permissao': 'edicao', 'ativo': '1', 'senha': ''})
+    assert leitora.pedir(f'/sindicatos/{sid}/editar')[0] == 200
+    assert leitora.pedir('/usuarios')[0] == 403
+
+    # trocar a senha mantém quem trocou e derruba as outras sessões
+    outra, _ = entrar_como(base, 'maria', 'senha-da-maria-1')
+    leitora.pedir('/minha-senha')
+    troca = {'atual': 'senha-da-maria-1', 'senha': 'outra-senha-2026', 'repetida': 'outra-senha-2026'}
+    assert leitora.pedir('/minha-senha', troca)[1] == '/'
+    assert outra.pedir('/')[1] == '/entrar' and leitora.pedir('/')[1] == '/'
+
+    admin.pedir(f'/usuarios/{uid}')
+    admin.pedir(f'/usuarios/{uid}', {'permissao': 'edicao', 'ativo': '0', 'senha': ''})
+    assert leitora.pedir('/')[1] == '/entrar'
+    assert entrar_como(base, 'maria', 'outra-senha-2026')[1][0] == 401
+
+    with app.state.banco.conectar() as c:
+        adm = c.um('SELECT id FROM usuarios WHERE admin = 1')['id']
+    assert admin.pedir(f'/usuarios/{adm}/excluir')[0] == 404
+    admin.pedir(f'/usuarios/{uid}/excluir')
+    assert admin.pedir(f'/usuarios/{uid}/excluir', {})[1] == '/usuarios'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM usuarios')['n'] == 1
+
+
+def test_aparencia_fica_no_usuario(servidor):
+    app, base = servidor
+    admin = logado(base)
+    with app.state.banco.conectar() as c:
+        c.executar("UPDATE usuarios SET tema = 'claro', cor_principal = '', cor_destaque = ''")
+    admin.pedir('/usuarios')
+    admin.pedir('/usuarios', {'nome': 'joao', 'permissao': 'leitura', 'senha': 'senha-do-joao-1',
+                              'repetida': 'senha-do-joao-1'})
+    joao, _ = entrar_como(base, 'joao', 'senha-do-joao-1')
+    joao.pedir('/aparencia')
+    html = joao.pedir('/aparencia', {'tema': 'escuro', 'cor_principal': '#224466', 'cor_destaque': '#ffcc00',
+                                     'acao': 'salvar'})[2]
+    assert 'data-tema="escuro"' in html and '/tema.css' in html
+    assert '--latao:#ffcc00' in joao.pedir('/tema.css')[2]
+    assert 'data-tema="claro"' in admin.pedir('/')[2]              # não afeta os outros
+    outro_acesso, _ = entrar_como(base, 'joao', 'senha-do-joao-1')
+    assert 'data-tema="escuro"' in outro_acesso.pedir('/')[2]
+
+    joao.pedir('/aparencia')
+    joao.pedir('/aparencia', {'tema': 'claro', 'cor_principal': 'red;}body{x', 'cor_destaque': '#ffcc00',
+                              'acao': 'padrao'})
+    with app.state.banco.conectar() as c:
+        assert c.um("SELECT cor_principal, cor_destaque FROM usuarios WHERE usuario = 'joao'") == {
+            'cor_principal': '', 'cor_destaque': ''}
+
+
+def test_cores_continuam_legiveis():
+    from gsv2 import aparencia as apa
+    saida = apa.css('#ffee00', '#222222')
+    principal = re.search(r'--noite:(#\w{6})', saida)[1]
+    destaque = re.search(r'--latao:(#\w{6})', saida)[1]
+    assert apa.contraste(principal, '#ffffff') >= 8 and apa.contraste(destaque, principal) >= 4.5
+    assert '--noite:#101d33' in apa.css('x', '') and '--latao:#b8945a' in apa.css('', '')
+
+
+def test_usuario_antigo_vira_administrador(tmp_path):
+    import sqlite3
+    from gsv2.db import Banco
+    arquivo = tmp_path / 'antigo.db'
+    c = sqlite3.connect(arquivo)
+    c.execute('CREATE TABLE usuarios (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL)')
+    c.execute("INSERT INTO usuarios (usuario, senha) VALUES ('dono', 'x$y')")
+    c.commit()
+    c.close()
+    banco = Banco(f'sqlite:///{arquivo}')
+    banco.criar_tabelas()
+    banco.criar_tabelas()
+    with banco.conectar() as con:
+        assert con.um('SELECT usuario, senha, admin, permissao, ativo FROM usuarios') == {
+            'usuario': 'dono', 'senha': 'x$y', 'admin': 1, 'permissao': 'edicao', 'ativo': 1}
+        assert con.um('SELECT tema FROM usuarios')['tema'] == 'claro'
+
+
+def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):
+    import sqlite3
+    from gsv2.db import Banco
+    arquivo = tmp_path / 'antigo.db'
+    c = sqlite3.connect(arquivo)
+    c.execute('CREATE TABLE contratos (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE)')
+    c.execute("INSERT INTO contratos (nome, chave) VALUES ('Antigo', 'ANTIGO')")
+    c.commit()
+    c.close()
+    banco = Banco(f'sqlite:///{arquivo}')
+    banco.criar_tabelas()
+    banco.criar_tabelas()
+    with banco.conectar() as con:
+        assert con.um('SELECT nome, ativo FROM contratos') == {'nome': 'Antigo', 'ativo': 1}

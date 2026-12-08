@@ -74,3 +74,41 @@ def test_mencao_incidental_nao_vira_plano_de_saude():
 
     assert not saude('Não há que se falar em manutenção de plano de saúde diferenciado.')
     assert saude('As empresas fornecerão plano de saúde aos empregados.')
+
+
+def test_desconto_e_jornada_do_vale():
+    mg = 'Aos empregados que laborarem em jornada mensal igual ou superior a 190 horas. Faculta-se o desconto em folha do percentual de até 20% (vinte por cento) do valor.'
+    sp = 'VALOR EM REAIS R$ 21,80 Desconto de até R$ 1,46'
+    assert leitor.desconto_do_vale(mg) == 'até 20%'
+    assert leitor.desconto_do_vale(sp) == 'até R$ 1,46'
+    assert '190 horas' in leitor.jornada_do_vale(mg)
+
+
+def test_teto_salarial_nao_e_o_valor_do_beneficio():
+    from gsv2.leitor import _valor_do_beneficio, jornada_do_premio, jornada_do_vale
+    texto = ('Os trabalhadores que ganharem até o valor de R$ 2.500,00 receberão prêmio assiduidade '
+             'no valor de R$ 300,00. Aos empregados que laboram 4 (quatro) horas por dia, R$ 150,00.')
+    assert _valor_do_beneficio(texto) == '300,00'
+    assert 'laboram 4' in jornada_do_vale(texto)
+    assert 'R$ 150,00' in jornada_do_premio(texto)
+    assert _valor_do_beneficio('O salário não sofre desconto. O vale será de até R$ 20,00.') == '20,00'
+
+
+def test_meses_da_contribuicao():
+    from gsv2.dados import meses_da_contribuicao as meses
+    from gsv2.leitor import _meses_de_desconto
+
+    def de(texto, quem='empregado', vencimento=''):
+        return meses({'mes_desconto': texto, 'devido_por': quem, 'vencimento': vencimento})
+
+    assert de('Todo mês, a partir de janeiro/2026') == set(range(1, 13))
+    assert de('mensalmente, inclusive 13º salário') == set(range(1, 14))
+    assert de('Todos os meses, exceto março e 13º') == set(range(1, 13)) - {3}
+    assert de('fevereiro, maio, agosto, novembro de 2026') == {2, 5, 8, 11}
+    assert de('13º salário') == de('Décimo terceiro') == {13}
+    assert de('março a maio') == {3, 4, 5}
+    assert de('', 'empresa', 'vencendo no dia 10 de março de 2026') == {3}
+    assert de('', 'empresa', 'até o dia 13 do mês subsequente') == set()
+    assert de('', 'empregado', 'até o dia 10 de maio') == set()     # vencimento não é o desconto
+    texto = 'Descontar de cada mês, a partir de janeiro de 2026, inclusive sobre o 13º salário.'
+    assert _meses_de_desconto(texto).endswith('inclusive 13º salário')

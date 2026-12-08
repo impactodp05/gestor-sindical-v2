@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block titulo %}{{ s.apelido }} | Gestor Sindical{% endblock %}
+{% block conteudo %}
+<header class="capa">
+  <h1>{{ s.apelido }}</h1>
+  <dl class="ficha">
+    <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
+    <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
+    <div><dt>CCTs cadastradas</dt><dd>{{ ccts|length }}</dd></div>
+  </dl>
+  {% if pode_editar %}<div class="acoes">
+    <a class="botao" href="/sindicatos/{{ s.id }}/importar">Adicionar CCT</a>
+    <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
+  </div>{% endif %}
+</header>
+<h2 class="secao">Convenções coletivas</h2>
+{% set atuais = ccts|rejectattr('substituida')|list %}
+{% set antigas = ccts|selectattr('substituida')|list %}
+{% if atuais %}
+<div class="ccts">
+  {% for v in atuais %}
+  <article class="cartao cct">
+    <header><h3><a href="/convencoes/{{ v.id }}">{{ v.identificacao or 'Sem apelido' }}</a></h3>
+      {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}</header>
+    <dl>
+      <div><dt>Registro MTE</dt><dd>{{ v.registro_mte or 'Não informado' }}</dd></div>
+      <div><dt>Vigência</dt><dd>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</dd></div>
+      <div><dt>Data-base</dt><dd>{{ v.data_base or 'Não informada' }}</dd></div>
+      <div><dt>Municípios</dt><dd>{{ v.conteudo.municipios|length }}</dd></div>
+    </dl>
+    <p class="acoes"><a class="botao pequeno" href="/convencoes/{{ v.id }}">Abrir CCT</a>
+      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% if pode_editar %}
+      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/editar">{{ 'Editar dados' if v.identificacao else 'Definir apelido' }}</a>{% endif %}</p>
+  </article>
+  {% endfor %}
+</div>
+{% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda.{{ ' Use “Adicionar CCT” para importar o PDF.' if pode_editar }}</div>{% endif %}
+{% if antigas %}
+<details class="cartao recolhivel"><summary><h2>CCTs substituídas ({{ antigas|length }})</h2></summary>
+  <div class="rolagem"><table><thead><tr><th>Apelido</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>
+  {% for v in antigas %}<tr><td><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a></td><td class="num">{{ v.registro_mte or 'Não informado' }}</td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</details>
+{% endif %}
+<section class="cartao"><h2>Contratos vinculados</h2>
+  {% for k in contratos %}{% if pode_editar %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a>{% else %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span>{% endif %} {% else %}<p class="suave">Nenhum contrato vinculado.{% if pode_editar %} <a href="/contratos/novo">Cadastrar contrato</a>{% endif %}</p>{% endfor %}
+</section>
+{% if pode_editar %}<p class="acoes fim"><a class="botao perigo" href="/sindicatos/{{ s.id }}/excluir">Excluir sindicato</a></p>{% endif %}
+{% endblock %}

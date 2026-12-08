@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-tema="{{ usuario.tema if usuario and usuario.tema else 'claro' }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Gestor Sindical{% endblock %}</title>
 <link rel="stylesheet" href="/static/estilo.css">
+{% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
 <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -12,11 +13,16 @@
   <nav class="lateral">
     <div class="marca">Gestor Sindical<small>Versão 2</small></div>
     <a href="/" class="{{ 'ativo' if menu == 'sindicatos' }}">Sindicatos</a>
-    <a href="/sindicatos/novo" class="{{ 'ativo' if menu == 'novo' }}">Novo cadastro</a>
+    {% if pode_editar %}<a href="/sindicatos/novo" class="{{ 'ativo' if menu == 'novo' }}">Novo sindicato</a>{% endif %}
+    <a href="/consultas" class="{{ 'ativo' if menu == 'consultas' }}">Benefícios e contribuições</a>
+    <a href="/municipios" class="{{ 'ativo' if menu == 'municipios' }}">Municípios</a>
     <a href="/contratos" class="{{ 'ativo' if menu == 'contratos' }}">Contratos</a>
+    {% if usuario.admin %}<a href="/usuarios" class="{{ 'ativo' if menu == 'usuarios' }}">Usuários</a>{% endif %}
+    <a href="/aparencia" class="{{ 'ativo' if menu == 'aparencia' }}">Aparência</a>
+    <a href="/minha-senha" class="{{ 'ativo' if menu == 'senha' }}">Minha senha</a>
     <form method="post" action="/sair">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <span>{{ usuario.usuario }}</span><br><button class="pequeno">Sair</button>
+      <span>{{ usuario.usuario }}{{ '' if pode_editar else ' (somente leitura)' }}</span><br><button class="pequeno">Sair</button>
     </form>
   </nav>
   <main>

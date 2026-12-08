@@ -259,6 +259,18 @@ def _trechos_com_valor(texto):
     return trechos
 
 
+# Teto de salário para ter direito ("quem ganha até R$ X") não é o valor do benefício.
+_TETO_SALARIAL = re.compile(r'(?:ganh\w+|perceb\w+|sal[áa]rios?|remunera[çc][ãa]o)\s[^.;]{0,25}?'
+                            r'(?:at[ée]|superior(?:es)?|acima|inferior(?:es)?)\b[^.;$]{0,30}(?:R\$\s*)?$', re.I)
+
+
+def _valor_do_beneficio(texto):
+    for m in DINHEIRO.finditer(texto):
+        if not _TETO_SALARIAL.search(texto[max(0, m.start() - 90):m.start()]):
+            return m.group(1) or m.group(2)
+    return ''
+
+
 def _parcela_do_empregado(texto):
     """Valor do benefício descontado do empregado (ex.: dependentes no PAF)."""
     for frase in re.split(r'(?<=[.;])\s+(?=[A-ZÀ-Ú])', texto):
@@ -282,6 +294,32 @@ def _concede(texto, padrao):
                for frase in re.split(r'(?<=[.;])\s+', plano))
 
 
+def desconto_do_vale(texto):
+    """Quanto pode ser descontado do empregado pelo vale (ex.: "até 20%")."""
+    m = re.search(r'descont[^.]{0,160}?((?:at[ée]\s+)?(?:R\$\s*\d[\d.]*,\d{2}|\d{1,2}(?:,\d+)?\s*%))', texto, re.I)
+    return ' '.join(m.group(1).split()) if m else ''
+
+
+def jornada_do_vale(texto):
+    """Trecho que condiciona o valor à carga horária; é sugestão para revisão."""
+    m = re.search(r'(?:que (?:cumpram|cumprem|laboram|laborarem|trabalham|trabalharem)|jornada (?:di[áa]ria |mensal |semanal )?'
+                  r'(?:de|em|superior|inferior|igual))[^.;]{0,200}?hora[^.;]{0,90}', texto, re.I)
+    if not m:
+        return ''
+    trecho = re.split(r',\s*isto [ée]|\)\s+aux[íi]lio|\s+aux[íi]lio[- ]', m.group(0))[0]
+    if trecho.count('(') > trecho.count(')'):
+        trecho += ')'
+    return ' '.join(trecho.split()).strip(' ,')[:240]
+
+
+def jornada_do_premio(texto):
+    """Frases que trazem valor e carga horária juntos (ex.: metade para 4 horas)."""
+    frases = [f for f in re.split(r'(?<=[.;])\s+(?=[A-ZÀ-Ú])', texto)
+              if DINHEIRO.search(f) and re.search(r'\bhoras?\b', f, re.I)]
+    junto = ' '.join(' '.join(frases).split())
+    return junto[:420] if junto else jornada_do_vale(texto)
+
+
 def beneficios(clausulas):
     saida = []
     com_titulo_proprio = {c['numero'] for c in clausulas for nome, no_titulo, _ in BENEFICIOS
@@ -297,11 +335,14 @@ def beneficios(clausulas):
         itens = []
         for c in achadas:
             trechos = _trechos_com_valor(_corrido(c))
-            principal = next((t['valores'][0] for t in trechos if t['valores']), '')
+            principal = _valor_do_beneficio(_corrido(c))
             itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': principal,
                           'pago_pela_empresa': bool(re.search(r'sa[úu]de|odontol|social|PQM|PAF', rotulo, re.I)
                                                     and _PAGO_PELA_EMPRESA.search(_corrido(c))),
                           'parcela_empregado': _parcela_do_empregado(_corrido(c)),
+                          'desconto_vale': desconto_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
+                          'carga_horaria': (jornada_do_vale(_corrido(c)) if rotulo.startswith('Vale')
+                                            else jornada_do_premio(_corrido(c)) if rotulo.startswith('Prêmio') else ''),
                           'trechos': trechos[:6],
                           'conferir': origem == 'texto' or not principal})
         saida.append({'beneficio': rotulo, 'itens': itens})
@@ -335,7 +376,15 @@ def _unir_compartilhados(entradas):
 
 
 # ---------------------------------------------------------------- contribuições
+_INCLUI_13 = re.compile(r'(?:inclusive|incluindo|inclu[íi]d[oa])[^.;]{0,40}?(?:13\s*[º°]|13\s*sal|d[ée]cimo[\s-]terceiro)', re.I)
+
+
 def _meses_de_desconto(texto):
+    meses = _meses_do_texto(texto)
+    return f'{meses}, inclusive 13º salário' if meses and _INCLUI_13.search(texto) else meses
+
+
+def _meses_do_texto(texto):
     """Só afirma o mês quando a redação é explícita; senão, fica pendente."""
     m = re.search(r'descont[^.]{0,200}?(?:de cada m[êe]s|mensalmente)[^.]{0,40}?a partir de (' + _MES + r') de (\d{4})', texto, re.I)
     if m:

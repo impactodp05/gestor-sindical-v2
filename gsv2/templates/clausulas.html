@@ -2,13 +2,15 @@
 {% block titulo %}Cláusulas | {{ s.apelido }}{% endblock %}
 {% block corpo %}
 <main class="solta">
-  <div class="topo"><div><h1>Cláusulas</h1><p>{{ s.apelido }}, vigência {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div>
+  <div class="topo"><div><h1>Cláusulas</h1><p>{{ s.apelido }}{{ ', CCT ' ~ identificacao if identificacao }}{{ ', registro ' ~ cct.registro_mte if cct.registro_mte }}, vigência {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div>
   {% if uma %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/clausulas">Ver todas</a>{% endif %}</div>
-  <form class="pesquisa" role="search"><input name="q" value="{{ q }}" placeholder="Pesquisar nas cláusulas, por exemplo: férias" aria-label="Pesquisar nas cláusulas"><button>Pesquisar</button></form>
+  <form class="pesquisa" role="search"><input name="q" data-sugerir="clausula" data-cid="{{ cct.id }}" value="{{ q }}" placeholder="Pesquisar nas cláusulas, por exemplo: férias" aria-label="Pesquisar nas cláusulas"><button>Pesquisar</button></form>
   <div class="cartao">
     <p class="suave">{{ clausulas|length }} de {{ total }} cláusulas</p>
     {% for x in clausulas %}
-      <details {{ 'open' if uma }}><summary>{{ x.numero }}. {{ x.titulo }}</summary><p class="suave">{{ x.grupo }}</p><p class="texto">{{ x.texto }}</p></details>
+      <details {{ 'open' if uma }}><summary>{{ x.numero }}. {{ x.titulo }}{% if x.aditivo %} <span class="selo conferir">{{ 'Incluída' if x.incluida else 'Alterada' }} por termo aditivo</span>{% endif %}</summary>
+      <p class="suave">{{ x.grupo }}{% if x.aditivo %} Registro do aditivo: {{ x.aditivo }}.{% endif %}</p><p class="texto">{{ x.texto }}</p>
+      {% for a in x.anteriores %}<details><summary class="suave">Redação anterior ({{ a.titulo }})</summary><p class="texto suave">{{ a.texto }}</p></details>{% endfor %}</details>
     {% else %}<div class="vazio">Nenhuma cláusula contém “{{ q }}”.</div>{% endfor %}
   </div>
 </main>
