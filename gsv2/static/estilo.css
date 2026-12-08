@@ -162,3 +162,8 @@ small{font-size:.875rem}
 .meses summary{cursor:pointer;border:1px solid #8886;border-radius:8px;padding:.5rem .7rem}
 .meses-lista{display:grid;gap:.25rem;padding:.5rem .2rem;max-height:260px;overflow:auto}
 .meses small{display:block;margin-top:.3rem}
+.decimo{display:grid;gap:.35rem;min-width:150px}
+.decimo select[hidden]{display:none}
+#contrib-t [name=c_devido_por]{min-width:135px}
+#contrib-t [name=c_valor]{min-width:95px}
+#contrib-t [name=c_percentual]{min-width:70px}

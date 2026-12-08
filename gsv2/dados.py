@@ -227,6 +227,25 @@ def texto_dos_meses(texto) -> str:
     return ', '.join(partes)
 
 
+def meses_do_ano(texto) -> str:
+    """Só os meses de janeiro a dezembro, para a coluna separada do 13º."""
+    meses = meses_do_texto(texto)
+    if not meses:
+        return texto or ''
+    if set(range(1, 13)) <= meses:
+        return 'Todos os meses'
+    return ', '.join(TEXTO_DO_MES[m - 1] for m in sorted(meses) if m <= 12)
+
+
+def decimo_terceiro(texto) -> str:
+    """'Não', '1ª parcela', '2ª parcela' ou '1ª e 2ª parcelas'; vazio se nada foi informado."""
+    if not texto:
+        return ''
+    parcelas = meses_do_texto(texto) & {13, 14}
+    return {(): 'Não', (13,): '1ª parcela', (14,): '2ª parcela',
+            (13, 14): '1ª e 2ª parcelas'}[tuple(sorted(parcelas))]
+
+
 def periodos_cruzam(a: dict, b: dict) -> bool:
     ai, af = data_iso(a['vigencia_inicio']), data_iso(a['vigencia_fim'])
     bi, bf = data_iso(b['vigencia_inicio']), data_iso(b['vigencia_fim'])

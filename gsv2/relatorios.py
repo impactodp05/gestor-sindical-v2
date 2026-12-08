@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import chave, data_iso, meses_da_contribuicao, texto_dos_meses
+from gsv2.dados import chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
@@ -54,7 +54,8 @@ def _contribuicoes(v, mes):
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
         yield [x['tipo'], x['devido_por'].capitalize(), x['valor'], x.get('percentual', ''),
-               texto_dos_meses(x.get('mes_desconto', '')), x.get('vencimento', ''), x.get('clausula', '')]
+               meses_do_ano(x.get('mes_desconto', '')), decimo_terceiro(x.get('mes_desconto', '')),
+               x.get('vencimento', ''), x.get('clausula', '')]
 
 
 def _pisos(v, mes):
@@ -65,7 +66,7 @@ def _pisos(v, mes):
 DETALHES = {
     'beneficios': (('Benefício', 'Valor (R$)', 'Custeio', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
                    _beneficios),
-    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', 'Vencimento',
+    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
     'pisos': (('Função', 'CBO', 'Salário (R$)'), _pisos),
 }

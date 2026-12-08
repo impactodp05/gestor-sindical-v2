@@ -118,18 +118,20 @@ document.querySelectorAll('input[data-marca-todos]').forEach(todos => todos.addE
   todos.form.querySelectorAll(`input[name="${todos.dataset.marcaTodos}"]`).forEach(c => { c.checked = todos.checked; });
 }));
 
-// Meses do desconto: a seleção é gravada no campo escondido da mesma linha.
+// Meses do desconto e 13º: a seleção da linha é gravada num campo escondido dela.
 document.addEventListener('change', e => {
-  const caixa = e.target.closest('.meses input[type=checkbox]');
-  if (!caixa) return;
-  const grupo = caixa.closest('.meses');
-  const meses = [...grupo.querySelectorAll('input[data-mes]')];
-  const todos = grupo.querySelector('input[data-mes-todos]');
-  const doAno = meses.filter(c => Number(c.dataset.mes) <= 12);
-  if (caixa === todos) doAno.forEach(c => { c.checked = todos.checked; });
-  todos.checked = doAno.every(c => c.checked);
-  const marcados = meses.filter(c => c.checked && !(todos.checked && Number(c.dataset.mes) <= 12));
-  const texto = [...(todos.checked ? ['Todos os meses'] : []), ...marcados.map(c => c.dataset.texto)].join(', ');
-  grupo.querySelector('input[type=hidden]').value = texto;
-  grupo.querySelector('summary').textContent = texto || 'Selecionar meses';
+  const alvo = e.target.closest('.meses input[type=checkbox], .decimo select');
+  if (!alvo) return;
+  const linha = alvo.closest('tr');
+  const meses = [...linha.querySelectorAll('input[data-mes]')];
+  const todos = linha.querySelector('input[data-mes-todos]');
+  if (alvo === todos) meses.forEach(c => { c.checked = todos.checked; });
+  todos.checked = meses.every(c => c.checked);
+  const doAno = todos.checked ? ['Todos os meses'] : meses.filter(c => c.checked).map(c => c.dataset.texto);
+  const parcela = linha.querySelector('select[data-parcela]');
+  parcela.hidden = linha.querySelector('select[data-decimo]').value !== 'sim';
+  const nomes = [...parcela.options].filter(o => o.dataset.texto);
+  const decimo = parcela.hidden ? [] : nomes.filter(o => parcela.value.split(',').includes(o.value)).map(o => o.dataset.texto);
+  linha.querySelector('.meses input[type=hidden]').value = [...doAno, ...decimo].join(', ');
+  linha.querySelector('.meses summary').textContent = doAno.join(', ') || 'Selecionar meses';
 });

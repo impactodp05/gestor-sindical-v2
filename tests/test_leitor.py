@@ -116,6 +116,11 @@ def test_meses_da_contribuicao():
     for pronto in ('Maio, 13º (2ª parcela)', 'Todos os meses, 13º (1ª parcela)'):
         assert texto(pronto) == pronto
     assert texto('após a assinatura') == 'após a assinatura' and texto('') == ''
+    from gsv2.dados import decimo_terceiro, meses_do_ano
+    combinado = 'Abril, 13º (2ª parcela)'
+    assert meses_do_ano(combinado) == 'Abril' and decimo_terceiro(combinado) == '2ª parcela'
+    assert meses_do_ano('13º (1ª parcela)') == '' and decimo_terceiro('Maio') == 'Não'
+    assert decimo_terceiro('13º salário') == '1ª e 2ª parcelas' and decimo_terceiro('') == ''
     assert de('março a maio') == {3, 4, 5}
     assert de('', 'empresa', 'vencendo no dia 10 de março de 2026') == {3}
     assert de('', 'empresa', 'até o dia 13 do mês subsequente') == set()

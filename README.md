@@ -47,8 +47,8 @@ O administrador inclui usuários em "Usuários", com somente leitura ou leitura 
 inativar, excluir ou redefinir senhas. Cada pessoa troca a própria senha em "Minha senha".
 
 ## Mês do desconto
-Na revisão e na edição da CCT os meses são marcados em uma lista, com o 13º separado em 1ª e 2ª
-parcela. Texto antigo que fala em 13º sem dizer a parcela vale para as duas até a CCT ser ajustada.
+Na revisão e na edição da CCT os meses são marcados em uma lista. O 13º tem coluna própria: Sim ou
+Não e, se Sim, 1ª parcela, 2ª parcela ou as duas. Texto antigo que fala em 13º sem dizer a parcela vale para as duas até a CCT ser ajustada.
 Texto sem mês reconhecido é mantido como está.
 
 ## Contratos e relatórios

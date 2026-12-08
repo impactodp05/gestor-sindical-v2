@@ -54,11 +54,11 @@
 <section class="cartao rolagem" data-aba="Contribuições"><h2>{{ titulo }}</h2>
   {% set itens = dados.contribuicoes|selectattr('devido_por', 'equalto', quem)|list %}
   {% if itens %}
-  <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
+  <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
     <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
-    {% if quem == 'empregado' %}<td>{{ c.mes_desconto|texto_dos_meses or 'Não informado' }}</td>{% endif %}
+    {% if quem == 'empregado' %}<td>{{ c.mes_desconto|meses_do_ano or ('Nenhum' if c.mes_desconto else 'Não informado') }}</td><td>{{ c.mes_desconto|decimo_terceiro or 'Não informado' }}</td>{% endif %}
     <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
   {% endfor %}
   </tbody></table>

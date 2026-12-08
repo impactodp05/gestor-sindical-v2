@@ -43,6 +43,8 @@ modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
+modelos.env.filters['meses_do_ano'] = d.meses_do_ano
+modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
 
 def agora() -> str:
