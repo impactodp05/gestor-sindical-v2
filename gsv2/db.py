@@ -14,7 +14,7 @@ TABELAS = (
         vigencia_inicio TEXT NOT NULL, vigencia_fim TEXT NOT NULL, data_base TEXT NOT NULL,
         ordem TEXT NOT NULL, dados TEXT NOT NULL, busca TEXT NOT NULL, criado_em TEXT NOT NULL)''',
     '''CREATE TABLE IF NOT EXISTS contratos (
-        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE)''',
+        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE, ativo INTEGER NOT NULL DEFAULT 1)''',
     '''CREATE TABLE IF NOT EXISTS contrato_sindicato (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
@@ -98,3 +98,8 @@ class Banco:
         with self.conectar() as c:
             for tabela in TABELAS:
                 c.executar(tabela.format(pk=pk))
+            # Bancos criados antes desta versão recebem a coluna; os registros continuam.
+            if self.postgres:
+                c.executar('ALTER TABLE contratos ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1')
+            elif 'ativo' not in [col['name'] for col in c.todos('PRAGMA table_info(contratos)')]:
+                c.executar('ALTER TABLE contratos ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1')

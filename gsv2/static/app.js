@@ -20,3 +20,53 @@ document.querySelectorAll('form[data-espera]').forEach(f => f.addEventListener('
   const b = f.querySelector('button[type=submit]');
   b.disabled = true; b.textContent = f.dataset.espera;
 }));
+
+// Preenchimento automático: o servidor compara sem diferenciar maiúsculas e acentos.
+document.querySelectorAll('input[data-sugerir]').forEach(campo => {
+  const caixa = document.createElement('span');
+  caixa.className = 'com-sugestoes';
+  campo.before(caixa);
+  const lista = document.createElement('ul');
+  lista.className = 'sugestoes';
+  lista.setAttribute('role', 'listbox');
+  lista.hidden = true;
+  caixa.append(campo, lista);
+  campo.autocomplete = 'off';
+  let espera, pedido = 0, atual = -1;
+  const fechar = () => { lista.hidden = true; atual = -1; pedido++; clearTimeout(espera); };
+  const escolher = texto => { campo.value = texto; fechar(); campo.form.requestSubmit(); };
+  campo.addEventListener('input', () => {
+    fechar();
+    if (!campo.value.trim()) return;
+    const meu = pedido;
+    espera = setTimeout(async () => {
+      const p = new URLSearchParams({ campo: campo.dataset.sugerir, q: campo.value, cid: campo.dataset.cid || '' });
+      const r = await fetch(`/sugestoes?${p}`, { credentials: 'same-origin' });
+      if (!r.ok || meu !== pedido) return;
+      const itens = await r.json();
+      lista.replaceChildren(...itens.map(texto => {
+        const li = document.createElement('li');
+        li.textContent = texto;
+        li.setAttribute('role', 'option');
+        li.addEventListener('mousedown', e => { e.preventDefault(); escolher(texto); });
+        return li;
+      }));
+      lista.hidden = !itens.length;
+    }, 150);
+  });
+  campo.addEventListener('keydown', e => {
+    if (lista.hidden) return;
+    const itens = [...lista.children];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      atual = (atual + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+      itens.forEach((li, i) => li.classList.toggle('ativo', i === atual));
+    } else if (e.key === 'Enter' && atual >= 0) {
+      e.preventDefault();
+      escolher(itens[atual].textContent);
+    } else if (e.key === 'Escape') {
+      fechar();
+    }
+  });
+  campo.addEventListener('blur', fechar);
+});

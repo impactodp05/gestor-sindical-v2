@@ -4,8 +4,16 @@
   <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
   <a class="botao" href="/sindicatos/novo">Novo cadastro</a>
 </div>
+{% for estado, titulo, classe in [('vencida', 'CCTs expiradas', 'erro'), ('proxima', 'CCTs que vencem em até 60 dias', 'atencao')] %}
+{% if alertas[estado] %}
+<details class="mensagem {{ classe }} alerta" {{ 'open' if estado == 'vencida' }}>
+  <summary><b>{{ titulo }}: {{ alertas[estado]|length }}</b></summary>
+  <ul>{% for a in alertas[estado] %}<li><a href="/sindicatos/{{ a.id }}">{{ a.apelido }}</a>, vigência até {{ a.fim }} ({{ a.texto|lower }})</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endfor %}
 <form class="pesquisa" role="search">
-  <input name="q" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
+  <input name="q" data-sugerir="busca" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
   <button>Pesquisar</button>
 </form>
 <div class="cartao rolagem">

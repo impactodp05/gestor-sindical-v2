@@ -3,7 +3,7 @@
 <div class="topo"><div><h1>Municípios</h1><p>{{ total }} no cadastro, {{ oficiais }} com código do IBGE</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 <form class="pesquisa" role="search">
-  <input name="q" value="{{ q }}" placeholder="Nome do município" aria-label="Pesquisar município">
+  <input name="q" data-sugerir="municipio" value="{{ q }}" placeholder="Nome do município" aria-label="Pesquisar município">
   <select name="uf" aria-label="UF" class="curto"><option value="">Todas as UFs</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select>
   <button>Pesquisar</button>
 </form>

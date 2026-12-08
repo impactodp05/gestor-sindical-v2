@@ -27,7 +27,8 @@ O PDF é lido em memória e não é armazenado.
 ## Limites atuais
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
 - Um perfil de usuário (o primeiro administrador); sem tela de usuários nem troca de senha.
-- Não há exclusão de sindicatos, convenções ou contratos.
+- Exclusão é definitiva (com confirmação); contratos também podem ser inativados.
+- Termo aditivo: ainda não conferido com um PDF real; não há como desfazer um aditivo salvo.
 - PostgreSQL: testado somente no CI; ainda não há banco publicado.
 - CNPJ alfanumérico ainda não é aceito.
 

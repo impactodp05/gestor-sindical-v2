@@ -1,13 +1,17 @@
 {% extends "base.html" %}
 {% block conteudo %}
 <div class="topo"><div><h1>Contratos</h1><p>{{ contratos|length }} contrato(s)</p></div><a class="botao" href="/contratos/novo">Novo contrato</a></div>
-<form class="pesquisa" role="search"><input name="q" value="{{ q }}" placeholder="Nome do contrato, apelido, código ou CNPJ do sindicato" aria-label="Pesquisar contratos"><button>Pesquisar</button></form>
+<nav class="abas">{% for v, rotulo in [('ativos', 'Ativos'), ('inativos', 'Inativos'), ('todos', 'Todos')] %}<a href="?ver={{ v }}" class="{{ 'ativo' if ver == v }}">{{ rotulo }}</a>{% endfor %}</nav>
+<form class="pesquisa" role="search"><input type="hidden" name="ver" value="{{ ver }}"><input name="q" data-sugerir="contrato" value="{{ q }}" placeholder="Nome do contrato, apelido, código ou CNPJ do sindicato" aria-label="Pesquisar contratos"><button>Pesquisar</button></form>
 <div class="cartao rolagem">
 {% if contratos %}
 <table><thead><tr><th>Contrato</th><th>Sindicatos vinculados</th><th></th></tr></thead><tbody>
-{% for k in contratos %}<tr><td><b>{{ k.nome }}</b></td>
+{% for k in contratos %}<tr><td><b>{{ k.nome }}</b>{% if not k.ativo %} <span class="selo vencida">Inativo</span>{% endif %}</td>
 <td>{% for v in k.sindicatos %}<a class="selo" href="/sindicatos/{{ v.id }}">{{ v.apelido }}</a> {% endfor %}</td>
-<td><a href="/contratos/{{ k.id }}">Editar</a></td></tr>{% endfor %}
+<td><div class="acoes fim">
+<a class="botao secundario pequeno" href="/contratos/{{ k.id }}">Editar</a>
+<form method="post" action="/contratos/{{ k.id }}/situacao"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ativo" value="{{ 0 if k.ativo else 1 }}"><button class="secundario pequeno">{{ 'Inativar' if k.ativo else 'Reativar' }}</button></form>
+<a class="botao perigo pequeno" href="/contratos/{{ k.id }}/excluir">Excluir</a></div></td></tr>{% endfor %}
 </tbody></table>
 {% else %}<div class="vazio">{{ 'Nenhum contrato encontrado.' if q else 'Nenhum contrato ainda.' }}</div>{% endif %}
 </div>

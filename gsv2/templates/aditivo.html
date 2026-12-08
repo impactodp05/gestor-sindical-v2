@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Cláusulas do termo aditivo</h1><p>{{ s.apelido }}, registro {{ lido.registro_mte or 'não informado' }}</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<div class="mensagem atencao">Confira o destino de cada cláusula. Depois você revisa salários, benefícios e contribuições antes de salvar.</div>
+<form class="revisao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for x in lido.clausulas %}{% set destino = destinos[loop.index0] %}
+  <section class="cartao">
+    <h2>{{ x.titulo }}</h2>
+    <p><label for="d{{ loop.index }}">O que fazer com esta cláusula</label>
+    <select id="d{{ loop.index }}" name="destino">
+      <option value="ignorar" {{ 'selected' if destino == 'ignorar' }}>Ignorar</option>
+      <option value="nova" {{ 'selected' if destino == 'nova' }}>Incluir como cláusula nova</option>
+      {% for c in atuais %}<option value="{{ c.numero }}" {{ 'selected' if destino == c.numero|string }}>Substituir {{ c.numero }}. {{ c.titulo[:80] }}</option>{% endfor %}
+    </select></p>
+    <details><summary>Ver texto do aditivo</summary><p class="texto">{{ x.texto }}</p></details>
+  </section>
+  {% endfor %}
+  <div class="barra"><button name="acao" value="aplicar">Continuar para a revisão</button><button class="secundario" name="acao" value="descartar">Descartar aditivo</button></div>
+</form>
+{% endblock %}

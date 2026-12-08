@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Acrescentar termo aditivo</h1><p>{{ s.apelido }}, CCT de {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo o aditivo...">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><label for="pdf">Termo aditivo em PDF (com texto selecionável)</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></p>
+  <p class="suave">Você escolhe quais cláusulas são alteradas e revisa os valores antes de salvar. O texto anterior fica guardado e o PDF é descartado.</p>
+  <button type="submit">Ler o aditivo</button>
+</form>
+{% endblock %}

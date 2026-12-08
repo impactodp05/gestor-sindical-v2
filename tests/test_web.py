@@ -218,3 +218,107 @@ def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
 def test_lista_do_ibge_incompleta_e_recusada():
     with pytest.raises(ValueError):
         aplicacao.mun.interpretar(b'[]')
+
+
+def cadastrar(n, vigencia_fim='31/12/2026'):
+    _, revisao, _ = n.pedir('/sindicatos/novo',
+                            {'codigo_dominio': '7', 'apelido': 'SÃO JOÃO', 'cnpj': CNPJ}, TEXTO_PDF)
+    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+              ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', vigencia_fim), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE'),
+              ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.000,00'), ('f_clausula', '1'),
+              ('f_funcao', 'Porteiro'), ('f_cbo', ''), ('f_salario', '1.900,00'), ('f_clausula', '1')]
+    return n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
+
+
+def test_alerta_sugestoes_inativar_e_excluir(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/01/2020')
+    inicio = n.pedir('/')[2]
+    assert 'CCTs expiradas: 1' in inicio
+    for campo, termo, esperado in (('busca', 'sao joao', 'SÃO JOÃO'), ('busca', 'ZELA', 'Zelador'),
+                                   ('cidade', 'agua pr', 'ÁGUA PRETA'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
+        resposta = n.pedir(f'/sugestoes?campo={campo}&q={urllib.parse.quote(termo)}')[2]
+        assert esperado in json.loads(resposta), (campo, termo)
+    assert Navegador(base).pedir('/sugestoes?campo=busca&q=sao')[1] == '/entrar'
+
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    with app.state.banco.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    n.pedir('/contratos')
+    n.pedir(f'/contratos/{kid}/situacao', {'ativo': '0'})
+    assert '<b>Contrato A</b>' not in n.pedir('/contratos')[2]
+    assert '<b>Contrato A</b>' in n.pedir('/contratos?ver=inativos')[2]
+
+    assert 'Confirmar exclusão' in n.pedir(f'/sindicatos/{sid}/excluir')[2]
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT id FROM sindicatos')               # só abrir a tela não apaga
+    assert n.pedir(f'/sindicatos/{sid}/excluir', {}, csrf=False)[0] == 403
+    n.pedir(f'/sindicatos/{sid}/excluir')
+    assert n.pedir(f'/sindicatos/{sid}/excluir', {})[1] == '/'
+    with app.state.banco.conectar() as c:
+        for tabela in ('sindicatos', 'convencoes', 'contrato_sindicato', 'convencao_municipio'):
+            assert c.um(f'SELECT COUNT(*) AS n FROM {tabela}')['n'] == 0, tabela
+        assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 1
+    n.pedir(f'/contratos/{kid}/excluir')
+    n.pedir(f'/contratos/{kid}/excluir', {})
+    with app.state.banco.conectar() as c:
+        assert not c.um('SELECT id FROM contratos')
+
+
+def test_termo_aditivo(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n)
+    with app.state.banco.conectar() as c:
+        cid = c.um('SELECT id FROM convencoes')['id']
+
+    def aditivo_falso(conteudo, cnpj):
+        lido = leitura_falsa(conteudo, cnpj)
+        lido.update(registro_mte='XX000002/2026', beneficios=[], contribuicoes=[], clausulas=[
+            {'numero': 1, 'ordinal': 'PRIMEIRA', 'titulo': 'FÉRIAS', 'grupo': '', 'texto': 'nova redação'},
+            {'numero': 2, 'ordinal': 'SEGUNDA', 'titulo': 'UNIFORMES', 'grupo': '', 'texto': 'dois por ano'}])
+        lido['funcoes'] = [{'funcao': 'Zelador', 'cbo': '', 'salario': '2.100,00', 'clausula': 1}]
+        return lido
+
+    monkeypatch.setattr(aplicacao, 'ler_cct', aditivo_falso)
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    _, conferir, html = n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)
+    assert conferir.startswith('/aditivos/') and 'Substituir 1.' in html
+    _, revisao, html = n.pedir(conferir, [('destino', '1'), ('destino', 'nova'), ('acao', 'aplicar')])
+    assert revisao.startswith('/revisao/') and '2.100,00' in html and '1.900,00' in html
+    with app.state.banco.conectar() as c:
+        assert 'nova redação' not in c.um('SELECT dados FROM convencoes')['dados']   # só após confirmar
+
+    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+              ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
+              ('municipios', 'Água Preta/PE')]
+    assert n.pedir(revisao, campos)[1] == f'/sindicatos/{sid}'
+    with app.state.banco.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM convencoes')['n'] == 1
+        dados_salvos = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+    primeira, segunda = dados_salvos['clausulas']
+    assert primeira['texto'] == 'nova redação' and 'férias coletivas' in primeira['anteriores'][0]['texto']
+    assert segunda['numero'] == 2 and segunda['incluida']
+    html = n.pedir(f'/convencoes/{cid}/clausulas')[2]
+    assert 'Redação anterior' in html and 'Incluída por termo aditivo' in html
+    n.pedir(f'/convencoes/{cid}/aditivo')
+    assert 'já foi importado' in n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)[2]
+
+
+def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):
+    import sqlite3
+    from gsv2.db import Banco
+    arquivo = tmp_path / 'antigo.db'
+    c = sqlite3.connect(arquivo)
+    c.execute('CREATE TABLE contratos (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE)')
+    c.execute("INSERT INTO contratos (nome, chave) VALUES ('Antigo', 'ANTIGO')")
+    c.commit()
+    c.close()
+    banco = Banco(f'sqlite:///{arquivo}')
+    banco.criar_tabelas()
+    banco.criar_tabelas()
+    with banco.conectar() as con:
+        assert con.um('SELECT nome, ativo FROM contratos') == {'nome': 'Antigo', 'ativo': 1}

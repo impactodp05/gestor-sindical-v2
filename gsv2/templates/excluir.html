@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><h1>Confirmar exclusão</h1></div>
+<form class="cartao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p>Você vai excluir <b>{{ alvo }}</b>.</p>
+  <p>{{ efeito }}</p>
+  <p><b>Não é possível desfazer.</b></p>
+  <p class="acoes"><button class="perigo">Excluir definitivamente</button><a class="botao secundario" href="{{ volta }}">Cancelar</a></p>
+</form>
+{% endblock %}

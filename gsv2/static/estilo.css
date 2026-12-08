@@ -74,6 +74,15 @@ details.recolhivel{border-bottom:1px solid var(--linha);padding:18px 24px}
 .abas{display:flex;gap:6px;margin-bottom:14px}.abas a{padding:8px 16px;border-radius:8px;text-decoration:none;border:1px solid #c5ccd8;background:#fff;color:var(--noite);font-weight:600}.abas a.ativo{background:var(--noite);color:#fff;border-color:var(--noite)}
 .pesquisa .curto{width:auto}
 .editor textarea{min-height:0;padding:7px 8px;font-size:.88rem}
+button.perigo,.botao.perigo{background:#fff;color:var(--vermelho);border-color:#e3b4b4}
+button.perigo:hover,.botao.perigo:hover{background:#fbe6e6}
+.acoes.fim{justify-content:flex-end;align-items:center}.acoes form{margin:0}
+.alerta summary{cursor:pointer}.alerta ul{margin:8px 0 0;padding-left:20px;max-height:220px;overflow:auto}
+details.alerta{border-bottom:0;padding:12px 16px}
+.com-sugestoes{position:relative;display:block;flex:1;min-width:0}
+.sugestoes{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#fff;border:1px solid #c5ccd8;border-radius:8px;box-shadow:0 14px 32px -16px #101d3366;max-height:300px;overflow:auto;text-align:left}
+.sugestoes li{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:.9rem}
+.sugestoes li.ativo,.sugestoes li:hover{background:#faf4e6}
 .vazio{text-align:center;padding:48px 20px;color:var(--suave)}
 .acesso{max-width:none;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 0,var(--noite2),var(--noite) 70%);padding:20px}
 .acesso form{background:#fff;width:min(380px,100%);border-radius:14px;padding:34px;border-top:4px solid var(--latao);display:grid;gap:16px}
