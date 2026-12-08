@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import chave, data_iso, meses_da_contribuicao
+from gsv2.dados import chave, data_iso, meses_da_contribuicao, texto_dos_meses
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
@@ -54,7 +54,7 @@ def _contribuicoes(v, mes):
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
         yield [x['tipo'], x['devido_por'].capitalize(), x['valor'], x.get('percentual', ''),
-               x.get('mes_desconto', ''), x.get('vencimento', ''), x.get('clausula', '')]
+               texto_dos_meses(x.get('mes_desconto', '')), x.get('vencimento', ''), x.get('clausula', '')]
 
 
 def _pisos(v, mes):

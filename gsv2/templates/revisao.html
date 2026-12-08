@@ -15,11 +15,19 @@
 <td><input name="b_clausula" value="{{ b.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
+{% macro seletor_de_meses(texto) %}{% set marcados = texto|meses_do_texto %}{% set curto = texto|texto_dos_meses %}
+<div class="meses"><input type="hidden" name="c_mes_desconto" value="{{ curto }}">
+<details><summary>{{ curto or 'Selecionar meses' }}</summary>
+<div class="meses-lista">
+<label class="marcar"><input type="checkbox" data-mes-todos {{ 'checked' if range(1, 13)|reject('in', marcados)|list|length == 0 }}> Todos os meses</label>
+{% for nome in TEXTO_DO_MES %}<label class="marcar"><input type="checkbox" data-mes="{{ loop.index }}" data-texto="{{ nome }}" {{ 'checked' if loop.index in marcados }}> {{ nome }}</label>{% endfor %}
+</div></details>
+{% if texto and texto != curto %}<small class="suave">Lido na CCT: {{ texto }}</small>{% endif %}</div>{% endmacro %}
 {% macro linha_contribuicao(c) %}
 <tr><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
 <td><input name="c_valor" value="{{ c.valor }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual }}" aria-label="Percentual" size="4"></td>
-<td><input name="c_mes_desconto" value="{{ c.mes_desconto }}" aria-label="Mês do desconto"></td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
+<td>{{ seletor_de_meses(c.mes_desconto or '') }}</td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}

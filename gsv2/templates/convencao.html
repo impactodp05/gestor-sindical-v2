@@ -58,7 +58,7 @@
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
     <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
-    {% if quem == 'empregado' %}<td>{{ c.mes_desconto or 'Não informado' }}</td>{% endif %}
+    {% if quem == 'empregado' %}<td>{{ c.mes_desconto|texto_dos_meses or 'Não informado' }}</td>{% endif %}
     <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
   {% endfor %}
   </tbody></table>

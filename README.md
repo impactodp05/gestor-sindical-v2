@@ -46,6 +46,11 @@ O PDF é lido em memória e não é armazenado.
 O administrador inclui usuários em "Usuários", com somente leitura ou leitura e edição, e pode
 inativar, excluir ou redefinir senhas. Cada pessoa troca a própria senha em "Minha senha".
 
+## Mês do desconto
+Na revisão e na edição da CCT os meses são marcados em uma lista, com o 13º separado em 1ª e 2ª
+parcela. Texto antigo que fala em 13º sem dizer a parcela vale para as duas até a CCT ser ajustada.
+Texto sem mês reconhecido é mantido como está.
+
 ## Contratos e relatórios
 Cada contrato segue uma ou mais CCTs escolhidas. Quando uma CCT é substituída, o sistema avisa e a
 troca só acontece ao clicar em "Usar a CCT nova". O menu "Relatórios" reúne os relatórios.

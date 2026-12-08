@@ -117,3 +117,19 @@ document.querySelectorAll('[data-abas]').forEach(area => {
 document.querySelectorAll('input[data-marca-todos]').forEach(todos => todos.addEventListener('change', () => {
   todos.form.querySelectorAll(`input[name="${todos.dataset.marcaTodos}"]`).forEach(c => { c.checked = todos.checked; });
 }));
+
+// Meses do desconto: a seleção é gravada no campo escondido da mesma linha.
+document.addEventListener('change', e => {
+  const caixa = e.target.closest('.meses input[type=checkbox]');
+  if (!caixa) return;
+  const grupo = caixa.closest('.meses');
+  const meses = [...grupo.querySelectorAll('input[data-mes]')];
+  const todos = grupo.querySelector('input[data-mes-todos]');
+  const doAno = meses.filter(c => Number(c.dataset.mes) <= 12);
+  if (caixa === todos) doAno.forEach(c => { c.checked = todos.checked; });
+  todos.checked = doAno.every(c => c.checked);
+  const marcados = meses.filter(c => c.checked && !(todos.checked && Number(c.dataset.mes) <= 12));
+  const texto = [...(todos.checked ? ['Todos os meses'] : []), ...marcados.map(c => c.dataset.texto)].join(', ');
+  grupo.querySelector('input[type=hidden]').value = texto;
+  grupo.querySelector('summary').textContent = texto || 'Selecionar meses';
+});

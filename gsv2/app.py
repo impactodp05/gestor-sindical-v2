@@ -40,6 +40,9 @@ LIMITE_PDF = 15 * 1024 * 1024
 MultiPartParser.spool_max_size = LIMITE_PDF + 1024 * 1024
 modelos = Jinja2Templates(directory=PASTA / 'templates')
 modelos.env.filters['resumo_jornada'] = d.resumir_jornada
+modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
+modelos.env.filters['meses_do_texto'] = d.meses_do_texto
+modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
 
 
 def agora() -> str:
@@ -719,7 +722,7 @@ async def relatorios(request):
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
     _, usa_contrato, usa_mes = rel.TIPOS[tipo]
     contrato_id = contrato_id if usa_contrato else 0
-    mes = mes if usa_mes and mes <= 13 else 0
+    mes = mes if usa_mes and mes <= len(d.MESES_FILTRO) else 0
     if tipo == 'folha' and not mes:
         mes = date.today().month
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
@@ -1501,7 +1504,7 @@ def _periodo(origem):
     hoje = date.today()
     ano, mes = str(origem.get('ano', '')), str(origem.get('mes', ''))
     ano = int(ano) if ano.isdigit() and hoje.year - 5 <= int(ano) <= hoje.year + 1 else hoje.year
-    mes = int(mes) if mes.isdigit() and 1 <= int(mes) <= 13 else hoje.month
+    mes = int(mes) if mes.isdigit() and 1 <= int(mes) <= len(d.MESES_FILTRO) else hoje.month
     return ano, mes
 
 

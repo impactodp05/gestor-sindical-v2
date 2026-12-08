@@ -253,7 +253,8 @@ def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
     assert 'PATRONAL' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
     assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&quem=empregado')[2]
     assert '1 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=sem')[2]
-    assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=13')[2]
+    for parcela in (13, 14):
+        assert '0 resultado' in n.pedir(f'/consultas?tipo=contribuicoes&mes={parcela}')[2]
 
 
 def test_lista_do_ibge_incompleta_e_recusada():

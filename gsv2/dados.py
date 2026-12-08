@@ -144,6 +144,7 @@ def do_formulario(form, base: dict) -> dict:
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
     for c in dados['contribuicoes']:
         c['devido_por'] = 'empregado' if c['devido_por'] == 'empregado' else 'empresa'
+        c['mes_desconto'] = texto_dos_meses(c['mes_desconto'])
     dados['avisos'], dados['partes'] = [], []
     return dados
 
@@ -170,16 +171,25 @@ def busca_da_convencao(dados: dict) -> str:
 
 
 MESES_FILTRO = ('Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro',
-                'Outubro', 'Novembro', 'Dezembro', '13º salário')
+                'Outubro', 'Novembro', 'Dezembro', '13º salário (1ª parcela)', '13º salário (2ª parcela)')
+# 13 e 14 são as duas parcelas do 13º salário. Texto curto gravado a partir da seleção.
+TEXTO_DO_MES = MESES_FILTRO[:12] + ('13º (1ª parcela)', '13º (2ª parcela)')
 _NOMES = tuple(sem_acento(m) for m in MESES_FILTRO[:12])
 _DECIMO = r'\b13\s*(?:[ºO°]|SAL)(?:\s*SALARIO)?|DECIMO[\s-]+TERCEIRO(?:\s+SALARIO)?'
 
 
+# No texto sem acentos, 1ª vira 1A e 1º vira 1O.
+_PRIMEIRA = r'(?<!\d)(?:1\s*[AO°]|PRIMEIRA)(?:\s*(?:E|/)\s*(?:2\s*[AO°]|SEGUNDA))?\s*PARCELA'
+_SEGUNDA = r'(?<!\d)(?:2\s*[AO°]|SEGUNDA)\s*PARCELA'
+
+
 def _meses_citados(texto: str) -> set:
-    """Meses (1 a 12) e 13º salário (13) escritos em um texto já sem acentos."""
+    """Meses (1 a 12) e parcelas do 13º (13 e 14) escritos em um texto já sem acentos."""
     achados = set()
     if re.search(_DECIMO, texto):
-        achados.add(13)
+        # Sem dizer a parcela, valem as duas.
+        parcelas = {n for n, padrao in ((13, _PRIMEIRA), (14, _SEGUNDA)) if re.search(padrao, texto)}
+        achados |= parcelas or {13, 14}
         texto = re.sub(_DECIMO, ' ', texto)
     nome = '|'.join(_NOMES)
     for de, ate in re.findall(rf'\b({nome})\s+(?:A|ATE)\s+({nome})\b', texto):
@@ -201,6 +211,20 @@ def meses_da_contribuicao(item: dict) -> set:
     if re.search(r'TODO MES|TODOS OS MESES|MENSAL|CADA MES', partes[0]):
         meses |= set(range(1, 13))
     return meses - (_meses_citados(partes[1]) if len(partes) > 1 else set())
+
+
+def meses_do_texto(texto) -> set:
+    return meses_da_contribuicao({'mes_desconto': texto or ''})
+
+
+def texto_dos_meses(texto) -> str:
+    """Meses reconhecidos, sempre escritos do mesmo jeito; se nenhum, o texto original."""
+    meses = meses_do_texto(texto)
+    if not meses:
+        return texto or ''
+    partes = ['Todos os meses'] if set(range(1, 13)) <= meses else []
+    partes += [TEXTO_DO_MES[m - 1] for m in sorted(meses) if m > 12 or not partes or partes[0] != 'Todos os meses']
+    return ', '.join(partes)
 
 
 def periodos_cruzam(a: dict, b: dict) -> bool:

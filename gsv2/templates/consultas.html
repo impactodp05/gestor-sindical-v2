@@ -33,7 +33,7 @@
 {% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}"><b>{{ x.v.identificacao or 'Sem apelido (' ~ x.s.apelido ~ ')' }}</b></a></td>
 <td><b>{{ c.tipo }}</b></td><td>{{ c.devido_por|capitalize }}</td>
 <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
-<td>{{ c.mes_desconto }}</td><td>{{ c.vencimento }}</td>
+<td>{{ c.mes_desconto|texto_dos_meses }}</td><td>{{ c.vencimento }}</td>
 <td>{% if c.clausula and c.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ c.clausula }}" target="clausulas">cl. {{ c.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% endif %}
 </tbody></table>
