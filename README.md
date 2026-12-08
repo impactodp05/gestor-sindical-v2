@@ -48,23 +48,21 @@ inativar, excluir ou redefinir senhas. Cada pessoa troca a própria senha em "Mi
 Cada contrato segue uma ou mais CCTs escolhidas. Quando uma CCT é substituída, o sistema avisa e a
 troca só acontece ao clicar em "Usar a CCT nova". O menu "Relatórios" reúne os relatórios.
 
-## Postos e empregados
-Em cada contrato, "Postos e empregados" importa uma planilha .xlsx com Cidade, UF e quantidades por
-carga horária. Há conferência antes de gravar; importar de novo substitui o quadro do contrato.
-Abas ocultas, e-mails, telefones, CNPJs e endereços não são importados. Importe antes a base do IBGE
-em "Municípios" para conferir os nomes.
+## Postos e municípios
+Em cada contrato, "Postos e municípios" importa uma planilha .xlsx com as colunas Cidade e UF (e, se
+houver, Prefixo, Dependência, Tipo e Serviço). Há conferência antes de gravar; importar de novo
+substitui os postos do contrato. Quantidades de empregados, abas ocultas, e-mails, telefones, CNPJs e
+endereços não são importados. Importe antes a base do IBGE em "Municípios" para conferir os nomes.
 
 ## Folha do mês, reajuste e histórico
-Em "Relatórios": conferência da folha do mês, quadro por contrato, estimativa de benefícios
-(aproximada, sem descontos nem proporção por jornada) e comparativo de reajuste. O "Histórico",
+Em "Relatórios": conferência da folha do mês, postos por contrato e comparativo de reajuste. O "Histórico",
 visível ao administrador, registra quem alterou o quê a partir desta versão.
 
 ## Ficha do contrato, busca e configurações
 Cada contrato tem uma ficha com CCTs, postos, folha do mês e pendências; aceita número, cliente,
 início e fim. A folha de cada mês pode ser marcada como conferida, e o sistema avisa se os itens
 mudarem depois. "Buscar em tudo", no menu, procura em sindicatos, CCTs, contratos, postos,
-municípios e títulos de cláusulas. Em "Configurações" (administrador): prazo dos alertas, dias de
-vale, nome e logotipo nos relatórios, tipos de benefício e uma pasta extra para as cópias.
+municípios e títulos de cláusulas. Em "Configurações" (administrador): prazo dos alertas, nome e logotipo nos relatórios, tipos de benefício e uma pasta extra para as cópias.
 
 ## Aparência
 Cada usuário escolhe tema claro ou escuro, letra normal ou grande e duas cores; a escolha fica gravada na conta dele.

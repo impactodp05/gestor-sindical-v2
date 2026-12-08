@@ -5,7 +5,7 @@ from pathlib import Path
 from gsv2.dados import BENEFICIOS_PADRAO, chave, limpar
 
 LIMITE_LOGO = 300 * 1024
-PADRAO = {'alerta_dias': 60, 'dias_vale': 22, 'empresa': '', 'logo': '', 'logo_tipo': '',
+PADRAO = {'alerta_dias': 60, 'empresa': '', 'logo': '', 'logo_tipo': '',
           'pasta_copias': '', 'beneficios': list(BENEFICIOS_PADRAO)}
 
 
@@ -14,10 +14,9 @@ def carregar(c) -> dict:
     cfg = dict(PADRAO)
     for nome in ('empresa', 'logo', 'logo_tipo', 'pasta_copias'):
         cfg[nome] = valores.get(nome, '')
-    for nome, maximo in (('alerta_dias', 365), ('dias_vale', 31)):
-        texto = valores.get(nome, '')
-        if texto.isdigit() and 1 <= int(texto) <= maximo:
-            cfg[nome] = int(texto)
+    texto = valores.get('alerta_dias', '')
+    if texto.isdigit() and 1 <= int(texto) <= 365:
+        cfg['alerta_dias'] = int(texto)
     lista = [x for x in valores.get('beneficios', '').split('\n') if x]
     cfg['beneficios'] = lista or list(BENEFICIOS_PADRAO)
     return cfg

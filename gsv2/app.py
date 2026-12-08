@@ -252,7 +252,7 @@ async def inicio(request):
             (date.today().year, mes))}
         ativos = [k for k in contratos_todos if k['ativo']]
         atencao = [k for k in ativos if k['pendencias']]
-        quadro, cobre = pst.carregar(c), pst.cobertura(c)
+        postos_todos, cobre = pst.carregar(c), pst.cobertura(c)
         unioes = c.todos('SELECT * FROM sindicatos')
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
@@ -270,20 +270,20 @@ async def inicio(request):
     descobertos = []
     for k in ativos:
         ids = [v['id'] for x in k['vinculos'] for v in x['ccts']]
-        fora = sum(p['empregados'] for p in quadro if p['contrato_id'] == k['id']
-                   and not any(p['municipio_id'] in cobre.get(i, ()) for i in ids))
+        fora = {p['municipio_id'] for p in postos_todos if p['contrato_id'] == k['id']
+                and not any(p['municipio_id'] in cobre.get(i, ()) for i in ids)}
         if fora:
-            descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': fora, 'texto': pst.numero(fora)})
-    _, folha = rel.gerar('folha', unioes, todas, ativos, mes=mes, postos=quadro, cobre=cobre)
+            descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': len(fora)})
+    _, folha = rel.gerar('folha', unioes, todas, ativos, mes=mes)
     folhas = []
     for k in ativos:
-        _, itens = rel.gerar('folha', unioes, todas, [k], mes=mes, postos=quadro, cobre=cobre)
+        _, itens = rel.gerar('folha', unioes, todas, [k], mes=mes)
         if itens:
             folhas.append({'id': k['id'], 'nome': k['nome'], 'itens': len(itens),
                            'ok': conferidas.get(k['id']) == rel.assinatura(itens)})
     painel = {'folhas': folhas, 'conferidas': sum(f['ok'] for f in folhas), 'prazo': cfg['alerta_dias'],
-        'descobertos': descobertos, 'sem_cct': pst.numero(sum(x['n'] for x in descobertos)),
-              'tem_quadro': bool(quadro), 'mes': d.MESES_FILTRO[mes - 1].lower(), 'folha': len(folha),
+        'descobertos': descobertos, 'sem_cct': sum(x['n'] for x in descobertos),
+              'tem_postos': bool(postos_todos), 'mes': d.MESES_FILTRO[mes - 1].lower(), 'folha': len(folha),
               'conferir': sum(linha[4].startswith('Conferir') for linha in folha)}
     return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, atencao=atencao,
                   painel=painel,
@@ -529,11 +529,11 @@ async def contratos(request):
     ver = ver if ver in ('ativos', 'inativos', 'todos') else 'ativos'
     with request.state.banco.conectar() as c:
         lista = vinc.montar(c, _convencoes(c), config.carregar(c)['alerta_dias'])
-        empregados = {}
+        quantos = {}
         for p in pst.carregar(c):
-            empregados[p['contrato_id']] = empregados.get(p['contrato_id'], 0) + p['empregados']
+            quantos[p['contrato_id']] = quantos.get(p['contrato_id'], 0) + 1
     for k in lista:
-        k['empregados'] = pst.numero(empregados[k['id']]) if k['id'] in empregados else ''
+        k['postos'] = quantos.get(k['id'], 0)
     if ver != 'todos':
         lista = [i for i in lista if bool(i['ativo']) == (ver == 'ativos')]
     if alvo:
@@ -659,11 +659,10 @@ async def relatorios(request):
     sindicato, contrato_id, mes = numero('sindicato'), numero('contrato'), numero('mes')
     with request.state.banco.conectar() as c:
         cfg = config.carregar(c)
-        dias = numero('dias') if 1 <= numero('dias') <= 31 else cfg['dias_vale']
         sindicatos = c.todos('SELECT * FROM sindicatos ORDER BY apelido')
         convencoes = _convencoes(c)
         todos = vinc.montar(c, convencoes, cfg['alerta_dias'])
-        quadro, cobre = pst.carregar(c), pst.cobertura(c)
+        postos_todos, cobre = pst.carregar(c), pst.cobertura(c)
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
     _, usa_contrato, usa_mes = rel.TIPOS[tipo]
     contrato_id = contrato_id if usa_contrato else 0
@@ -671,12 +670,12 @@ async def relatorios(request):
     if tipo == 'folha' and not mes:
         mes = date.today().month
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
-                                quadro, cobre, dias)
+                                postos_todos, cobre)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
-                          'ver': ver, 'mes': mes or '', 'dias': dias})
+                          'ver': ver, 'mes': mes or ''})
     escolhido = next((k['nome'] for k in todos if k['id'] == contrato_id), '')
     cabecalho, corpo = rel.para_tela(colunas, linhas, bool(escolhido))
     return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
@@ -684,7 +683,7 @@ async def relatorios(request):
                   usa_mes=usa_mes, tipo=tipo, grupos=rel.GRUPOS, empresa=cfg['empresa'],
                   tem_logo=bool(cfg['logo']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
-                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, dias=dias, nota=rel.NOTAS.get(tipo),
+                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
 
@@ -889,7 +888,7 @@ async def excluir(request):
             if not k:
                 raise HTTPException(404, 'Contrato não encontrado.')
             alvo = f"o contrato {k['nome']}"
-            efeito = ('Os sindicatos permanecem; os postos e empregados importados deste contrato são apagados. '
+            efeito = ('Os sindicatos permanecem; os postos importados deste contrato são apagados. '
                       'Se quiser apenas tirá-lo da lista, use Inativar.')
             volta, depois = f'/contratos/{ident}', '/contratos'
         else:
@@ -1171,7 +1170,7 @@ def _contrato(c, kid):
     return k
 
 
-def _quadro_do_contrato(c, kid):
+def _postos_do_contrato(c, kid):
     """Postos do contrato com a CCT que cobre cada um, resumo e sugestões."""
     lista = pst.carregar(c, kid)
     cobre = pst.cobertura(c)
@@ -1185,24 +1184,19 @@ def _quadro_do_contrato(c, kid):
                   and (v['id'] in marcadas or not v['substituida'])]
         p['do_contrato'] = [v for v in cobrem if v['id'] in marcadas]
         p['outras'] = [] if p['do_contrato'] else [v for v in cobrem if v['id'] not in marcadas]
-        p['texto'] = pst.texto_do_quadro(p['quadro'])
-        p['total'] = pst.numero(p['empregados'])
         for v in p['outras']:
             item = sugeridas.setdefault(v['id'], {'v': v, 'municipios': set()})
             item['municipios'].add(p['municipio'])
     resumo = {
-        'empregados': pst.numero(sum(p['empregados'] for p in lista)),
-        'quadro': pst.texto_do_quadro(pst.somar(lista)),
         'municipios': len({p['municipio_id'] for p in lista}),
         'sem': sorted({f"{p['municipio']}/{p['uf']}" for p in lista if not p['do_contrato']}, key=d.chave),
-        'sem_empregados': pst.numero(sum(p['empregados'] for p in lista if not p['do_contrato'])),
     }
     return lista, resumo, list(sugeridas.values()), apelidos
 
 
 @protegido
 async def postos(request):
-    """Quadro do contrato por município, com a CCT que cobre cada local."""
+    """Postos do contrato por município, com a CCT que cobre cada local."""
     banco, kid = request.state.banco, request.path_params['cid']
     with banco.conectar() as c:
         k = _contrato(c, kid)
@@ -1222,7 +1216,7 @@ async def postos(request):
         except ValueError as e:
             erro, status = str(e), 400
     with banco.conectar() as c:
-        lista, resumo, sugeridas, apelidos = _quadro_do_contrato(c, kid)
+        lista, resumo, sugeridas, apelidos = _postos_do_contrato(c, kid)
     so_fora = request.query_params.get('ver') == 'fora'
     visiveis = [p for p in lista if not so_fora or not p['do_contrato']]
     return pagina(request, 'postos.html', status, k=k, lista=lista, resumo=resumo, erro=erro,
@@ -1266,23 +1260,19 @@ async def conferir_postos(request):
                     mid = mun.obter(c, p['municipio'], p['uf'])
                     c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
                                'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                               (k['id'], mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'],
-                                json.dumps(p['quadro'])))
+                               # A coluna antiga continua no banco, agora sem quantidades.
+                               (k['id'], mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'], '{}'))
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
                 registrar(c, request, 'Importou postos do contrato',
-                          f"{k['nome']}: {len(itens)} postos, {pst.numero(sum(pst.somar(itens).values()))} "
-                          f'empregados (antes: {atuais} postos)')
-            request.session['ok'] = 'Postos e empregados gravados.'
+                          f"{k['nome']}: {len(itens)} postos (antes: {atuais} postos)")
+            request.session['ok'] = 'Postos gravados.'
             return ir(f"/contratos/{k['id']}/postos")
     with banco.conectar() as c:
         fora = set(mun.sem_codigo(c, [f"{p['municipio']}/{p['uf']}" for p in itens]))
         sem_ibge = not c.um("SELECT id FROM municipios WHERE codigo_ibge <> '' LIMIT 1")
     for p in itens:
         p['conferir'] = f"{p['municipio']}/{p['uf']}" in fora or not pst.uf_valida(p['uf'])
-        p['texto'] = pst.texto_do_quadro(p['quadro'])
-    soma = pst.somar(itens)
     return pagina(request, 'postos_conferir.html', status, k=k, lido=rascunho, itens=itens, atuais=atuais,
-                  total=pst.numero(sum(soma.values())), quadro=pst.texto_do_quadro(soma),
                   municipios=len({(d.chave(p['municipio']), p['uf']) for p in itens}),
                   a_conferir=sum(p['conferir'] for p in itens), sem_ibge=sem_ibge, erro=erro, menu='contratos')
 
@@ -1349,7 +1339,7 @@ async def ficha_contrato(request):
     ano, mes = _periodo(request.query_params)
     with request.state.banco.conectar() as c:
         k, colunas, linhas, marca = _folha_do_mes(c, kid, ano, mes)
-        lista, resumo, sugeridas, apelidos = _quadro_do_contrato(c, kid)
+        lista, resumo, sugeridas, apelidos = _postos_do_contrato(c, kid)
     cabecalho, corpo = rel.para_tela(colunas, linhas, um_contrato=True)
     hoje = date.today()
     return pagina(request, 'ficha.html', k=k, ano=ano, mes=mes, meses=d.MESES_FILTRO,
@@ -1398,12 +1388,10 @@ async def configuracoes(request):
         form = await formulario(request)
         novos = {}
         try:
-            for nome, maximo, rotulo in (('alerta_dias', 365, 'Prazo do alerta'),
-                                         ('dias_vale', 31, 'Dias de vale')):
-                texto = d.limpar(form.get(nome), 5)
-                if not (texto.isdigit() and 1 <= int(texto) <= maximo):
-                    raise ValueError(f'{rotulo}: informe um número de 1 a {maximo}.')
-                novos[nome] = int(texto)
+            texto = d.limpar(form.get('alerta_dias'), 5)
+            if not (texto.isdigit() and 1 <= int(texto) <= 365):
+                raise ValueError('Prazo do alerta: informe um número de 1 a 365.')
+            novos['alerta_dias'] = int(texto)
             novos['empresa'] = d.limpar(form.get('empresa'), 120)
             beneficios = config.lista_de_beneficios(form.get('beneficios'))
             if not beneficios:
@@ -1426,7 +1414,7 @@ async def configuracoes(request):
                 for nome, valor in novos.items():
                     config.gravar(c, nome, valor)
                 registrar(c, request, 'Alterou as configurações',
-                          f"alerta {novos['alerta_dias']} dias, vale {novos['dias_vale']} dias")
+                          f"alerta {novos['alerta_dias']} dias")
             request.session['ok'] = 'Configurações salvas.'
             return ir('/configuracoes')
     return pagina(request, 'configuracoes.html', status, cfg=cfg, erro=erro, postgres=banco.postgres,

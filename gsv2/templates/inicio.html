@@ -16,8 +16,8 @@
     <ul>{% for k in atencao %}<li>{% if pode_editar %}<a href="/contratos/{{ k.id }}">{{ k.nome }}</a>{% else %}<b>{{ k.nome }}</b>{% endif %}: {{ k.pendencias|join('; ') }}</li>{% else %}<li>Nenhum.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if painel.descobertos }}">
-    <summary><b>{{ painel.sem_cct }}</b><span>Empregados em município fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
-    <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.texto }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_quadro else 'Nenhum quadro de empregados importado.' }}</li>{% endfor %}</ul>
+    <summary><b>{{ painel.sem_cct }}</b><span>Municípios com posto fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
+    <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.n }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_postos else 'Nenhum posto importado.' }}</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if painel.conferir }}">
     <summary><b>{{ painel.folha }}</b><span>Itens na folha de {{ painel.mes }}</span><small>Ver detalhe</small></summary>

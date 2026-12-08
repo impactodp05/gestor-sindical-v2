@@ -625,10 +625,9 @@ def test_leitura_da_planilha():
     from gsv2 import postos
     lido = postos.ler_planilha(planilha_de_teste())
     assert [p['municipio'] for p in lido['postos']] == ['AGUA PRETA', 'SANTA CRUZ']
-    assert postos.somar(lido['postos']) == {'44h': 2, '30h': 3, '12/36h': 1}
-    assert lido['conferencia'] and lido['ignoradas'] == ['Outro estado (oculta)']
+    assert all('quadro' not in p for p in lido['postos'])        # quantidades não são lidas
+    assert not lido['avisos'] and lido['ignoradas'] == ['Outro estado (oculta)']
     assert 'nao-importar' not in json.dumps(lido)
-    assert any('diferente' in a for a in postos.ler_planilha(planilha_de_teste(5))['avisos'])
     with pytest.raises(ValueError):
         postos.ler_planilha(b'isto nao e uma planilha')
 
@@ -643,7 +642,7 @@ def enviar_planilha(n, caminho, conteudo):
     return urllib.parse.urlparse(r.url).path, r.read().decode()
 
 
-def test_postos_folha_estimativa_e_historico(servidor):
+def test_postos_folha_e_historico(servidor):
     app, base = servidor
     n = logado(base)
     sid = novo_sindicato(n)
@@ -666,7 +665,7 @@ def test_postos_folha_estimativa_e_historico(servidor):
     tela = f'/contratos/{kid}/postos'
     n.pedir(tela)
     previa, html = enviar_planilha(n, tela, planilha_de_teste())
-    assert previa.startswith('/postos/') and '6 empregado(s)' in html
+    assert previa.startswith('/postos/') and '2 posto(s), 2 município(s)' in html
     with app.state.banco_de_teste.conectar() as c:
         assert not c.um('SELECT id FROM contrato_posto')                      # só grava ao confirmar
     assert n.pedir(previa.replace('/postos/', '/revisao/'))[0] == 404
@@ -678,18 +677,20 @@ def test_postos_folha_estimativa_e_historico(servidor):
     n.pedir(previa)
     n.pedir(previa, linhas)                                                  # reimportar substitui
     html = n.pedir(tela)[2]
-    assert '6 empregado(s) em 2 posto(s)' in html and '4 empregado(s), em 1 município(s)' in html
-    assert '6 empregado(s) e municípios' in n.pedir('/contratos')[2]
-    assert '<b>4</b><span>Empregados em município fora' in n.pedir('/')[2]
+    assert '2 posto(s) em 2 município(s)' in html and '1 município(s) com posto estão fora' in html
+    assert 'empregado(s)' not in html
+    assert '2 posto(s) e municípios' in n.pedir('/contratos')[2]
+    assert '<b>1</b><span>Municípios com posto fora' in n.pedir('/')[2]
     fora = n.pedir(tela + '?ver=fora')[2]
     assert 'SANTA CRUZ' in fora and '<b>Água Preta</b>' not in fora and '<b>ÁGUA PRETA</b>' not in fora
 
     assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=folha&mes=5')[2]
     junho = n.pedir('/relatorios?tipo=folha&mes=6')[2]
     assert 'NEGOCIAL' not in junho and 'Desconto de benefício' in junho
-    custo = n.pedir('/relatorios?tipo=custo&dias=20')[2]
-    assert '2 x R$ 10,00 x 20 dias' in custo and '400,00' in custo and '4 empregado(s) em município fora' in custo
-    assert '19.998,00' not in custo
+    # Não há mais quantidade de empregados nem estimativa que dependia dela.
+    for tipo in ('postos', 'folha', 'custo'):
+        saida = n.pedir(f'/relatorios?tipo={tipo}&mes=5')[2]
+        assert 'Empregados na base' not in saida and 'Estimativa mensal' not in saida
     assert 'SANTA CRUZ' in n.pedir('/relatorios?tipo=postos')[2]
 
     historico = n.pedir('/historico')[2]
@@ -807,7 +808,7 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     n.pedir('/configuracoes')
     pasta = tmp_path / 'copias'
     pasta.mkdir()
-    valores = {'alerta_dias': '90', 'dias_vale': '20', 'empresa': 'Empresa Teste', 'pasta_copias': str(pasta),
+    valores = {'alerta_dias': '90', 'empresa': 'Empresa Teste', 'pasta_copias': str(pasta),
                'beneficios': 'Auxílio creche\nauxilio creche\nPAF'}
     assert n.pedir('/configuracoes', {**valores, 'alerta_dias': '0'})[0] == 400
     with app.state.banco_de_teste.conectar() as c:

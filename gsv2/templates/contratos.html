@@ -8,7 +8,7 @@
 <table><thead><tr><th>Contrato</th><th>Sindicato e CCT</th><th></th></tr></thead><tbody>
 {% for k in contratos %}<tr><td><a href="/contratos/{{ k.id }}/ficha"><b>{{ k.nome }}</b></a>{% if not k.ativo %} <span class="selo vencida">Inativo</span>{% endif %}
 {% if k.numero or k.cliente %}<div class="suave">{{ [k.numero, k.cliente]|select|join(', ') }}</div>{% endif %}{% if k.fim %}<div class="suave">Até {{ k.fim }}{% if k.prazo %} <span class="selo {{ k.prazo.estado }}">{{ k.prazo.texto }}</span>{% endif %}</div>{% endif %}
-<div><a href="/contratos/{{ k.id }}/postos">{{ k.empregados ~ ' empregado(s) e municípios' if k.empregados else 'Postos e empregados' }}</a></div></td>
+<div><a href="/contratos/{{ k.id }}/postos">{{ k.postos ~ ' posto(s) e municípios' if k.postos else 'Postos e municípios' }}</a></div></td>
 <td>{% for x in k.vinculos %}{% for v in x.ccts %}<div><a href="/convencoes/{{ v.id }}"><b>{{ x.sindicato.apelido }}</b>, {{ v.identificacao or 'Sem apelido' }}</a> <span class="suave">{{ v.registro_mte }}</span></div>{% else %}<div><a href="/sindicatos/{{ x.sindicato.id }}">{{ x.sindicato.apelido }}</a> <span class="selo conferir">Escolher a CCT</span></div>{% endfor %}{% endfor %}
 {% for p in k.pendencias if k.ativo and 'escolher' not in p %}<div class="suave">{{ p }}</div>{% endfor %}
 {% if k.pode_atualizar and pode_editar %}<form method="post" action="/contratos/{{ k.id }}/atualizar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="pequeno">Usar a CCT nova</button></form>{% endif %}</td>
