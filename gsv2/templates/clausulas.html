@@ -2,7 +2,7 @@
 {% block titulo %}Cláusulas | {{ s.apelido }}{% endblock %}
 {% block corpo %}
 <main class="solta">
-  <div class="topo"><div><h1>Cláusulas</h1><p>{{ s.apelido }}, vigência {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div>
+  <div class="topo"><div><h1>Cláusulas</h1><p>{{ s.apelido }}{{ ', CCT ' ~ identificacao if identificacao }}, vigência {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div>
   {% if uma %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/clausulas">Ver todas</a>{% endif %}</div>
   <form class="pesquisa" role="search"><input name="q" data-sugerir="clausula" data-cid="{{ cct.id }}" value="{{ q }}" placeholder="Pesquisar nas cláusulas, por exemplo: férias" aria-label="Pesquisar nas cláusulas"><button>Pesquisar</button></form>
   <div class="cartao">

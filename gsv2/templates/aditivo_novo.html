@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block conteudo %}
-<div class="topo"><div><h1>Acrescentar termo aditivo</h1><p>{{ s.apelido }}, CCT de {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div></div>
+<div class="topo"><div><h1>Acrescentar termo aditivo</h1><p>{{ s.apelido }}, CCT {{ cct_nome ~ ' ' if cct_nome }}de {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 <form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo o aditivo...">
   <input type="hidden" name="csrf" value="{{ csrf }}">

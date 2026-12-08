@@ -115,6 +115,21 @@ def _sindicato(c, sid):
     return linha
 
 
+def _convencoes(c, sid=None):
+    """CCTs com a identificação dada pelo usuário e a indicação de substituída."""
+    linhas = c.todos('SELECT * FROM convencoes WHERE (? = 0 OR sindicato_id = ?) ORDER BY ordem DESC, id DESC',
+                     (sid or 0, sid or 0))
+    for v in linhas:
+        v['conteudo'] = json.loads(v['dados'])
+        v['identificacao'] = v['conteudo'].get('identificacao', '')
+    antigas = d.substituidas(linhas, date.today())
+    for v in linhas:
+        v['substituida'] = v['id'] in antigas
+        v['situacao'] = d.situacao(v['vigencia_inicio'], v['vigencia_fim'], date.today())
+    linhas.sort(key=lambda v: (v['substituida'], d.chave(v['identificacao'])))
+    return linhas
+
+
 @protegido
 async def inicio(request):
     q = d.limpar(request.query_params.get('q'), 100)
@@ -124,90 +139,88 @@ async def inicio(request):
             'SELECT * FROM sindicatos s WHERE s.busca LIKE ? OR EXISTS '
             '(SELECT 1 FROM convencoes v WHERE v.sindicato_id = s.id AND v.busca LIKE ?) '
             'ORDER BY s.apelido', (termo, termo))
-        recentes = {}
-        for v in c.todos('SELECT id, sindicato_id, nome_completo, vigencia_inicio, vigencia_fim, '
-                         'data_base FROM convencoes ORDER BY ordem, id'):
-            recentes[v['sindicato_id']] = v
+        convencoes = [v for v in _convencoes(c) if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
-    for sid, v in recentes.items():
-        estado = d.situacao(v['vigencia_inicio'], v['vigencia_fim'], date.today())
-        if estado and estado['estado'] in alertas:
-            alertas[estado['estado']].append({'id': sid, 'apelido': apelidos[sid], 'fim': v['vigencia_fim'],
-                                              'texto': estado['texto']})
+    for v in convencoes:
+        if v['situacao'] and v['situacao']['estado'] in alertas:
+            alertas[v['situacao']['estado']].append({
+                'id': v['id'], 'apelido': apelidos[v['sindicato_id']], 'identificacao': v['identificacao'],
+                'fim': v['vigencia_fim'], 'texto': v['situacao']['texto']})
     for lista in alertas.values():
         lista.sort(key=lambda x: (d.data_iso(x['fim']), x['apelido']))
     for s in sindicatos:
-        s['cct'] = recentes.get(s['id'])
-        s['situacao'] = s['cct'] and d.situacao(s['cct']['vigencia_inicio'], s['cct']['vigencia_fim'], date.today())
+        s['ccts'] = [v for v in convencoes if v['sindicato_id'] == s['id']]
     return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, menu='sindicatos')
 
 
 @protegido
-async def novo(request):
-    """Cadastro novo (/sindicatos/novo) ou nova CCT de um sindicato existente."""
+async def cadastro_sindicato(request):
+    """Cadastro e edição do sindicato, separados das CCTs."""
     banco = request.app.state.banco
     sid = request.path_params.get('sid')
-    existente = None
+    atual = None
     if sid:
         with banco.conectar() as c:
-            existente = _sindicato(c, sid)
+            atual = _sindicato(c, sid)
+    campos = ('codigo_dominio', 'apelido', 'cnpj')
+    menu = 'sindicatos' if sid else 'novo'
     if request.method == 'GET':
-        return pagina(request, 'novo.html', existente=existente, valores={}, menu='novo')
+        return pagina(request, 'sindicato_form.html', atual=atual, valores=atual or {}, menu=menu)
     form = await formulario(request)
-    valores = existente or {k: d.limpar(form.get(k), 80) for k in ('codigo_dominio', 'apelido', 'cnpj')}
-
-    def recusar(mensagem, link=None):
-        return pagina(request, 'novo.html', 400, existente=existente, valores=valores,
-                      erro=mensagem, link=link, menu='novo')
-
-    if not existente:
-        if not (valores['codigo_dominio'] and valores['apelido']):
-            return recusar('Preencha o código Domínio e o apelido.')
-        if not d.cnpj_valido(valores['cnpj']):
-            return recusar('CNPJ inválido. Confira os números.')
+    valores = {k: d.limpar(form.get(k), 80) for k in campos}
+    erro, link = '', None
+    if not (valores['codigo_dominio'] and valores['apelido']):
+        erro = 'Preencha o código Domínio e o apelido.'
+    elif not d.cnpj_valido(valores['cnpj']):
+        erro = 'CNPJ inválido. Confira os números.'
+    else:
         valores['cnpj'] = d.formatar_cnpj(valores['cnpj'])
         with banco.conectar() as c:
-            repetido = c.um('SELECT id, apelido FROM sindicatos WHERE cnpj = ? OR codigo_dominio = ?',
-                            (valores['cnpj'], valores['codigo_dominio']))
-        if repetido:
-            return recusar(f"Já existe cadastro com este CNPJ ou código: {repetido['apelido']}.",
-                           f"/sindicatos/{repetido['id']}")
-    arquivo = form.get('pdf')
-    if not getattr(arquivo, 'filename', ''):
-        return recusar('Escolha o PDF da CCT.')
-    conteudo = await arquivo.read(LIMITE_PDF + 1)
-    await arquivo.close()
-    if len(conteudo) > LIMITE_PDF:
-        return recusar('O PDF passa de 15 MB.')
-    if not conteudo.startswith(b'%PDF'):
-        return recusar('O arquivo enviado não é um PDF.')
+            repetido = c.um('SELECT id, apelido FROM sindicatos WHERE (cnpj = ? OR codigo_dominio = ?) AND id <> ?',
+                            (valores['cnpj'], valores['codigo_dominio'], sid or 0))
+            if repetido:
+                erro = f"Já existe cadastro com este CNPJ ou código: {repetido['apelido']}."
+                link = f"/sindicatos/{repetido['id']}"
+            else:
+                linha = (*(valores[k] for k in campos), _busca_sindicato(valores))
+                if sid:
+                    c.executar('UPDATE sindicatos SET codigo_dominio = ?, apelido = ?, cnpj = ?, busca = ? '
+                               'WHERE id = ?', (*linha, sid))
+                else:
+                    sid = c.inserir('INSERT INTO sindicatos (codigo_dominio, apelido, cnpj, busca) '
+                                    'VALUES (?, ?, ?, ?)', linha)
+    if erro:
+        return pagina(request, 'sindicato_form.html', 400, atual=atual, valores=valores, erro=erro,
+                      link=link, menu=menu)
+    request.session['ok'] = 'Sindicato salvo.' if atual else 'Sindicato cadastrado. Agora adicione as CCTs dele.'
+    return ir(f'/sindicatos/{sid}')
+
+
+@protegido
+async def importar_cct(request):
+    """Nova CCT de um sindicato já cadastrado."""
+    with request.app.state.banco.conectar() as c:
+        s = _sindicato(c, request.path_params['sid'])
+    if request.method == 'GET':
+        return pagina(request, 'cct_nova.html', s=s, menu='sindicatos')
+    form = await formulario(request)
     try:
-        # Uma leitura por vez: cada uma usa bastante memória.
-        async with request.app.state.fila:
-            lido = await run_in_threadpool(ler_cct, conteudo, valores['cnpj'])
+        lido = await _ler_envio(request, form, s['cnpj'])
     except ValueError as e:
-        return recusar(str(e))
-    except Exception:
-        return recusar('Não consegui ler este PDF. Confira se é a CCT emitida pelo Mediador.')
-    del conteudo
+        return pagina(request, 'cct_nova.html', 400, s=s, erro=str(e), menu='sindicatos')
     rascunho = d.da_leitura(lido)
-    rascunho['sindicato'] = {k: valores[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
-    rascunho['sindicato_id'] = existente['id'] if existente else None
-    token = secrets.token_urlsafe(24)
-    ontem = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec='seconds')
-    with banco.conectar() as c:
-        c.executar('DELETE FROM rascunhos WHERE criado_em < ?', (ontem,))
-        c.executar('INSERT INTO rascunhos (token, usuario_id, dados, criado_em) VALUES (?, ?, ?, ?)',
-                   (token, request.state.usuario['id'], json.dumps(rascunho, ensure_ascii=False), agora()))
-    return ir(f'/revisao/{token}')
+    rascunho['identificacao'] = d.limpar(form.get('identificacao'), 80)
+    rascunho['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
+    rascunho['sindicato_id'] = s['id']
+    return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
 def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False):
     with request.app.state.banco.conectar() as c:
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
-                  erros=erros, padrao=d.BENEFICIOS_PADRAO, menu='sindicatos' if editando else 'novo', fora_do_ibge=fora_do_ibge,
+                  erros=erros, padrao=d.BENEFICIOS_PADRAO, menu='sindicatos', fora_do_ibge=fora_do_ibge,
                   sugestao=sugestao)
 
 
@@ -216,6 +229,12 @@ def _gravar_convencao(c, sid, dados, cid=None):
     if registro and c.um('SELECT id FROM convencoes WHERE sindicato_id = ? AND registro_mte = ? AND id <> ?',
                          (sid, registro, cid or 0)):
         raise ValueError(f'A CCT de registro {registro} já está cadastrada para este sindicato.')
+    for outra in _convencoes(c, sid):
+        if (outra['id'] != cid and d.chave(outra['identificacao']) == d.chave(dados.get('identificacao', ''))
+                and d.periodos_cruzam(outra, dados)):
+            nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem identificação'
+            raise ValueError(f"Este sindicato já tem uma CCT {nome} de {outra['vigencia_inicio']} a "
+                             f"{outra['vigencia_fim']}. Preencha em Identificação um nome diferente para esta.")
     guardar = {k: v for k, v in dados.items() if k not in ('sindicato', 'sindicato_id', 'convencao_id')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
                dados['data_base'], d.data_iso(dados['vigencia_inicio']),
@@ -229,6 +248,7 @@ def _gravar_convencao(c, sid, dados, cid=None):
                   'vigencia_fim, data_base, ordem, dados, busca, criado_em) '
                   'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', (sid, *valores, agora()))
     mun.vincular(c, cid, dados['municipios'])
+    return cid
 
 
 def _busca_sindicato(s):
@@ -259,21 +279,13 @@ async def revisao(request):
             with banco.conectar() as c:
                 sid = rascunho['sindicato_id']
                 cid = rascunho.get('convencao_id')
-                if (sid and not c.um('SELECT id FROM sindicatos WHERE id = ?', (sid,))) or \
+                if not c.um('SELECT id FROM sindicatos WHERE id = ?', (sid,)) or \
                         (cid and not c.um('SELECT id FROM convencoes WHERE id = ?', (cid,))):
                     raise ValueError('O cadastro foi excluído enquanto você revisava. Descarte esta leitura.')
-                if not sid:
-                    s = rascunho['sindicato']
-                    if c.um('SELECT id FROM sindicatos WHERE cnpj = ? OR codigo_dominio = ?',
-                            (s['cnpj'], s['codigo_dominio'])):
-                        raise ValueError('Este CNPJ ou código Domínio acabou de ser cadastrado.')
-                    sid = c.inserir('INSERT INTO sindicatos (codigo_dominio, apelido, cnpj, busca) '
-                                    'VALUES (?, ?, ?, ?)',
-                                    (s['codigo_dominio'], s['apelido'], s['cnpj'], _busca_sindicato(s)))
-                _gravar_convencao(c, sid, dados, cid)
+                cid = _gravar_convencao(c, sid, dados, cid)
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
-            request.session['ok'] = 'Cadastro salvo. O PDF não foi armazenado.'
-            return ir(f'/sindicatos/{sid}?cct={cid}' if cid else f'/sindicatos/{sid}')
+            request.session['ok'] = 'CCT salva. O PDF não foi armazenado.'
+            return ir(f'/convencoes/{cid}')
         except ValueError as e:
             erros = [str(e)]
     return _tela_revisao(request, dados, f'/revisao/{token}', erros=erros, status=400)
@@ -286,57 +298,53 @@ async def editar(request):
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
     dados['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
+    dados.setdefault('identificacao', '')
     acao = f'/convencoes/{cid}/editar'
     if request.method == 'GET':
         return _tela_revisao(request, dados, acao, editando=True, sugestao=d.sugerir_vale(dados))
     form = await formulario(request)
     novos = d.do_formulario(form, dados)
-    s.update({k: d.limpar(form.get(k), 80) for k in ('codigo_dominio', 'apelido')})
-    novos['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     erros = d.erros_da_convencao(novos)
-    if not (s['codigo_dominio'] and s['apelido']):
-        erros.append('Preencha o código Domínio e o apelido.')
     if not erros:
         try:
             with banco.conectar() as c:
-                if c.um('SELECT id FROM sindicatos WHERE codigo_dominio = ? AND id <> ?',
-                        (s['codigo_dominio'], s['id'])):
-                    raise ValueError('Outro sindicato já usa este código Domínio.')
-                c.executar('UPDATE sindicatos SET codigo_dominio = ?, apelido = ?, busca = ? WHERE id = ?',
-                           (s['codigo_dominio'], s['apelido'], _busca_sindicato(s), s['id']))
                 _gravar_convencao(c, s['id'], novos, cid)
             request.session['ok'] = 'Alterações salvas.'
-            return ir(f"/sindicatos/{s['id']}?cct={cid}")
+            return ir(f'/convencoes/{cid}')
         except ValueError as e:
             erros = [str(e)]
     return _tela_revisao(request, novos, acao, editando=True, erros=erros, status=400)
 
 
 @protegido
-async def painel(request):
+async def painel_sindicato(request):
     sid = request.path_params['sid']
-    escolhida = request.query_params.get('cct', '')
+    antiga = request.query_params.get('cct', '')
     with request.app.state.banco.conectar() as c:
         s = _sindicato(c, sid)
-        todas = c.todos('SELECT id, registro_mte, vigencia_inicio, vigencia_fim FROM convencoes '
-                        'WHERE sindicato_id = ? ORDER BY ordem DESC, id DESC', (sid,))
-        ids = [v['id'] for v in todas]
-        cid = int(escolhida) if escolhida.isdigit() and int(escolhida) in ids else (ids[0] if ids else None)
-        linha, dados = _convencao(c, cid) if cid else (None, None)
+        ccts = _convencoes(c, sid)
         contratos = c.todos('SELECT c.id, c.nome, c.ativo FROM contratos c JOIN contrato_sindicato x '
                             'ON x.contrato_id = c.id WHERE x.sindicato_id = ? ORDER BY c.nome', (sid,))
+    if antiga.isdigit() and int(antiga) in [v['id'] for v in ccts]:
+        return ir(f'/convencoes/{antiga}')
+    return pagina(request, 'sindicato.html', s=s, ccts=ccts, contratos=contratos, menu='sindicatos')
+
+
+@protegido
+async def painel_convencao(request):
+    with request.app.state.banco.conectar() as c:
+        linha, dados = _convencao(c, request.path_params['cid'])
+        s = _sindicato(c, linha['sindicato_id'])
+    presentes = ' '.join(d.chave(b['beneficio']) for b in dados['beneficios'])
     ausentes = []
-    if dados:
-        presentes = ' '.join(d.chave(b['beneficio']) for b in dados['beneficios'])
-        for nome in d.BENEFICIOS_PADRAO:
-            coberto = d.chave(nome) in presentes
-            if nome in ('Plano de saúde', 'Plano odontológico'):
-                coberto = coberto or d.chave('Plano de saúde e odontológico') in presentes
-            if not coberto:
-                ausentes.append(nome)
-    return pagina(request, 'painel.html', s=s, cct=linha, dados=dados, todas=todas, contratos=contratos,
-                  ausentes=ausentes, menu='sindicatos',
-                  situacao=linha and d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today()))
+    for nome in d.BENEFICIOS_PADRAO:
+        coberto = d.chave(nome) in presentes
+        if nome in ('Plano de saúde', 'Plano odontológico'):
+            coberto = coberto or d.chave('Plano de saúde e odontológico') in presentes
+        if not coberto:
+            ausentes.append(nome)
+    return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
+                  situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today()))
 
 
 @protegido
@@ -353,7 +361,7 @@ async def clausulas(request):
         alvo = ' '.join(sem_acento(q).split())
         achadas = [x for x in achadas
                    if alvo in ' '.join(sem_acento(x['titulo'] + ' ' + x['texto']).split())]
-    return pagina(request, 'clausulas.html', s=s, cct=linha, clausulas=achadas, q=q,
+    return pagina(request, 'clausulas.html', s=s, cct=linha, identificacao=dados.get('identificacao', ''), clausulas=achadas, q=q,
                   uma=numero.isdigit(), total=len(dados['clausulas']))
 
 
@@ -486,9 +494,11 @@ async def municipio(request):
             raise HTTPException(404, 'Município não encontrado.')
         convencoes = c.todos(
             'SELECT s.id AS sid, s.apelido, s.codigo_dominio, v.id AS cid, v.nome_completo, '
-            'v.vigencia_inicio, v.vigencia_fim FROM convencao_municipio x '
+            'v.vigencia_inicio, v.vigencia_fim, v.dados FROM convencao_municipio x '
             'JOIN convencoes v ON v.id = x.convencao_id JOIN sindicatos s ON s.id = v.sindicato_id '
             'WHERE x.municipio_id = ? ORDER BY s.apelido, v.ordem DESC', (mid,))
+    for v in convencoes:
+        v['identificacao'] = json.loads(v.pop('dados')).get('identificacao', '')
     removivel = not convencoes and not m['codigo_ibge']
     if request.method == 'POST':
         await formulario(request)
@@ -510,17 +520,15 @@ async def consultas(request):
     filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem')}
     with request.app.state.banco.conectar() as c:
         sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
-        recentes = {}
-        for v in c.todos('SELECT * FROM convencoes ORDER BY ordem, id'):
-            recentes[v['sindicato_id']] = v
+        atuais = [v for v in _convencoes(c) if not v['substituida']]
     linhas, opcoes = [], set(d.BENEFICIOS_PADRAO) if tipo == 'beneficios' else set()
-    for v in recentes.values():
-        for r in json.loads(v['dados'])[tipo]:
+    for v in atuais:
+        for r in v['conteudo'][tipo]:
             opcoes.add(r['beneficio'] if tipo == 'beneficios' else r['tipo'])
     item, nome, cidade = (d.chave(filtros[k]) for k in ('item', 'sindicato', 'municipio'))
-    for sid, v in recentes.items():
-        s, dados = sindicatos[sid], json.loads(v['dados'])
-        alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'])]
+    for v in atuais:
+        s, dados = sindicatos[v['sindicato_id']], v['conteudo']
+        alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'], v['identificacao'])]
         if nome and not any(nome in x for x in alvo):
             continue
         if cidade and not any(cidade in d.chave(x) for x in dados['municipios']):
@@ -595,9 +603,10 @@ async def excluir(request):
             volta, depois = f'/sindicatos/{ident}', '/'
         elif tipo == 'convencoes':
             linha, _ = _convencao(c, ident)
-            alvo = f"a CCT de {linha['vigencia_inicio']} a {linha['vigencia_fim']}"
+            nome = json.loads(linha['dados']).get('identificacao', '')
+            alvo = f"a CCT {nome + ' ' if nome else ''}de {linha['vigencia_inicio']} a {linha['vigencia_fim']}"
             efeito = 'Serão apagados os dados e as cláusulas desta convenção. O sindicato permanece.'
-            volta = f"/sindicatos/{linha['sindicato_id']}?cct={ident}"
+            volta = f'/convencoes/{ident}'
             depois = f"/sindicatos/{linha['sindicato_id']}"
         elif tipo == 'contratos':
             k = c.um('SELECT * FROM contratos WHERE id = ?', (ident,))
@@ -675,7 +684,7 @@ async def novo_aditivo(request):
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
     if request.method == 'GET':
-        return pagina(request, 'aditivo_novo.html', s=s, cct=linha, menu='sindicatos')
+        return pagina(request, 'aditivo_novo.html', s=s, cct=linha, cct_nome=dados.get('identificacao'), menu='sindicatos')
     form = await formulario(request)
     try:
         lido = await _ler_envio(request, form, s['cnpj'])
@@ -686,7 +695,7 @@ async def novo_aditivo(request):
                          or any(a['registro'] == registro for a in dados.get('aditivos', []))):
             raise ValueError(f'O documento de registro {registro} já foi importado.')
     except ValueError as e:
-        return pagina(request, 'aditivo_novo.html', 400, s=s, cct=linha, erro=str(e), menu='sindicatos')
+        return pagina(request, 'aditivo_novo.html', 400, s=s, cct=linha, cct_nome=dados.get('identificacao'), erro=str(e), menu='sindicatos')
     token = _guardar_rascunho(request, {'tipo': 'aditivo', 'convencao_id': cid, 'lido': d.da_leitura(lido)})
     return ir(f'/aditivos/{token}')
 
@@ -711,7 +720,7 @@ async def conferir_aditivo(request):
             with banco.conectar() as c:
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
             request.session['ok'] = 'Aditivo descartado. Nada foi alterado.'
-            return ir(f"/sindicatos/{s['id']}?cct={cct['id']}")
+            return ir(f"/convencoes/{cct['id']}")
         destinos = [str(v) for v in form.getlist('destino')]
         try:
             if len(destinos) != len(lido['clausulas']):
@@ -788,9 +797,11 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
     rotas = [
         Route('/', inicio), Route('/entrar', entrar, methods=['GET', 'POST']),
         Route('/sair', sair, methods=['POST']), Route('/saude', saude),
-        Route('/sindicatos/novo', novo, methods=['GET', 'POST']),
-        Route('/sindicatos/{sid:int}', painel),
-        Route('/sindicatos/{sid:int}/importar', novo, methods=['GET', 'POST']),
+        Route('/sindicatos/novo', cadastro_sindicato, methods=['GET', 'POST']),
+        Route('/sindicatos/{sid:int}', painel_sindicato),
+        Route('/sindicatos/{sid:int}/editar', cadastro_sindicato, methods=['GET', 'POST']),
+        Route('/sindicatos/{sid:int}/importar', importar_cct, methods=['GET', 'POST']),
+        Route('/convencoes/{cid:int}', painel_convencao),
         Route('/revisao/{token}', revisao, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/editar', editar, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/clausulas', clausulas),

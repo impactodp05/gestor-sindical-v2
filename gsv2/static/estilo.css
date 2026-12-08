@@ -48,6 +48,7 @@ textarea{min-height:130px;resize:vertical}
 .capa{background:var(--noite);color:#fff;border-radius:14px;padding:28px 30px;margin-bottom:18px;border-top:4px solid var(--latao)}
 .capa h1{font-size:1.6rem;max-width:62ch;text-wrap:balance}
 .capa .apelido{color:var(--latao-claro);margin:0 0 6px;font-weight:600}
+.capa .apelido a{color:inherit}
 .ficha{display:flex;flex-wrap:wrap;gap:14px 40px;margin:20px 0 0}
 .ficha dt{color:#9aa8c0;font-size:.8rem}.ficha dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .regua{margin-top:22px}

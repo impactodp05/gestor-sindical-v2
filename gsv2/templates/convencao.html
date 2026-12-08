@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block titulo %}{{ s.apelido }} | Gestor Sindical{% endblock %}
+{% block titulo %}{{ s.apelido }}{{ ', ' ~ dados.identificacao if dados.identificacao }} | Gestor Sindical{% endblock %}
 {% macro ref(n) %}{% if n and n.isdigit() %}<a href="/convencoes/{{ cct.id }}/clausulas?n={{ n }}" target="clausulas">cl. {{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
 {% block conteudo %}
 <header class="capa">
-  <p class="apelido">{{ s.apelido }}</p>
-  <h1>{{ dados.nome_completo if dados else 'Sem convenção cadastrada' }}</h1>
+  <p class="apelido"><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a>{% if dados.identificacao %}, CCT {{ dados.identificacao }}{% endif %}</p>
+  <h1>{{ dados.nome_completo }}</h1>
   <dl class="ficha">
     <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
     <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
-    {% if dados %}<div><dt>Registro MTE</dt><dd>{{ dados.registro_mte or 'Não informado' }}</dd></div>
-    <div><dt>Data-base</dt><dd>{{ dados.data_base or 'Não informada' }}</dd></div>{% endif %}
+    <div><dt>Registro MTE</dt><dd>{{ dados.registro_mte or 'Não informado' }}</dd></div>
+    <div><dt>Data-base</dt><dd>{{ dados.data_base or 'Não informada' }}</dd></div>
   </dl>
   {% if situacao %}
   <div class="regua">
@@ -18,19 +18,15 @@
   </div>
   {% endif %}
   <div class="acoes">
-    {% if cct %}<a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>
+    <a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>
     <a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
-    <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
-    <a class="botao secundario" href="/sindicatos/{{ s.id }}/importar">Importar nova CCT</a>
+    <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>
+    <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
   </div>
 </header>
-{% if dados and dados.aditivos %}
+{% if dados.aditivos %}
 <p class="suave">Termos aditivos aplicados: {% for a in dados.aditivos %}<span class="selo">{{ a.registro or 'sem registro' }}</span> {% endfor %}</p>
 {% endif %}
-{% if todas|length > 1 %}
-<p class="suave">Convenções guardadas: {% for v in todas %}{% if v.id == cct.id %}<span class="selo">{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</span> {% else %}<a href="?cct={{ v.id }}">{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</a> {% endif %}{% endfor %}</p>
-{% endif %}
-{% if dados %}
 <section class="cartao rolagem"><h2>Benefícios</h2>
   <table><thead><tr><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
   {% for b in dados.beneficios %}
@@ -66,12 +62,5 @@
 <details class="cartao recolhivel" {{ 'open' if dados.municipios|length <= 40 }}><summary><h2>Base territorial ({{ dados.municipios|length }})</h2></summary>
   <ul class="lista-municipios">{% for m in dados.municipios %}<li>{{ m }}</li>{% else %}<li>Nenhum município registrado.</li>{% endfor %}</ul>
 </details>
-{% endif %}
-<section class="cartao"><h2>Contratos vinculados</h2>
-  {% for k in contratos %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a> {% else %}<p class="suave">Nenhum contrato vinculado. <a href="/contratos/novo">Cadastrar contrato</a></p>{% endfor %}
-</section>
-<p class="acoes fim">
-  {% if cct %}<a class="botao perigo" href="/convencoes/{{ cct.id }}/excluir">Excluir esta CCT</a>{% endif %}
-  <a class="botao perigo" href="/sindicatos/{{ s.id }}/excluir">Excluir sindicato</a>
-</p>
+<p class="acoes fim"><a class="botao perigo" href="/convencoes/{{ cct.id }}/excluir">Excluir esta CCT</a></p>
 {% endblock %}

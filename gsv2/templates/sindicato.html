@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}{{ s.apelido }} | Gestor Sindical{% endblock %}
+{% block conteudo %}
+<header class="capa">
+  <h1>{{ s.apelido }}</h1>
+  <dl class="ficha">
+    <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
+    <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
+    <div><dt>CCTs cadastradas</dt><dd>{{ ccts|length }}</dd></div>
+  </dl>
+  <div class="acoes">
+    <a class="botao" href="/sindicatos/{{ s.id }}/importar">Adicionar CCT</a>
+    <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
+  </div>
+</header>
+<section class="cartao rolagem"><h2>Convenções coletivas</h2>
+  {% if ccts %}
+  <table><thead><tr><th>CCT</th><th>Registro MTE</th><th>Vigência</th><th>Data-base</th><th>Situação</th></tr></thead><tbody>
+  {% for v in ccts %}
+    <tr><td><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'CCT sem identificação' }}</b></a><br><span class="suave">{{ v.nome_completo }}</span></td>
+    <td class="num">{{ v.registro_mte }}</td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td><td>{{ v.data_base }}</td>
+    <td>{% if v.substituida %}<span class="selo">Substituída</span>{% elif v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="vazio">Nenhuma CCT ainda. Use “Adicionar CCT” para importar o PDF.</div>{% endif %}
+</section>
+<section class="cartao"><h2>Contratos vinculados</h2>
+  {% for k in contratos %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a> {% else %}<p class="suave">Nenhum contrato vinculado. <a href="/contratos/novo">Cadastrar contrato</a></p>{% endfor %}
+</section>
+<p class="acoes fim"><a class="botao perigo" href="/sindicatos/{{ s.id }}/excluir">Excluir sindicato</a></p>
+{% endblock %}

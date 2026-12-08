@@ -12,8 +12,8 @@ Abra http://localhost:8000. Na primeira vez o terminal pede usuário e senha.
 Os dados ficam no arquivo `gsv2.db`; faça cópia dele como backup.
 
 ## O que faz
-Cadastro por CCT em PDF (padrão Sistema Mediador, com texto selecionável), revisão antes de salvar,
-painel do sindicato, consulta de cláusulas em outra janela, contratos vinculados e login.
+Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). CCT importada de PDF
+(padrão Sistema Mediador, com texto selecionável), revisão antes de salvar, painel por CCT, consulta de cláusulas em outra janela, contratos vinculados e login.
 Módulo de municípios (importação do IBGE e vínculo automático) e consulta de benefícios e contribuições.
 
 ## Atualizar sem perder dados
@@ -24,7 +24,12 @@ O PDF é lido em memória e não é armazenado.
     pip install -r requirements-dev.txt
     python -m pytest
 
+## Várias CCTs no mesmo sindicato
+Dê uma identificação a cada uma. Na renovação, repita o nome: a CCT vencida passa a "Substituída"
+e sai dos alertas e consultas.
+
 ## Limites atuais
+- Contratos são vinculados ao sindicato, não a uma CCT específica.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
 - Um perfil de usuário (o primeiro administrador); sem tela de usuários nem troca de senha.
 - Exclusão é definitiva (com confirmação); contratos também podem ser inativados.

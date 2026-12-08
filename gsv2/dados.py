@@ -135,6 +135,7 @@ def _linhas(form, prefixo, campos, obrigatorio):
 def do_formulario(form, base: dict) -> dict:
     """Aplica o que o usuário revisou sobre a leitura; cláusulas não mudam."""
     dados = dict(base)
+    dados['identificacao'] = limpar(form.get('identificacao'), 80)
     for campo in ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim', 'data_base'):
         dados[campo] = limpar(form.get(campo), 400)
     dados['municipios'] = municipios(form.get('municipios'))
@@ -161,9 +162,27 @@ def erros_da_convencao(dados: dict):
 
 
 def busca_da_convencao(dados: dict) -> str:
-    termos = [dados['nome_completo'], dados['registro_mte'], *dados['municipios'],
+    termos = [dados.get('identificacao', ''), dados['nome_completo'], dados['registro_mte'], *dados['municipios'],
               *[f['funcao'] for f in dados['funcoes']]]
     return '|'.join(chave(t) for t in termos)
+
+
+def periodos_cruzam(a: dict, b: dict) -> bool:
+    ai, af = data_iso(a['vigencia_inicio']), data_iso(a['vigencia_fim'])
+    bi, bf = data_iso(b['vigencia_inicio']), data_iso(b['vigencia_fim'])
+    return bool(ai and af and bi and bf and ai <= bf and bi <= af)
+
+
+def substituidas(convencoes, hoje: date) -> set:
+    """CCTs vencidas que já têm sucessora: mesmo sindicato, mesma identificação e
+    início posterior. As demais continuam valendo para alertas e consultas."""
+    inicios = {}
+    for v in convencoes:
+        grupo = (v['sindicato_id'], chave(v['identificacao']))
+        inicios[grupo] = max(inicios.get(grupo, ''), data_iso(v['vigencia_inicio']))
+    return {v['id'] for v in convencoes
+            if '' < data_iso(v['vigencia_fim']) < hoje.isoformat()
+            and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
 
 
 def situacao(inicio: str, fim: str, hoje: date):

@@ -2,13 +2,13 @@
 {% block conteudo %}
 <div class="topo">
   <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
-  <a class="botao" href="/sindicatos/novo">Novo cadastro</a>
+  <a class="botao" href="/sindicatos/novo">Novo sindicato</a>
 </div>
 {% for estado, titulo, classe in [('vencida', 'CCTs expiradas', 'erro'), ('proxima', 'CCTs que vencem em até 60 dias', 'atencao')] %}
 {% if alertas[estado] %}
 <details class="mensagem {{ classe }} alerta" {{ 'open' if estado == 'vencida' }}>
   <summary><b>{{ titulo }}: {{ alertas[estado]|length }}</b></summary>
-  <ul>{% for a in alertas[estado] %}<li><a href="/sindicatos/{{ a.id }}">{{ a.apelido }}</a>, vigência até {{ a.fim }} ({{ a.texto|lower }})</li>{% endfor %}</ul>
+  <ul>{% for a in alertas[estado] %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>, vigência até {{ a.fim }} ({{ a.texto|lower }})</li>{% endfor %}</ul>
 </details>
 {% endif %}
 {% endfor %}
@@ -19,21 +19,20 @@
 <div class="cartao rolagem">
 {% if sindicatos %}
 <table>
-  <thead><tr><th>Código</th><th>Sindicato</th><th>CNPJ</th><th>Vigência</th><th>Situação</th></tr></thead>
+  <thead><tr><th>Código</th><th>Sindicato</th><th>CNPJ</th><th>CCTs em acompanhamento</th></tr></thead>
   <tbody>
   {% for s in sindicatos %}
     <tr>
       <td class="num">{{ s.codigo_dominio }}</td>
-      <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.cct.nome_completo if s.cct }}</span></td>
+      <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.ccts[0].nome_completo if s.ccts }}</span></td>
       <td class="num">{{ s.cnpj }}</td>
-      <td>{% if s.cct %}{{ s.cct.vigencia_inicio }} a {{ s.cct.vigencia_fim }}{% endif %}</td>
-      <td>{% if s.situacao %}<span class="selo {{ s.situacao.estado }}">{{ s.situacao.texto }}</span>{% endif %}</td>
+      <td>{% for v in s.ccts %}<div><a href="/convencoes/{{ v.id }}">{{ v.identificacao or 'CCT' }}</a>, {{ v.vigencia_inicio }} a {{ v.vigencia_fim }} {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma CCT. <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a></span>{% endfor %}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 {% else %}
-<div class="vazio">{% if q %}Nenhum sindicato encontrado. Tente outro termo.{% else %}Nenhum sindicato ainda. Comece pelo <a href="/sindicatos/novo">novo cadastro</a> com o PDF da CCT.{% endif %}</div>
+<div class="vazio">{% if q %}Nenhum sindicato encontrado. Tente outro termo.{% else %}Nenhum sindicato ainda. Comece cadastrando um <a href="/sindicatos/novo">novo sindicato</a>.{% endif %}</div>
 {% endif %}
 </div>
 {% endblock %}
