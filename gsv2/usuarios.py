@@ -5,7 +5,7 @@ PERMISSOES = {'leitura': 'Somente leitura', 'edicao': 'Leitura e edição'}
 SENHA_MINIMA = 10
 # Telas que quem só lê pode abrir. Tudo o que não está aqui exige edição.
 TELAS_DE_LEITURA = {'inicio', 'painel_sindicato', 'painel_convencao', 'clausulas', 'contratos',
-                    'consultas', 'sugestoes', 'municipios', 'municipio'}
+                    'consultas', 'sugestoes', 'municipios', 'municipio', 'relatorios'}
 # Ações sobre a própria conta, liberadas a qualquer pessoa logada.
 PROPRIA_CONTA = {'sair', 'minha_senha', 'aparencia', 'tema_css'}
 

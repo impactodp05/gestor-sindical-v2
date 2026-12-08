@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>{{ tipos[tipo][0] }}</h1><p>{{ linhas|length }} linha(s), emitido em {{ hoje }}</p></div>
+  <div class="acoes sem-impressao">
+    <button type="button" data-imprimir>Imprimir ou salvar em PDF</button>
+    <a class="botao secundario" href="?{{ consulta }}&amp;formato=csv">Baixar planilha (Excel)</a>
+  </div>
+</div>
+<form class="cartao grade sem-impressao">
+  <div><label for="tp">Relatório</label><select id="tp" name="tipo">{% for v, t in tipos.items() %}<option value="{{ v }}" {{ 'selected' if v == tipo }}>{{ t[0] }}</option>{% endfor %}</select></div>
+  <div><label for="sd">Sindicato</label><select id="sd" name="sindicato"><option value="">Todos</option>{% for s in sindicatos %}<option value="{{ s.id }}" {{ 'selected' if s.id == sindicato }}>{{ s.apelido }}</option>{% endfor %}</select></div>
+  <div><label for="ct">Contrato (nos relatórios por contrato)</label><select id="ct" name="contrato"><option value="">Todos</option>{% for k in lista_contratos %}<option value="{{ k.id }}" {{ 'selected' if k.id == contrato }}>{{ k.nome }}</option>{% endfor %}</select></div>
+  <div><label for="ve">Contratos</label><select id="ve" name="ver">{% for v, r in [('ativos', 'Somente ativos'), ('inativos', 'Somente inativos'), ('todos', 'Todos')] %}<option value="{{ v }}" {{ 'selected' if v == ver }}>{{ r }}</option>{% endfor %}</select></div>
+  <div><label for="ms">Mês (nas contribuições)</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index }}>{{ m }}</option>{% endfor %}</select></div>
+  <div><label>&nbsp;</label><button>Gerar relatório</button></div>
+</form>
+<div class="cartao rolagem">
+{% if linhas %}
+<table class="relatorio"><thead><tr>{% for c in colunas %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+{% for linha in linhas %}<tr>{% for v in linha %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>
+{% else %}<div class="vazio">Nada a mostrar com esses filtros.</div>{% endif %}
+</div>
+{% endblock %}

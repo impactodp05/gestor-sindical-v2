@@ -12,6 +12,12 @@
 </details>
 {% endif %}
 {% endfor %}
+{% if atencao %}
+<details class="mensagem atencao alerta">
+  <summary><b>Contratos que precisam de atenção: {{ atencao|length }}</b></summary>
+  <ul>{% for k in atencao %}<li>{% if pode_editar %}<a href="/contratos/{{ k.id }}">{{ k.nome }}</a>{% else %}<b>{{ k.nome }}</b>{% endif %}: {{ k.pendencias|join('; ') }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 <form class="pesquisa" role="search">
   <input name="q" data-sugerir="busca" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
   <button>Pesquisar</button>

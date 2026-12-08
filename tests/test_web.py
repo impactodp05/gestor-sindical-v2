@@ -82,7 +82,7 @@ def servidor(tmp_path, monkeypatch):
     if app.state.banco.postgres:
         with app.state.banco.conectar() as c:
             c.executar('DELETE FROM usuarios WHERE admin = 0')
-            c.executar('TRUNCATE contrato_sindicato, contratos, convencao_municipio, municipios, '
+            c.executar('TRUNCATE contrato_convencao, contrato_sindicato, contratos, convencao_municipio, municipios, '
                        'convencoes, sindicatos, rascunhos')
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
@@ -115,6 +115,11 @@ def novo_sindicato(n, codigo='99', apelido='EXEMPLO', cnpj=CNPJ):
 def enviar_cct(n, sid, identificacao='Asseio'):
     n.pedir(f'/sindicatos/{sid}/importar')
     return n.pedir(f'/sindicatos/{sid}/importar', {'identificacao': identificacao}, TEXTO_PDF)
+
+
+def primeira_cct(app):
+    with app.state.banco.conectar() as c:
+        return c.um('SELECT id FROM convencoes ORDER BY id')['id']
 
 
 def test_sem_login_nao_acessa_e_senha_errada_bloqueia(servidor):
@@ -168,9 +173,9 @@ def test_percurso_completo(servidor):
     _, outra, _ = enviar_cct(n, sid)
     assert 'já está cadastrada' in n.pedir(outra, formulario)[2]
 
-    contrato = [('nome', 'Prefeitura Água Preta'), ('sindicato', sid)]
+    contrato = [('nome', 'Prefeitura Água Preta'), ('cct', cid)]
     assert n.pedir('/contratos/novo', contrato)[1] == '/contratos'
-    assert 'Já existe' in n.pedir('/contratos/novo', [('nome', 'PREFEITURA AGUA PRETA'), ('sindicato', sid)])[2]
+    assert 'Já existe' in n.pedir('/contratos/novo', [('nome', 'PREFEITURA AGUA PRETA'), ('cct', cid)])[2]
     assert 'Prefeitura Água Preta' in n.pedir('/contratos?q=exemplo')[2]
     assert 'Prefeitura Água Preta' in n.pedir(f'/sindicatos/{sid}')[2]
 
@@ -261,7 +266,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     assert Navegador(base).pedir('/sugestoes?campo=busca&q=sao')[1] == '/entrar'
 
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
     with app.state.banco.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     n.pedir('/contratos')
@@ -276,7 +281,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     n.pedir(f'/sindicatos/{sid}/excluir')
     assert n.pedir(f'/sindicatos/{sid}/excluir', {})[1] == '/'
     with app.state.banco.conectar() as c:
-        for tabela in ('sindicatos', 'convencoes', 'contrato_sindicato', 'convencao_municipio'):
+        for tabela in ('sindicatos', 'convencoes', 'contrato_sindicato', 'contrato_convencao', 'convencao_municipio'):
             assert c.um(f'SELECT COUNT(*) AS n FROM {tabela}')['n'] == 0, tabela
         assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 1
     n.pedir(f'/contratos/{kid}/excluir')
@@ -405,7 +410,7 @@ def test_usuarios_leitura_e_edicao(servidor):
     assert 'maria' in admin.pedir('/usuarios', novo)[2]
     assert 'Já existe' in admin.pedir('/usuarios', novo)[2]
     admin.pedir('/contratos/novo')
-    admin.pedir('/contratos/novo', [('nome', 'Contrato A'), ('sindicato', sid)])
+    admin.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
     with app.state.banco.conectar() as c:
         uid = c.um("SELECT id FROM usuarios WHERE usuario = 'maria'")['id']
         cid = c.um('SELECT id FROM convencoes')['id']
@@ -511,6 +516,57 @@ def test_usuario_antigo_vira_administrador(tmp_path):
         assert con.um('SELECT usuario, senha, admin, permissao, ativo FROM usuarios') == {
             'usuario': 'dono', 'senha': 'x$y', 'admin': 1, 'permissao': 'edicao', 'ativo': 1}
         assert con.um('SELECT tema FROM usuarios')['tema'] == 'claro'
+
+
+def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+
+    def salvar(apelido, inicio, fim, valor):
+        monkeypatch.setattr(aplicacao, 'ler_cct', lambda c, k: {**leitura_falsa(c, k), 'registro_mte': ''})
+        _, revisao, _ = enviar_cct(n, sid, apelido)
+        return n.pedir(revisao, [
+            ('acao', 'salvar'), ('identificacao', apelido), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+            ('vigencia_inicio', inicio), ('vigencia_fim', fim), ('data_base', '01/01'), ('municipios', ''),
+            ('f_funcao', '=2+2'), ('f_cbo', ''), ('f_salario', valor), ('f_clausula', ''),
+            ('b_beneficio', 'Cesta básica'), ('b_valor', valor), ('b_pago_pela_empresa', ''),
+            ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', ''),
+            ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '10,00'), ('c_percentual', ''),
+            ('c_mes_desconto', 'março'), ('c_vencimento', ''), ('c_clausula', '')])[1].rsplit('/', 1)[1]
+
+    velha = salvar('Interior', '01/01/2020', '31/12/2020', '111,00')
+    outra = salvar('Capital', '01/01/2020', '31/12/2099', '222,00')
+    n.pedir('/contratos/novo')
+    assert n.pedir('/contratos/novo', [('nome', 'Obra Um')])[0] == 400         # exige CCT
+    assert n.pedir('/contratos/novo', [('nome', 'Obra Um'), ('cct', velha)])[1] == '/contratos'
+    with app.state.banco.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    relatorio = n.pedir('/relatorios?tipo=beneficios_contrato')[2]
+    assert '111,00' in relatorio and '222,00' not in relatorio     # só a CCT escolhida
+
+    nova = salvar('Interior', '01/01/2021', '31/12/2099', '333,00')
+    assert 'Contratos que precisam de atenção: 1' in n.pedir('/')[2]
+    assert 'Usar a CCT nova' in n.pedir('/contratos')[2]
+    assert '111,00' in n.pedir('/relatorios?tipo=beneficios_contrato')[2]     # nada muda sozinho
+    n.pedir(f'/contratos/{kid}/atualizar', {})
+    with app.state.banco.conectar() as c:
+        assert [x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')] == [int(nova)]
+    assert 'Contratos que precisam' not in n.pedir('/')[2]
+
+    for tipo in aplicacao.rel.TIPOS:
+        assert n.pedir(f'/relatorios?tipo={tipo}')[0] == 200, tipo
+        assert n.pedir(f'/relatorios?tipo={tipo}&formato=csv')[0] == 200, tipo
+    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=3')[2]
+    assert 'Nada a mostrar' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=4')[2]
+    planilha = n.pedir('/relatorios?tipo=pisos_contrato&formato=csv')[2]
+    assert "'=2+2" in planilha and planilha.lstrip('\ufeff').startswith('Contrato;Sindicato')
+    assert Navegador(base).pedir('/relatorios')[1] == '/entrar'
+
+    n.pedir(f'/convencoes/{nova}/excluir')
+    n.pedir(f'/convencoes/{nova}/excluir', {})
+    assert 'Escolher a CCT' in n.pedir('/contratos')[2]                       # contrato fica pendente
+    assert outra
 
 
 def test_banco_antigo_recebe_coluna_sem_perder_contratos(tmp_path):

@@ -5,6 +5,7 @@ import secrets
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlencode
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -19,6 +20,8 @@ from starlette.templating import Jinja2Templates
 
 from gsv2 import aditivo as adt
 from gsv2 import aparencia as apa
+from gsv2 import contratos as vinc
+from gsv2 import relatorios as rel
 from gsv2 import dados as d
 from gsv2 import municipios as mun
 from gsv2 import usuarios as usr
@@ -160,7 +163,9 @@ async def inicio(request):
             'SELECT * FROM sindicatos s WHERE s.busca LIKE ? OR EXISTS '
             '(SELECT 1 FROM convencoes v WHERE v.sindicato_id = s.id AND v.busca LIKE ?) '
             'ORDER BY s.apelido', (termo, termo))
-        convencoes = [v for v in _convencoes(c) if not v['substituida']]
+        todas = _convencoes(c)
+        atencao = [k for k in vinc.montar(c, todas) if k['ativo'] and k['pendencias']]
+        convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
     for v in convencoes:
@@ -173,7 +178,8 @@ async def inicio(request):
         lista.sort(key=lambda x: (d.data_iso(x['fim']), x['apelido']))
     for s in sindicatos:
         s['ccts'] = [v for v in convencoes if v['sindicato_id'] == s['id']]
-    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, menu='sindicatos')
+    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, atencao=atencao,
+                  menu='sindicatos')
 
 
 @protegido
@@ -372,8 +378,10 @@ async def painel_convencao(request):
             ausentes.append(nome)
     with request.app.state.banco.conectar() as c:
         irmas = _convencoes(c, s['id'])
+        usam = c.todos('SELECT k.nome, k.ativo FROM contratos k JOIN contrato_convencao x ON x.contrato_id = k.id '
+                       'WHERE x.convencao_id = ? ORDER BY k.nome', (linha['id'],))
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
-                  irmas=irmas,
+                  irmas=irmas, usam=usam,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today()))
 
 
@@ -403,18 +411,30 @@ async def contratos(request):
     ver = request.query_params.get('ver', 'ativos')
     ver = ver if ver in ('ativos', 'inativos', 'todos') else 'ativos'
     with request.app.state.banco.conectar() as c:
-        lista = c.todos('SELECT * FROM contratos ORDER BY nome')
-        if ver != 'todos':
-            lista = [i for i in lista if bool(i['ativo']) == (ver == 'ativos')]
-        vinculos = c.todos('SELECT x.contrato_id, s.id, s.apelido, s.codigo_dominio, s.busca '
-                           'FROM contrato_sindicato x JOIN sindicatos s ON s.id = x.sindicato_id '
-                           'ORDER BY s.apelido')
-    for item in lista:
-        item['sindicatos'] = [v for v in vinculos if v['contrato_id'] == item['id']]
+        lista = vinc.montar(c, _convencoes(c))
+    if ver != 'todos':
+        lista = [i for i in lista if bool(i['ativo']) == (ver == 'ativos')]
     if alvo:
-        lista = [i for i in lista if alvo in i['chave']
-                 or any(alvo in parte for v in i['sindicatos'] for parte in v['busca'].split('|'))]
+        def termos(k):
+            yield k['chave']
+            for x in k['vinculos']:
+                yield from x['sindicato']['busca'].split('|')
+                for v in x['ccts']:
+                    yield d.chave(v['identificacao'])
+                    yield d.chave(v['registro_mte'])
+        lista = [k for k in lista if any(alvo in t for t in termos(k))]
     return pagina(request, 'contratos.html', contratos=lista, q=q, ver=ver, menu='contratos')
+
+
+def _gravar_vinculos(c, contrato_id, convencoes, escolhidas, manter=()):
+    """Grava as CCTs escolhidas; o vínculo com o sindicato acompanha a escolha."""
+    sindicatos = {v['sindicato_id'] for v in convencoes if v['id'] in escolhidas} | set(manter)
+    c.executar('DELETE FROM contrato_convencao WHERE contrato_id = ?', (contrato_id,))
+    c.executar('DELETE FROM contrato_sindicato WHERE contrato_id = ?', (contrato_id,))
+    for sid in sorted(sindicatos):
+        c.executar('INSERT INTO contrato_sindicato (contrato_id, sindicato_id) VALUES (?, ?)', (contrato_id, sid))
+    for cct in sorted(escolhidas):
+        c.executar('INSERT INTO contrato_convencao (contrato_id, convencao_id) VALUES (?, ?)', (contrato_id, cct))
 
 
 @protegido
@@ -425,19 +445,26 @@ async def contrato(request):
         atual = c.um('SELECT * FROM contratos WHERE id = ?', (cid,)) if cid else None
         if cid and not atual:
             raise HTTPException(404, 'Contrato não encontrado.')
-        sindicatos = c.todos('SELECT id, apelido, codigo_dominio FROM sindicatos ORDER BY apelido')
-        marcados = {x['sindicato_id'] for x in c.todos(
+        sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
+        convencoes = _convencoes(c)
+        marcadas = {x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (cid or 0,))}
+        unidos = {x['sindicato_id'] for x in c.todos(
             'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (cid or 0,))}
+    com_cct = {v['sindicato_id'] for v in convencoes}
+    # Vínculo antigo com sindicato que ainda não tem CCT não pode se perder ao salvar.
+    manter = unidos - com_cct
+    sem_cct = sorted(sindicatos[sid]['apelido'] for sid in unidos & com_cct
+                     if not any(v['id'] in marcadas and v['sindicato_id'] == sid for v in convencoes))
     nome, erro, status = atual['nome'] if atual else '', '', 200
     if request.method == 'POST':
         form = await formulario(request)
         nome = d.limpar(form.get('nome'), 200)
-        existentes = {s['id'] for s in sindicatos}
-        marcados = {int(v) for v in form.getlist('sindicato') if str(v).isdigit()} & existentes
+        marcadas = {int(v) for v in form.getlist('cct') if str(v).isdigit()} & {v['id'] for v in convencoes}
         if not d.chave(nome):
             erro = 'Dê um nome ao contrato.'
-        elif not marcados:
-            erro = 'Vincule pelo menos um sindicato.'
+        elif not (marcadas or manter):
+            erro = 'Marque pelo menos uma CCT.'
         else:
             with banco.conectar() as c:
                 if c.um('SELECT id FROM contratos WHERE chave = ? AND id <> ?', (d.chave(nome), cid or 0)):
@@ -450,16 +477,67 @@ async def contrato(request):
                     else:
                         novo_id = c.inserir('INSERT INTO contratos (nome, chave) VALUES (?, ?)',
                                             (nome, d.chave(nome)))
-                    c.executar('DELETE FROM contrato_sindicato WHERE contrato_id = ?', (novo_id,))
-                    for s in sorted(marcados):
-                        c.executar('INSERT INTO contrato_sindicato (contrato_id, sindicato_id) VALUES (?, ?)',
-                                   (novo_id, s))
+                    _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
             if not erro:
                 request.session['ok'] = 'Contrato salvo.'
                 return ir('/contratos')
         status = 400
-    return pagina(request, 'contrato.html', status, atual=atual, nome=nome, sindicatos=sindicatos,
-                  marcados=marcados, erro=erro, menu='contratos')
+    opcoes = sorted(((sindicatos[v['sindicato_id']], v) for v in convencoes
+                     if not v['substituida'] or v['id'] in marcadas),
+                    key=lambda p: (d.chave(p[0]['apelido']), d.chave(p[1]['identificacao'])))
+    return pagina(request, 'contrato.html', status, atual=atual, nome=nome, opcoes=opcoes,
+                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos')
+
+
+@protegido
+async def atualizar_ccts(request):
+    """Troca CCTs substituídas pelas sucessoras, a pedido do usuário."""
+    await formulario(request)
+    kid = request.path_params['cid']
+    with request.app.state.banco.conectar() as c:
+        convencoes = _convencoes(c)
+        por_id = {v['id']: v for v in convencoes}
+        atuais = [x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))]
+        manter = [x['sindicato_id'] for x in c.todos(
+            'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (kid,))]
+        if atuais:
+            novas = {(vinc.sucessora(por_id[i], convencoes) or por_id[i])['id'] for i in atuais}
+            _gravar_vinculos(c, kid, convencoes, novas, manter)
+    request.session['ok'] = 'Contrato atualizado para a CCT nova.'
+    return ir('/contratos')
+
+
+# ---------------------------------------------------------------- relatórios
+@protegido
+async def relatorios(request):
+    p = request.query_params
+    tipo = p.get('tipo') if p.get('tipo') in rel.TIPOS else 'beneficios'
+    ver = p.get('ver') if p.get('ver') in ('ativos', 'inativos', 'todos') else 'ativos'
+
+    def numero(nome):
+        valor = p.get(nome, '')
+        return int(valor) if valor.isdigit() and len(valor) < 10 else 0
+
+    sindicato, contrato_id, mes = numero('sindicato'), numero('contrato'), numero('mes')
+    with request.app.state.banco.conectar() as c:
+        sindicatos = c.todos('SELECT * FROM sindicatos ORDER BY apelido')
+        convencoes = _convencoes(c)
+        todos = vinc.montar(c, convencoes)
+    filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
+    _, usa_contrato, usa_mes = rel.TIPOS[tipo]
+    contrato_id = contrato_id if usa_contrato else 0
+    mes = mes if usa_mes and mes <= 13 else 0
+    colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes)
+    if p.get('formato') == 'csv':
+        return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
+            'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
+    consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
+                          'ver': ver, 'mes': mes or ''})
+    return pagina(request, 'relatorios.html', tipo=tipo, tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
+                  sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
+                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta,
+                  hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
 
 # ---------------------------------------------------------------- municípios
@@ -625,6 +703,7 @@ async def sugestoes(request):
 
 # ---------------------------------------------------------------- exclusão e inativação
 def _excluir_convencao(c, cid):
+    c.executar('DELETE FROM contrato_convencao WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencao_municipio WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencoes WHERE id = ?', (cid,))
 
@@ -643,7 +722,10 @@ async def excluir(request):
             linha, _ = _convencao(c, ident)
             nome = json.loads(linha['dados']).get('identificacao', '')
             alvo = f"a CCT {nome + ' ' if nome else ''}de {linha['vigencia_inicio']} a {linha['vigencia_fim']}"
+            usam = c.um('SELECT COUNT(*) AS n FROM contrato_convencao WHERE convencao_id = ?', (ident,))['n']
             efeito = 'Serão apagados os dados e as cláusulas desta convenção. O sindicato permanece.'
+            if usam:
+                efeito += f' {usam} contrato(s) que usam esta CCT ficarão sem CCT escolhida.'
             volta = f'/convencoes/{ident}'
             depois = f"/sindicatos/{linha['sindicato_id']}"
         elif tipo == 'contratos':
@@ -667,6 +749,7 @@ async def excluir(request):
         elif tipo == 'convencoes':
             _excluir_convencao(c, ident)
         else:
+            c.executar('DELETE FROM contrato_convencao WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_sindicato WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contratos WHERE id = ?', (ident,))
     request.session['ok'] = 'Cadastro excluído.'
@@ -991,6 +1074,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None):
         Route('/sugestoes', sugestoes),
         Route('/{tipo}/{ident:int}/excluir', excluir, methods=['GET', 'POST']),
         Route('/contratos/{cid:int}/situacao', situacao_contrato, methods=['POST']),
+        Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
+        Route('/relatorios', relatorios),
         Route('/convencoes/{cid:int}/aditivo', novo_aditivo, methods=['GET', 'POST']),
         Route('/aditivos/{token}', conferir_aditivo, methods=['GET', 'POST']),
         Mount('/static', StaticFiles(directory=PASTA / 'static'), name='static'),

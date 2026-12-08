@@ -22,6 +22,10 @@ TABELAS = (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
         PRIMARY KEY (contrato_id, sindicato_id))''',
+    '''CREATE TABLE IF NOT EXISTS contrato_convencao (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
+        PRIMARY KEY (contrato_id, convencao_id))''',
     '''CREATE TABLE IF NOT EXISTS municipios (
         id {pk}, codigo_ibge TEXT NOT NULL, nome TEXT NOT NULL, uf TEXT NOT NULL,
         chave TEXT NOT NULL UNIQUE)''',

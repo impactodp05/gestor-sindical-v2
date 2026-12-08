@@ -4,6 +4,7 @@ document.addEventListener('click', e => {
     const id = add.dataset.adicionar;
     document.querySelector(`#${id} tbody`).append(document.getElementById(`${id}-modelo`).content.cloneNode(true));
   }
+  if (e.target.closest('[data-imprimir]')) window.print();
   const tirar = e.target.closest('[data-remover]');
   if (tirar) tirar.closest('tr').remove();
 });

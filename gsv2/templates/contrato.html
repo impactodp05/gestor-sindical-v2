@@ -1,15 +1,18 @@
 {% extends "base.html" %}
 {% block conteudo %}
-<div class="topo"><h1>{{ 'Editar contrato' if atual else 'Novo contrato' }}</h1></div>
+<div class="topo"><div><h1>{{ 'Editar contrato' if atual else 'Novo contrato' }}</h1><p>Marque a CCT que o contrato segue.</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+{% if sem_cct %}<div class="mensagem atencao">Escolha a CCT de: {{ sem_cct|join(', ') }}. Se nenhuma for marcada, o vínculo com esse sindicato é removido ao salvar.</div>{% endif %}
 <form class="cartao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="nome">Nome do contrato</label><input id="nome" name="nome" value="{{ nome }}" required></p>
-  <p><label>Sindicatos vinculados</label></p>
-  <div class="opcoes">
-    {% for s in sindicatos %}<label><input type="checkbox" name="sindicato" value="{{ s.id }}" {{ 'checked' if s.id in marcados }}>{{ s.apelido }} (código {{ s.codigo_dominio }})</label>
-    {% else %}<p class="suave">Cadastre um sindicato antes.</p>{% endfor %}
-  </div>
+  <p><label for="filtro-cct">CCTs disponíveis</label><input id="filtro-cct" data-filtra="escolhas" placeholder="Filtrar por sindicato, apelido ou registro"></p>
+  <div class="rolagem"><table id="escolhas"><thead><tr><th>Usar</th><th>Sindicato</th><th>CCT</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>
+  {% for s, v in opcoes %}<tr><td><input class="caixa" type="checkbox" name="cct" value="{{ v.id }}" id="cct{{ v.id }}" {{ 'checked' if v.id in marcadas }}></td>
+    <td>{{ s.apelido }}</td><td><label for="cct{{ v.id }}">{{ v.identificacao or 'Sem apelido' }}</label>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</td>
+    <td class="num">{{ v.registro_mte }}</td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>
+  {% else %}<tr><td colspan="5" class="suave">Cadastre um sindicato e uma CCT antes.</td></tr>{% endfor %}
+  </tbody></table></div>
   <p class="acoes"><button>Salvar contrato</button><a class="botao secundario" href="/contratos">Cancelar</a></p>
 </form>
 {% if atual %}<p class="acoes fim"><a class="botao perigo" href="/contratos/{{ atual.id }}/excluir">Excluir contrato</a></p>{% endif %}

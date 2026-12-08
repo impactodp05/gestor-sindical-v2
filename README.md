@@ -28,6 +28,10 @@ O PDF é lido em memória e não é armazenado.
 O administrador inclui usuários em "Usuários", com somente leitura ou leitura e edição, e pode
 inativar, excluir ou redefinir senhas. Cada pessoa troca a própria senha em "Minha senha".
 
+## Contratos e relatórios
+Cada contrato segue uma ou mais CCTs escolhidas. Quando uma CCT é substituída, o sistema avisa e a
+troca só acontece ao clicar em "Usar a CCT nova". O menu "Relatórios" reúne os relatórios.
+
 ## Aparência
 Cada usuário escolhe tema claro ou escuro e duas cores; a escolha fica gravada na conta dele.
 
@@ -36,7 +40,7 @@ Cada CCT tem um apelido obrigatório, mostrado junto do número de registro. Na 
 e sai dos alertas e consultas.
 
 ## Limites atuais
-- Contratos são vinculados ao sindicato, não a uma CCT específica.
+- Relatórios são exportados em CSV (abre no Excel) ou impressos em PDF pelo navegador.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
 - Um único administrador (o primeiro usuário), que cadastra os demais com leitura ou edição. Se ele
   esquecer a senha, não há recuperação pela tela.

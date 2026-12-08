@@ -15,6 +15,7 @@
     <a href="/" class="{{ 'ativo' if menu == 'sindicatos' }}">Sindicatos</a>
     {% if pode_editar %}<a href="/sindicatos/novo" class="{{ 'ativo' if menu == 'novo' }}">Novo sindicato</a>{% endif %}
     <a href="/consultas" class="{{ 'ativo' if menu == 'consultas' }}">Benefícios e contribuições</a>
+    <a href="/relatorios" class="{{ 'ativo' if menu == 'relatorios' }}">Relatórios</a>
     <a href="/municipios" class="{{ 'ativo' if menu == 'municipios' }}">Municípios</a>
     <a href="/contratos" class="{{ 'ativo' if menu == 'contratos' }}">Contratos</a>
     {% if usuario.admin %}<a href="/usuarios" class="{{ 'ativo' if menu == 'usuarios' }}">Usuários</a>{% endif %}
