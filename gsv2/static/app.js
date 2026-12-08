@@ -71,3 +71,19 @@ document.querySelectorAll('input[data-sugerir]').forEach(campo => {
   });
   campo.addEventListener('blur', fechar);
 });
+
+// Tabela que cabe na largura rola junto com a página, e o cabeçalho acompanha.
+const ajustarTabelas = () => document.querySelectorAll('.rolagem').forEach(caixa => {
+  const tabela = caixa.querySelector('table');
+  if (!tabela || !caixa.clientWidth) return;
+  caixa.classList.remove('cabe');
+  const estilo = getComputedStyle(caixa);
+  const livre = caixa.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+  caixa.classList.toggle('cabe', tabela.offsetWidth <= livre + 1);
+});
+ajustarTabelas();
+window.addEventListener('load', ajustarTabelas);
+window.addEventListener('resize', ajustarTabelas);
+document.addEventListener('toggle', ajustarTabelas, true);
+// Trocar o relatório já mostra os filtros dele.
+document.querySelectorAll('select[data-envia]').forEach(s => s.addEventListener('change', () => s.form.requestSubmit()));

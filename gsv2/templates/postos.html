@@ -8,14 +8,15 @@
 </div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 {% if pode_editar %}
-<form class="cartao" method="post" enctype="multipart/form-data">
+<details class="cartao recolhivel" {{ 'open' if erro or not lista }}><summary><h2>Importar planilha</h2></summary>
+<form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <h2>Importar planilha</h2>
   <p class="suave">Excel (.xlsx) com as colunas Cidade, UF e quantidades por carga horária (44h, 30h, 12/36h...). Você confere antes de gravar. Abas ocultas, e-mails, telefones, CNPJs e endereços não são importados.</p>
   {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
   <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha do quadro"></p>
   <button>Ler planilha</button>
 </form>
+</details>
 {% endif %}
 {% if lista %}
 <section class="cartao">
@@ -26,13 +27,14 @@
   <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ apelidos[x.v.sindicato_id] }}, {{ x.v.identificacao or 'sem apelido' }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
   <p class="suave">Confira a categoria antes de vincular.{% if pode_editar %} <a href="/contratos/{{ k.id }}">Escolher as CCTs do contrato</a>.{% endif %}</p>{% endif %}
 </section>
+<nav class="abas"><a href="/contratos/{{ k.id }}/postos" class="{{ 'ativo' if not so_fora }}">Todos os postos ({{ lista|length }})</a><a href="/contratos/{{ k.id }}/postos?ver=fora" class="{{ 'ativo' if so_fora }}">Só fora das CCTs</a></nav>
+<p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p>
 <section class="cartao rolagem">
-  <p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p>
   <table id="quadro"><thead><tr><th>Município</th><th>Dependência</th><th>Quadro</th><th>Empregados</th><th>CCT que cobre</th></tr></thead><tbody>
-  {% for p in lista %}<tr><td><b>{{ p.municipio }}</b>/{{ p.uf }}</td><td>{{ p.dependencia }}<br><span class="suave">{{ p.prefixo }} {{ p.tipo }} {{ p.servico }}</span></td>
+  {% for p in visiveis %}<tr><td><b>{{ p.municipio }}</b>/{{ p.uf }}</td><td>{{ p.dependencia }}<br><span class="suave">{{ p.prefixo }} {{ p.tipo }} {{ p.servico }}</span></td>
     <td class="num">{{ p.texto }}</td><td class="num">{{ p.total }}</td>
     <td>{% for v in p.do_contrato %}<div><a href="/convencoes/{{ v.id }}">{{ apelidos[v.sindicato_id] }}, {{ v.identificacao or 'sem apelido' }}</a></div>{% else %}<span class="selo conferir">Fora das CCTs do contrato</span>{% for v in p.outras %}<div class="suave">Cadastrada: <a href="/convencoes/{{ v.id }}">{{ apelidos[v.sindicato_id] }}, {{ v.identificacao or 'sem apelido' }}</a></div>{% endfor %}{% endfor %}</td></tr>
-  {% endfor %}
+  {% else %}<tr><td colspan="5" class="suave">Todos os postos estão cobertos.</td></tr>{% endfor %}
   </tbody></table>
 </section>
 {% else %}<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}

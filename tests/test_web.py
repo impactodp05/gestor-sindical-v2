@@ -258,7 +258,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     n = logado(base)
     sid = cadastrar(n, '31/01/2020')
     inicio = n.pedir('/')[2]
-    assert 'CCTs expiradas: 1' in inicio
+    assert '<b>1</b><span>CCTs vencidas' in inicio
     for campo, termo, esperado in (('busca', 'sao joao', 'SÃO JOÃO'), ('busca', 'ZELA', 'Zelador'),
                                    ('cidade', 'agua pr', 'ÁGUA PRETA'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
         resposta = n.pedir(f'/sugestoes?campo={campo}&q={urllib.parse.quote(termo)}')[2]
@@ -388,7 +388,7 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     painel = n.pedir(f'/sindicatos/{sid}')[2]
     assert 'Capital' in painel and 'Registro MTE' in painel
     inicio = n.pedir('/')[2]
-    assert 'CCTs expiradas: 1' in inicio and 'EXEMPLO, Capital' in inicio
+    assert '<b>1</b><span>CCTs vencidas' in inicio and 'EXEMPLO, Capital' in inicio
     assert 'CCTs substituídas (1)' in painel
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
@@ -546,13 +546,13 @@ def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
     assert '111,00' in relatorio and '222,00' not in relatorio     # só a CCT escolhida
 
     nova = salvar('Interior', '01/01/2021', '31/12/2099', '333,00')
-    assert 'Contratos que precisam de atenção: 1' in n.pedir('/')[2]
+    assert '<b>1</b><span>Contratos com pendência' in n.pedir('/')[2]
     assert 'Usar a CCT nova' in n.pedir('/contratos')[2]
     assert '111,00' in n.pedir('/relatorios?tipo=beneficios_contrato')[2]     # nada muda sozinho
     n.pedir(f'/contratos/{kid}/atualizar', {})
     with app.state.banco.conectar() as c:
         assert [x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')] == [int(nova)]
-    assert 'Contratos que precisam' not in n.pedir('/')[2]
+    assert '<b>0</b><span>Contratos com pendência' in n.pedir('/')[2]
 
     for tipo in aplicacao.rel.TIPOS:
         assert n.pedir(f'/relatorios?tipo={tipo}')[0] == 200, tipo
@@ -664,6 +664,9 @@ def test_postos_folha_estimativa_e_historico(servidor):
     html = n.pedir(tela)[2]
     assert '6 empregado(s) em 2 posto(s)' in html and '4 empregado(s), em 1 município(s)' in html
     assert '6 empregado(s) e municípios' in n.pedir('/contratos')[2]
+    assert '<b>4</b><span>Empregados em município fora' in n.pedir('/')[2]
+    fora = n.pedir(tela + '?ver=fora')[2]
+    assert 'SANTA CRUZ' in fora and '<b>Água Preta</b>' not in fora and '<b>ÁGUA PRETA</b>' not in fora
 
     assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=folha&mes=5')[2]
     junho = n.pedir('/relatorios?tipo=folha&mes=6')[2]
@@ -732,3 +735,12 @@ def test_copia_de_seguranca(tmp_path):
     con = sqlite3.connect(tmp_path / nome)
     assert con.execute('SELECT COUNT(*) FROM historico').fetchone() == (0,)
     con.close()
+
+
+def test_relatorio_na_tela_junta_a_cct_sem_mudar_a_planilha():
+    from gsv2 import relatorios as rel
+    colunas = ['Contrato', 'Sindicato', 'CCT', 'Registro MTE', 'Vigência', 'Vazia']
+    cabecalho, corpo = rel.para_tela(colunas, [['Obra', 'S', 'Asseio', 'R1', '2026', '']], um_contrato=True)
+    assert cabecalho == ['Sindicato', 'CCT']
+    assert corpo == [[('S', []), ('Asseio', ['R1', '2026'])]]
+    assert b'Registro MTE' in rel.planilha(colunas, [])

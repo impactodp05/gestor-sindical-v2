@@ -13,8 +13,7 @@
 {% if k.pode_atualizar and pode_editar %}<form method="post" action="/contratos/{{ k.id }}/atualizar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="pequeno">Usar a CCT nova</button></form>{% endif %}</td>
 <td>{% if pode_editar %}<div class="acoes fim">
 <a class="botao secundario pequeno" href="/contratos/{{ k.id }}">Editar</a>
-<form method="post" action="/contratos/{{ k.id }}/situacao"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ativo" value="{{ 0 if k.ativo else 1 }}"><button class="secundario pequeno">{{ 'Inativar' if k.ativo else 'Reativar' }}</button></form>
-<a class="botao perigo pequeno" href="/contratos/{{ k.id }}/excluir">Excluir</a></div>{% endif %}</td></tr>{% endfor %}
+<form method="post" action="/contratos/{{ k.id }}/situacao"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ativo" value="{{ 0 if k.ativo else 1 }}"><button class="secundario pequeno">{{ 'Inativar' if k.ativo else 'Reativar' }}</button></form></div>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<div class="vazio">{{ 'Nenhum contrato encontrado.' if q else 'Nenhum contrato ainda.' }}</div>{% endif %}
 </div>

@@ -189,7 +189,11 @@ async def inicio(request):
             '(SELECT 1 FROM convencoes v WHERE v.sindicato_id = s.id AND v.busca LIKE ?) '
             'ORDER BY s.apelido', (termo, termo))
         todas = _convencoes(c)
-        atencao = [k for k in vinc.montar(c, todas) if k['ativo'] and k['pendencias']]
+        contratos_todos = vinc.montar(c, todas)
+        ativos = [k for k in contratos_todos if k['ativo']]
+        atencao = [k for k in ativos if k['pendencias']]
+        quadro, cobre = pst.carregar(c), pst.cobertura(c)
+        unioes = c.todos('SELECT * FROM sindicatos')
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
@@ -203,7 +207,20 @@ async def inicio(request):
         lista.sort(key=lambda x: (d.data_iso(x['fim']), x['apelido']))
     for s in sindicatos:
         s['ccts'] = [v for v in convencoes if v['sindicato_id'] == s['id']]
+    descobertos = []
+    for k in ativos:
+        ids = [v['id'] for x in k['vinculos'] for v in x['ccts']]
+        fora = sum(p['empregados'] for p in quadro if p['contrato_id'] == k['id']
+                   and not any(p['municipio_id'] in cobre.get(i, ()) for i in ids))
+        if fora:
+            descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': fora, 'texto': pst.numero(fora)})
+    mes = date.today().month
+    _, folha = rel.gerar('folha', unioes, todas, ativos, mes=mes, postos=quadro, cobre=cobre)
+    painel = {'descobertos': descobertos, 'sem_cct': pst.numero(sum(x['n'] for x in descobertos)),
+              'tem_quadro': bool(quadro), 'mes': d.MESES_FILTRO[mes - 1].lower(), 'folha': len(folha),
+              'conferir': sum(linha[4].startswith('Conferir') for linha in folha)}
     return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, atencao=atencao,
+                  painel=painel,
                   menu='sindicatos')
 
 
@@ -577,7 +594,11 @@ async def relatorios(request):
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
                           'ver': ver, 'mes': mes or '', 'dias': dias})
-    return pagina(request, 'relatorios.html', tipo=tipo, tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
+    escolhido = next((k['nome'] for k in todos if k['id'] == contrato_id), '')
+    cabecalho, corpo = rel.para_tela(colunas, linhas, bool(escolhido))
+    return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
+                  usa_contrato=usa_contrato, usa_ver=usa_contrato or tipo in ('vencimentos', 'pendencias'),
+                  usa_mes=usa_mes, tipo=tipo, tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
                   ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, dias=dias, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
@@ -1109,7 +1130,10 @@ async def postos(request):
         'sem': sorted({f"{p['municipio']}/{p['uf']}" for p in lista if not p['do_contrato']}, key=d.chave),
         'sem_empregados': pst.numero(sum(p['empregados'] for p in lista if not p['do_contrato'])),
     }
+    so_fora = request.query_params.get('ver') == 'fora'
+    visiveis = [p for p in lista if not so_fora or not p['do_contrato']]
     return pagina(request, 'postos.html', status, k=k, lista=lista, resumo=resumo, erro=erro,
+                  visiveis=visiveis, so_fora=so_fora,
                   apelidos=apelidos, sugeridas=list(sugeridas.values()), menu='contratos')
 
 
@@ -1222,8 +1246,9 @@ class CabecalhosSeguros:
                     (b'referrer-policy', b'same-origin'),
                     (b'content-security-policy',
                      b"default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")]
-                if not scope.get('path', '').startswith('/static'):
-                    extras.append((b'cache-control', b'no-store'))
+                # Arquivos de estilo são revalidados a cada uso, para uma atualização aparecer na hora.
+                estatico = scope.get('path', '').startswith('/static')
+                extras.append((b'cache-control', b'no-cache' if estatico else b'no-store'))
                 mensagem['headers'] = list(mensagem.get('headers', [])) + extras
             await send(mensagem)
         await self.app(scope, receive, enviar if scope['type'] == 'http' else send)

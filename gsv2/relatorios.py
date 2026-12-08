@@ -303,6 +303,22 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     return ['Onde', 'Cadastro', 'O que falta ou exige atenção'], linhas
 
 
+def para_tela(colunas, linhas, um_contrato=False):
+    """Na tela, junta os dados da CCT numa coluna e tira o que não acrescenta. A planilha sai completa."""
+    colunas = list(colunas)
+    juntar = [colunas.index(n) for n in ('Registro MTE', 'Vigência') if 'CCT' in colunas and n in colunas]
+    fora = set(juntar)
+    if um_contrato and 'Contrato' in colunas:
+        fora.add(colunas.index('Contrato'))
+    fora |= {i for i in range(len(colunas)) if linhas and not any(str(linha[i] or '') for linha in linhas)}
+    ficam = [i for i in range(len(colunas)) if i not in fora]
+    saida = []
+    for linha in linhas:
+        saida.append([(linha[i], [linha[j] for j in juntar if linha[j]] if colunas[i] == 'CCT' else [])
+                      for i in ficam])
+    return [colunas[i] for i in ficam], saida
+
+
 def planilha(colunas, linhas) -> bytes:
     """CSV que o Excel em português abre direto."""
     def seguro(valor):

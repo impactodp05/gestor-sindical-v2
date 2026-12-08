@@ -8,8 +8,9 @@
 </nav>
 {% endif %}
 <header class="capa">
-  <p class="apelido"><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a>, CCT {{ dados.identificacao or 'sem apelido' }}{% if dados.registro_mte %}, registro {{ dados.registro_mte }}{% endif %}</p>
-  <h1>{{ dados.nome_completo }}</h1>
+  <p class="apelido">CCT {{ dados.identificacao or 'sem apelido' }}{% if dados.registro_mte %}, registro {{ dados.registro_mte }}{% endif %}</p>
+  <h1><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a></h1>
+  <p class="nome-completo">{{ dados.nome_completo }}</p>
   <dl class="ficha">
     <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
     <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
