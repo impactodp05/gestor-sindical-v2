@@ -3,22 +3,9 @@
 <div class="topo"><div><h1>Municípios</h1><p>{{ total }} no cadastro, {{ oficiais }} com código do IBGE</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 {% if not oficiais %}<div class="mensagem atencao">A base do IBGE ainda não foi importada, por isso os municípios não têm código nem conferência de nome.{% if pode_editar %} <a href="#ibge">Importar agora</a>.{% endif %}</div>{% endif %}
-<form class="pesquisa" role="search">
-  <input name="q" data-sugerir="municipio" value="{{ q }}" placeholder="Nome do município" aria-label="Pesquisar município">
-  <select name="uf" aria-label="UF" class="curto"><option value="">Todas as UFs</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select>
-  <button>Pesquisar</button>
-</form>
-<div class="cartao rolagem">
-  {% if not q and not uf %}<p class="suave">Mostrando os municípios com CCT vinculada. Pesquise para ver os demais.</p>{% endif %}
-  {% if lista %}
-  <table><thead><tr><th>Município</th><th>UF</th>{% if oficiais %}<th>Código IBGE</th>{% endif %}<th>CCT vinculada</th></tr></thead><tbody>
-  {% for m in lista %}<tr><td><a href="/municipios/{{ m.id }}">{{ m.nome }}</a></td><td>{{ m.uf }}</td>{% if oficiais %}<td>{% if m.codigo_ibge %}{{ m.codigo_ibge }}{% else %}<span class="selo conferir">Conferir nome</span>{% endif %}</td>{% endif %}<td>{% for v in m.vinculadas %}<div><a href="/convencoes/{{ v.id }}"><b>{{ v.nome_curto }}</b></a>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma</span>{% endfor %}</td></tr>{% endfor %}
-  </tbody></table>
-  {% if cortada %}<p class="suave">Há mais resultados; refine a pesquisa.</p>{% endif %}
-  {% else %}<div class="vazio">Nenhum município para mostrar.</div>{% endif %}
-</div>
 {% if pode_editar %}
-<details id="ibge" class="cartao recolhivel" {{ 'open' if not oficiais }}><summary><h2>Importar a base do IBGE</h2></summary>
+<div class="ferramentas">
+<details id="ibge" {{ 'open' if not oficiais }}><summary>Importar a base do IBGE</summary>
   <p class="suave">Traz todos os municípios brasileiros. Pode repetir a importação: nada é apagado nem duplicado.</p>
   <form method="post" action="/municipios/importar" enctype="multipart/form-data" data-espera="Importando...">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -27,7 +14,7 @@
     <input id="arq" type="file" name="arquivo" accept=".json,application/json"></p>
   </form>
 </details>
-<details class="cartao recolhivel"><summary><h2>Adicionar município manualmente</h2></summary>
+<details><summary>Adicionar município manualmente</summary>
   <form method="post" class="grade">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div><label for="nm">Nome</label><input id="nm" name="nome" required></div>
@@ -35,5 +22,20 @@
     <div><label>&nbsp;</label><button>Adicionar</button></div>
   </form>
 </details>
+</div>
 {% endif %}
+<form class="pesquisa" role="search">
+  <input name="q" data-sugerir="municipio" value="{{ q }}" placeholder="Nome do município" aria-label="Pesquisar município">
+  <select name="uf" aria-label="UF" class="curto"><option value="">Todas as UFs</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select>
+  <button>Pesquisar</button>
+</form>
+<div class="cartao rolagem">
+  {% if not q and not uf %}<p class="suave">Mostrando os municípios com CCT vinculada. Pesquise para ver os demais.</p>{% endif %}
+  {% if lista %}
+  <table><thead><tr><th>Município</th><th>UF</th>{% if oficiais %}<th class="col-num">Código IBGE</th>{% endif %}<th>CCT vinculada</th></tr></thead><tbody>
+  {% for m in lista %}<tr><td><a href="/municipios/{{ m.id }}">{{ m.nome }}</a></td><td>{{ m.uf }}</td>{% if oficiais %}<td class="col-num">{% if m.codigo_ibge %}{{ m.codigo_ibge }}{% else %}<span class="selo conferir">Conferir nome</span>{% endif %}</td>{% endif %}<td>{% for v in m.vinculadas %}<div><a href="/convencoes/{{ v.id }}"><b>{{ v.nome_curto }}</b></a>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma</span>{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if cortada %}<p class="suave">Há mais resultados; refine a pesquisa.</p>{% endif %}
+  {% else %}<div class="vazio">Nenhum município para mostrar.</div>{% endif %}
+</div>
 {% endblock %}

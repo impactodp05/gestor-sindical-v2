@@ -2,7 +2,7 @@
 {% block conteudo %}
 <div class="topo"><div><h1>Aparência</h1><p>Vale somente para o seu usuário e fica gravada na sua conta.</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
-<form class="cartao" method="post">
+<form class="cartao estreito" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grade">
     <div><label for="te">Tema</label><select id="te" name="tema">{% for v, r in temas.items() %}<option value="{{ v }}" {{ 'selected' if v == usuario.tema }}>{{ r }}</option>{% endfor %}</select></div>

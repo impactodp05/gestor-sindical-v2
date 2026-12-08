@@ -3,17 +3,20 @@
 {% block caminho %}<a href="/">Sindicatos</a><span>{{ s.apelido }}</span>{% endblock %}
 {% block conteudo %}
 <header class="capa">
+  <div class="capa-topo"><div>
   <h1>{{ s.apelido }}</h1>
-  <dl class="ficha">
-    <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
-    <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
-    <div><dt>CCTs cadastradas</dt><dd>{{ ccts|length }}</dd></div>
-  </dl>
+  </div>
   {% if pode_editar %}<div class="acoes">
     <a class="botao" href="/sindicatos/{{ s.id }}/importar">Adicionar CCT</a>
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/manual">Cadastrar manualmente</a>
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
   </div>{% endif %}
+  </div>
+  <dl class="ficha">
+    <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
+    <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
+    <div><dt>CCTs cadastradas</dt><dd>{{ ccts|length }}</dd></div>
+  </dl>
 </header>
 <h2 class="secao">Convenções coletivas</h2>
 {% set atuais = ccts|rejectattr('substituida')|list %}

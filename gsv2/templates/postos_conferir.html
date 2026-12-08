@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block caminho %}<a href="/contratos">Contratos</a>{% if novo %}<span>Novo contrato</span>{% else %}<a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a>{% endif %}<span>Conferir importação</span>{% endblock %}
 {% block conteudo %}
-<div class="topo"><div><h1>Conferir importação</h1><p>Contrato {{ k.nome }}{{ ' (novo)' if novo }}. Nada foi gravado ainda.</p></div></div>
+<form method="post" class="revisao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="topo fixo"><div><h1>Conferir importação</h1><p>Contrato {{ k.nome }}{{ ' (novo)' if novo }}. Nada foi gravado ainda.</p></div>
+  <div class="acoes"><button name="acao" value="salvar">{{ 'Cadastrar contrato e salvar postos' if novo else 'Salvar postos' }}</button><button class="secundario" name="acao" value="descartar" formnovalidate>Descartar</button></div>
+</div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 {% if fora_das_ccts %}<div class="mensagem atencao">{{ fora_das_ccts }} município(s) não estão na base territorial das CCTs marcadas. Depois de salvar, você poderá vinculá-los manualmente.</div>{% endif %}
 {% for a in lido.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
@@ -12,15 +16,12 @@
   <p class="suave">Abas lidas: {{ lido.abas|join(', ') }}.{% if lido.ignoradas %} Ignoradas: {{ lido.ignoradas|join(', ') }}.{% endif %}</p>
   {% if atuais %}<p><b>Ao salvar, os {{ atuais }} postos atuais deste contrato serão substituídos.</b></p>{% endif %}
 </section>
-<form method="post" class="revisao">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <section class="cartao rolagem">
-    <table><thead><tr><th>Linha</th><th>Dependência</th><th>Cidade</th><th>UF</th></tr></thead><tbody>
-    {% for p in itens %}<tr><td class="num">{{ p.linha }}</td><td>{{ p.dependencia }}</td>
+<section class="cartao rolagem">
+    <table class="conferencia"><thead><tr><th class="col-num">Linha</th><th>Dependência</th><th>Cidade</th><th class="uf">UF</th></tr></thead><tbody>
+    {% for p in itens %}<tr><td class="col-num">{{ p.linha }}</td><td>{{ p.dependencia }}</td>
       <td><input name="municipio" value="{{ p.municipio }}" aria-label="Cidade da linha {{ p.linha }}">{% if p.conferir %} <span class="selo conferir">Conferir</span>{% endif %}</td>
-      <td><input name="uf" value="{{ p.uf }}" maxlength="2" size="3" aria-label="UF da linha {{ p.linha }}"></td></tr>{% endfor %}
+      <td class="uf"><input name="uf" value="{{ p.uf }}" maxlength="2" size="3" aria-label="UF da linha {{ p.linha }}"></td></tr>{% endfor %}
     </tbody></table>
   </section>
-  <p class="acoes"><button name="acao" value="salvar">{{ 'Cadastrar contrato e salvar postos' if novo else 'Salvar postos' }}</button><button class="secundario" name="acao" value="descartar" formnovalidate>Descartar</button></p>
 </form>
 {% endblock %}

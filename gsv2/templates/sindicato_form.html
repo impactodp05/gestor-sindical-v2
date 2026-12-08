@@ -6,7 +6,7 @@
   <p>{{ atual.apelido if atual else 'Cadastre o sindicato uma vez. Depois adicione as CCTs dele.' }}</p>
 </div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }} {% if link %}<a href="{{ link }}">Abrir cadastro</a>{% endif %}</div>{% endif %}
-<form class="cartao" method="post">
+<form class="cartao estreito" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grade">
     <div><label for="cod">Código Domínio</label><input id="cod" name="codigo_dominio" value="{{ valores.codigo_dominio }}" required></div>

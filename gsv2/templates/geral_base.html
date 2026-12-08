@@ -4,8 +4,10 @@
 <div class="casca">
   <nav class="lateral">
     <div class="marca">Gestor Sindical<small>Administração geral</small></div>
+    <div class="menu">
     <a href="/geral" class="{{ 'ativo' if menu == 'empresas' }}">Empresas</a>
     <a href="/geral/senha" class="{{ 'ativo' if menu == 'senha' }}">Minha senha</a>
+    </div>
     <form class="saida" method="post" action="/geral/sair">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <span>{{ geral.usuario }}</span> <button class="pequeno">Sair</button>

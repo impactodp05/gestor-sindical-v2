@@ -43,6 +43,7 @@ modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
+modelos.env.globals['classe_da_coluna'] = rel.classe_da_coluna
 modelos.env.filters['meses_do_ano'] = d.meses_do_ano
 modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
@@ -1524,8 +1525,10 @@ async def ficha_contrato(request):
         k, colunas, linhas, marca = _folha_do_mes(c, kid, ano, mes)
         lista, resumo, sugeridas, apelidos = _postos_do_contrato(c, kid)
     cabecalho, corpo = rel.para_tela(colunas, linhas, um_contrato=True)
+    estados = {v['situacao']['texto']: v['situacao']['estado']
+               for x in k['vinculos'] for v in x['ccts'] if v['situacao']}
     hoje = date.today()
-    return pagina(request, 'ficha.html', k=k, ano=ano, mes=mes, meses=d.MESES_FILTRO,
+    return pagina(request, 'ficha.html', estados=estados, k=k, ano=ano, mes=mes, meses=d.MESES_FILTRO,
                   anos=range(hoje.year - 2, hoje.year + 2), cabecalho=cabecalho, corpo=corpo, marca=marca,
                   lista=lista, resumo=resumo, sugeridas=sugeridas, apelidos=apelidos, visiveis=lista,
                   menu='contratos')

@@ -1,6 +1,6 @@
 <section class="cartao rolagem">
   <table id="quadro"><thead><tr><th>Município</th><th>Dependência</th><th>CCT que cobre</th></tr></thead><tbody>
-  {% for p in visiveis %}<tr><td><b>{{ p.municipio }}</b>/{{ p.uf }}</td><td>{{ p.dependencia }}<br><span class="suave">{{ p.prefixo }} {{ p.tipo }} {{ p.servico }}</span></td>
+  {% for p in visiveis %}<tr><td><b>{{ p.municipio }}</b>/{{ p.uf }}</td><td>{{ p.dependencia }} <span class="suave">{{ p.prefixo }} {{ p.tipo }} {{ p.servico }}</span></td>
     <td>{% for v in p.do_contrato %}<div><a href="/convencoes/{{ v.id }}">{{ v.nome_curto }}</a>{% if p.manual %} <span class="selo">Vínculo manual</span>{% endif %}</div>{% else %}<span class="selo conferir">Fora das CCTs do contrato</span>{% for v in p.outras %}<div class="suave">Cadastrada: <a href="/convencoes/{{ v.id }}">{{ v.nome_curto }}</a></div>{% endfor %}{% endfor %}</td></tr>
   {% else %}<tr><td colspan="3" class="suave">Todos os postos estão cobertos.</td></tr>{% endfor %}
   </tbody></table>

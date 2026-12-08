@@ -255,6 +255,22 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     return ['Onde', 'Cadastro', 'O que falta ou exige atenção'], linhas
 
 
+MOEDA = ('Valor (R$)', 'Salário (R$)', 'Desconto do empregado', 'Valor anterior', 'Valor atual')
+NUMERICAS = ('Valor', 'Salário', '%', 'CBO', 'Cláusula', 'Código Domínio', 'Valor anterior', 'Valor atual',
+             'Variação (%)')
+
+
+def em_reais(coluna, valor):
+    """'24,00' vira 'R$ 24,00'; textos como '20%' ou 'Sem valor' ficam como estão."""
+    if coluna in MOEDA and valor and '%' not in str(valor) and dinheiro(valor) is not None:
+        return f"R$ {str(valor).replace('R$', '').strip()}"
+    return valor
+
+
+def classe_da_coluna(nome):
+    return 'col-num' if nome in NUMERICAS else ''
+
+
 def para_tela(colunas, linhas, um_contrato=False):
     """Na tela, junta os dados da CCT numa coluna e tira o que não acrescenta. A planilha sai completa."""
     colunas = list(colunas)
@@ -266,9 +282,10 @@ def para_tela(colunas, linhas, um_contrato=False):
     ficam = [i for i in range(len(colunas)) if i not in fora]
     saida = []
     for linha in linhas:
-        saida.append([(linha[i], [linha[j] for j in juntar if linha[j]] if colunas[i] == 'CCT' else [])
-                      for i in ficam])
-    return [colunas[i] for i in ficam], saida
+        saida.append([(em_reais(colunas[i], linha[i]), [linha[j] for j in juntar if linha[j]]
+                       if colunas[i] == 'CCT' else []) for i in ficam])
+    # Com o R$ em cada valor, o cabeçalho não precisa repetir. A planilha não muda.
+    return [colunas[i].replace(' (R$)', '') for i in ficam], saida
 
 
 def assinatura(linhas) -> str:
