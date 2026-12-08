@@ -5,8 +5,8 @@
 <a class="botao secundario" href="/municipios">Voltar</a></div>
 <div class="cartao rolagem"><h2>Convenções que abrangem o município</h2>
 {% if convencoes %}
-<table><thead><tr><th>Código</th><th>Sindicato</th><th>Vigência</th></tr></thead><tbody>
-{% for v in convencoes %}<tr><td class="num">{{ v.codigo_dominio }}</td><td><a href="/convencoes/{{ v.cid }}"><b>{{ v.apelido }}</b></a>, {{ v.identificacao or 'Sem apelido' }}{{ ' (' ~ v.registro_mte ~ ')' if v.registro_mte }}<br><span class="suave">{{ v.nome_completo }}</span></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
+<table><thead><tr><th>Código</th><th>Sindicato</th><th>CCT</th></tr></thead><tbody>
+{% for v in convencoes %}<tr><td class="num">{{ v.codigo_dominio }}</td><td><a href="/sindicatos/{{ v.sid }}"><b>{{ v.apelido }}</b></a><br><span class="suave">{{ v.nome_completo }}</span></td><td><a href="/convencoes/{{ v.cid }}"><b>{{ v.cct.identificacao or 'Sem apelido' }}</b></a>{% if v.cct.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="suave">Nenhuma convenção vinculada.</p>{% endif %}
 </div>

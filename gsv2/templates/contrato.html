@@ -13,12 +13,11 @@
     <div><label for="di">Início (opcional)</label><input id="di" name="inicio" value="{{ extras.inicio }}" placeholder="dd/mm/aaaa"></div>
     <div><label for="df">Fim (opcional)</label><input id="df" name="fim" value="{{ extras.fim }}" placeholder="dd/mm/aaaa"></div>
   </div>
-  <p><label for="filtro-cct">CCTs disponíveis</label><input id="filtro-cct" data-filtra="escolhas" placeholder="Filtrar por sindicato, apelido ou registro"></p>
-  <div class="rolagem"><table id="escolhas"><thead><tr><th>Usar</th><th>Sindicato</th><th>CCT</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>
+  <p><label for="filtro-cct">CCTs disponíveis</label><input id="filtro-cct" data-filtra="escolhas" placeholder="Filtrar por sindicato ou apelido"></p>
+  <div class="rolagem"><table id="escolhas"><thead><tr><th>Usar</th><th>Sindicato</th><th>CCT</th></tr></thead><tbody>
   {% for s, v in opcoes %}<tr><td><input class="caixa" type="checkbox" name="cct" value="{{ v.id }}" id="cct{{ v.id }}" {{ 'checked' if v.id in marcadas }}></td>
-    <td>{{ s.apelido }}</td><td><label for="cct{{ v.id }}">{{ v.identificacao or 'Sem apelido' }}</label>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</td>
-    <td class="num">{{ v.registro_mte }}</td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>
-  {% else %}<tr><td colspan="5" class="suave">Cadastre um sindicato e uma CCT antes.</td></tr>{% endfor %}
+    <td>{{ s.apelido }}</td><td><label for="cct{{ v.id }}">{{ v.identificacao or 'Sem apelido' }}</label>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="suave">Cadastre um sindicato e uma CCT antes.</td></tr>{% endfor %}
   </tbody></table></div>
   {% if not atual %}<p><label for="pl">Planilha de postos (opcional, .xlsx)</label><input id="pl" type="file" name="planilha" accept=".xlsx"></p>
   <p class="suave">Com planilha, o botão leva à conferência dos postos; o contrato só é criado quando você confirmar.</p>{% endif %}

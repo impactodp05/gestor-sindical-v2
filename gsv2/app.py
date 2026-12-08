@@ -235,6 +235,9 @@ def _convencoes(c, sid=None):
     for v in linhas:
         v['substituida'] = v['id'] in antigas
         v['situacao'] = d.situacao(v['vigencia_inicio'], v['vigencia_fim'], date.today(), prazo)
+    nomes = d.nomes_das_ccts(linhas, {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')})
+    for v in linhas:
+        v['nome_curto'] = nomes[v['id']]
     linhas.sort(key=lambda v: (v['substituida'], d.chave(v['identificacao'])))
     return linhas
 
@@ -822,8 +825,10 @@ async def municipio(request):
             'v.vigencia_inicio, v.vigencia_fim, v.registro_mte, v.dados FROM convencao_municipio x '
             'JOIN convencoes v ON v.id = x.convencao_id JOIN sindicatos s ON s.id = v.sindicato_id '
             'WHERE x.municipio_id = ? ORDER BY s.apelido, v.ordem DESC', (mid,))
+    with banco.conectar() as c:
+        nomes = {v['id']: v for v in _convencoes(c)}
     for v in convencoes:
-        v['identificacao'] = json.loads(v.pop('dados')).get('identificacao', '')
+        v['cct'] = nomes[v['cid']]
     with banco.conectar() as c:
         com_postos = c.todos('SELECT DISTINCT k.id, k.nome FROM contratos k JOIN contrato_posto p '
                              'ON p.contrato_id = k.id WHERE p.municipio_id = ? ORDER BY k.nome', (mid,))
@@ -1321,7 +1326,7 @@ async def vincular_municipios(request):
         nome = f"{apelidos[cct['sindicato_id']]}, {cct['identificacao'] or 'sem apelido'}"
         registrar(c, request, 'Vinculou município à CCT manualmente',
                   f"{k['nome']}: {', '.join(p['municipio'] + '/' + p['uf'] for p in alvos)} em {nome}")
-    request.session['ok'] = f'{len(alvos)} município(s) vinculado(s) a {nome}.'
+    request.session['ok'] = f'{len(alvos)} município(s) vinculado(s) a {cct["nome_curto"]}.'
     return ir(volta)
 
 

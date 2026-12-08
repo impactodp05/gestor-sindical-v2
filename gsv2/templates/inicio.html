@@ -41,7 +41,7 @@
       <td class="num">{{ s.codigo_dominio }}</td>
       <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.ccts[0].nome_completo if s.ccts }}</span></td>
       <td class="num">{{ s.cnpj }}</td>
-      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}<br><span class="suave">{{ 'Registro ' ~ v.registro_mte if v.registro_mte else 'Sem registro' }}, {{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</span></div>{% else %}<span class="suave">Nenhuma CCT.{% if pode_editar %} <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a>{% endif %}</span>{% endfor %}</td>
+      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma CCT.{% if pode_editar %} <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a>{% endif %}</span>{% endfor %}</td>
     </tr>
   {% endfor %}
   </tbody>

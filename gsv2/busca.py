@@ -1,7 +1,8 @@
 """Busca geral: sindicatos, CCTs, contratos, municípios, postos e cláusulas."""
 import json
+from datetime import date
 
-from gsv2.dados import chave
+from gsv2.dados import chave, nomes_das_ccts, substituidas
 
 LIMITE = 30
 
@@ -22,16 +23,22 @@ def procurar(c, termo: str):
             sindicatos.append((s['apelido'], f"Código {s['codigo_dominio']}, CNPJ {s['cnpj']}",
                                f"/sindicatos/{s['id']}"))
     ccts, clausulas = [], []
-    for v in c.todos('SELECT * FROM convencoes ORDER BY sindicato_id, ordem DESC'):
-        dados = json.loads(v['dados'])
-        nome = f"{apelidos[v['sindicato_id']]}, {dados.get('identificacao') or 'sem apelido'}"
-        vigencia = f"{v['vigencia_inicio']} a {v['vigencia_fim']}"
-        if contem(dados.get('identificacao', ''), v['registro_mte'], v['nome_completo']):
-            ccts.append((nome, f"{v['registro_mte']} {vigencia}".strip(), f"/convencoes/{v['id']}"))
-        for x in dados.get('clausulas', []):
+    linhas = c.todos('SELECT * FROM convencoes ORDER BY sindicato_id, ordem DESC')
+    for v in linhas:
+        v['conteudo'] = json.loads(v['dados'])
+        v['identificacao'] = v['conteudo'].get('identificacao', '')
+    antigas = substituidas(linhas, date.today())
+    for v in linhas:
+        v['substituida'] = v['id'] in antigas
+    nomes = nomes_das_ccts(linhas, apelidos)
+    for v in linhas:
+        nome, estado = nomes[v['id']], 'Substituída' if v['substituida'] else ''
+        if contem(v['identificacao'], v['registro_mte'], v['nome_completo']):
+            ccts.append((nome, estado, f"/convencoes/{v['id']}"))
+        for x in v['conteudo'].get('clausulas', []):
             if contem(x['titulo']):
-                clausulas.append((x['titulo'], f"{nome} ({vigencia}), cláusula {x['numero']}",
-                                  f"/convencoes/{v['id']}/clausulas?n={x['numero']}"))
+                detalhe = f"{nome}{', substituída' if estado else ''}, cláusula {x['numero']}"
+                clausulas.append((x['titulo'], detalhe, f"/convencoes/{v['id']}/clausulas?n={x['numero']}"))
     contratos = [(k['nome'], ' '.join(x for x in (k['numero'], k['cliente']) if x),
                   f"/contratos/{k['id']}/ficha")
                  for k in c.todos('SELECT * FROM contratos ORDER BY nome')

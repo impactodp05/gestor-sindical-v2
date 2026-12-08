@@ -23,7 +23,7 @@
   <h2>{{ lista|length }} posto(s) em {{ resumo.municipios }} município(s)</h2>
   {% if resumo.sem %}<div class="mensagem atencao">{{ resumo.sem|length }} município(s) com posto estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
   {% if sugeridas %}<h2>CCTs cadastradas que cobrem esses municípios</h2>
-  <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ apelidos[x.v.sindicato_id] }}, {{ x.v.identificacao or 'sem apelido' }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
+  <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ x.v.nome_curto }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
   <p class="suave">Confira a categoria antes de vincular.{% if pode_editar %} <a href="/contratos/{{ k.id }}">Escolher as CCTs do contrato</a>.{% endif %}</p>{% endif %}
 </section>
 {% if pode_editar and sem_vinculo %}
@@ -31,7 +31,7 @@
 <form method="post" action="/contratos/{{ k.id }}/municipios-cct">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="vc">CCT para os municípios marcados</label><select id="vc" name="cct" required><option value="">Escolha a CCT</option>
-    {% for o in opcoes %}<option value="{{ o.v.id }}">{{ apelidos[o.v.sindicato_id] }}, {{ o.v.identificacao or 'sem apelido' }} ({{ o.v.vigencia_inicio }} a {{ o.v.vigencia_fim }}){{ '' if o.no_contrato else ' - será incluída no contrato' }}</option>{% endfor %}</select></p>
+    {% for o in opcoes %}<option value="{{ o.v.id }}">{{ o.v.nome_curto }}{{ ' - substituída' if o.v.substituida }}{{ '' if o.no_contrato else ' - será incluída no contrato' }}</option>{% endfor %}</select></p>
   <p><label class="marcar"><input type="checkbox" data-marca-todos="municipio"> Marcar todos</label></p>
   <div class="marcaveis">{% for p in sem_vinculo %}<label class="marcar"><input type="checkbox" name="municipio" value="{{ p.municipio_id }}"> {{ p.municipio }}/{{ p.uf }}</label>{% endfor %}</div>
   <p class="suave">O vínculo vale só para este contrato e não altera a base territorial da CCT. Confira se a CCT realmente se aplica.</p>
@@ -44,7 +44,7 @@
 <form method="post" action="/contratos/{{ k.id }}/municipios-cct">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="desfazer">
   <p><label class="marcar"><input type="checkbox" data-marca-todos="municipio"> Marcar todos</label></p>
-  <div class="marcaveis">{% for p in indicados %}<label class="marcar"><input type="checkbox" name="municipio" value="{{ p.municipio_id }}"> {{ p.municipio }}/{{ p.uf }}: {{ apelidos[p.manual[0].sindicato_id] }}, {{ p.manual[0].identificacao or 'sem apelido' }}</label>{% endfor %}</div>
+  <div class="marcaveis">{% for p in indicados %}<label class="marcar"><input type="checkbox" name="municipio" value="{{ p.municipio_id }}"> {{ p.municipio }}/{{ p.uf }}: {{ p.manual[0].nome_curto }}</label>{% endfor %}</div>
   <p><button class="secundario">Desfazer marcados</button></p>
 </form>
 </details>

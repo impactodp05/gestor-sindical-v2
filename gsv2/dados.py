@@ -264,6 +264,31 @@ def substituidas(convencoes, hoje: date) -> set:
             and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
 
 
+def nomes_das_ccts(convencoes, sindicatos) -> dict:
+    """Como cada CCT aparece em buscas e listas: só pelo apelido. O sindicato ou o
+    registro entram apenas quando, sem eles, duas CCTs ficariam iguais na tela."""
+    donos, atuais = {}, {}
+    for v in convencoes:
+        apelido = chave(v['identificacao'])
+        donos.setdefault(apelido, set()).add(v['sindicato_id'])
+        if not v['substituida']:
+            grupo = (v['sindicato_id'], apelido)
+            atuais[grupo] = atuais.get(grupo, 0) + 1
+    nomes = {}
+    for v in convencoes:
+        apelido, sindicato = chave(v['identificacao']), sindicatos[v['sindicato_id']]
+        if not apelido:
+            nome = f'Sem apelido ({sindicato})'
+        elif len(donos[apelido]) > 1:
+            nome = f"{v['identificacao']} ({sindicato})"
+        else:
+            nome = v['identificacao']
+        if not v['substituida'] and atuais[(v['sindicato_id'], apelido)] > 1 and v['registro_mte']:
+            nome += f", registro {v['registro_mte']}"
+        nomes[v['id']] = nome
+    return nomes
+
+
 def situacao(inicio: str, fim: str, hoje: date, prazo: int = 60):
     """Posição de hoje dentro da vigência, para a régua do painel."""
     i, f = data_iso(inicio), data_iso(fim)

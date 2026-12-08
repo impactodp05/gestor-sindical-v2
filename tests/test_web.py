@@ -1057,7 +1057,7 @@ def test_planilha_no_cadastro_e_vinculo_manual_de_municipio(servidor):
         antes = c.todos('SELECT * FROM convencao_municipio ORDER BY municipio_id')
     assert k['numero'] == '7' and '<b>1</b><span>Municípios com posto fora' in n.pedir('/')[2]
     lista = n.pedir('/municipios')[2]
-    assert 'CCT vinculada' in lista and f'<a href="/convencoes/{cct}"><b>Asseio</b></a>' in lista and 'SÃO JOÃO' in lista
+    assert 'CCT vinculada' in lista and f'<a href="/convencoes/{cct}"><b>Asseio</b></a>' in lista and 'SÃO JOÃO' not in lista
 
     rota = f"/contratos/{k['id']}/municipios-cct"
     n.pedir(tela)
@@ -1082,3 +1082,20 @@ def test_planilha_no_cadastro_e_vinculo_manual_de_municipio(servidor):
     n.pedir(f'/convencoes/{cct}/excluir', {})
     with banco.conectar() as c:
         assert not c.um('SELECT contrato_id FROM contrato_municipio_cct')
+
+
+def test_cct_aparece_so_pelo_apelido_nas_buscas_e_listas():
+    from gsv2 import dados as d
+
+    def cct(i, sindicato, apelido, registro='R', substituida=False):
+        return {'id': i, 'sindicato_id': sindicato, 'identificacao': apelido, 'registro_mte': registro,
+                'substituida': substituida}
+
+    nomes = d.nomes_das_ccts([cct(1, 1, 'Asseio'), cct(2, 1, 'Asseio', substituida=True), cct(3, 1, 'Portaria'),
+                              cct(4, 1, '')], {1: 'NORTE'})
+    assert nomes == {1: 'Asseio', 2: 'Asseio', 3: 'Portaria', 4: 'Sem apelido (NORTE)'}
+    # só quando duas ficariam iguais é que entra o sindicato ou o registro
+    nomes = d.nomes_das_ccts([cct(1, 1, 'Asseio'), cct(2, 2, 'asseio')], {1: 'NORTE', 2: 'SUL'})
+    assert nomes == {1: 'Asseio (NORTE)', 2: 'asseio (SUL)'}
+    nomes = d.nomes_das_ccts([cct(1, 1, 'Asseio', 'A1'), cct(2, 1, 'Asseio', 'A2')], {1: 'NORTE'})
+    assert nomes == {1: 'Asseio, registro A1', 2: 'Asseio, registro A2'}
