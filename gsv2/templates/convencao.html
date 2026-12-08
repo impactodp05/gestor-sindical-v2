@@ -10,9 +10,19 @@
 </nav>
 {% endif %}
 <header class="capa">
+  <div class="capa-topo"><div>
   <p class="apelido">CCT {{ dados.identificacao or 'sem apelido' }}{% if dados.registro_mte %}, registro {{ dados.registro_mte }}{% endif %}</p>
   <h1><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a></h1>
   <p class="nome-completo">{{ dados.nome_completo }}</p>
+  </div>
+  <div class="acoes">
+    {% if dados.clausulas %}<a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>{% endif %}
+    {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
+    {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}{% endif %}
+    <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
+    {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Comparar reajuste</a>{% endif %}
+  </div>
+  </div>
   <dl class="ficha">
     <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
     <div><dt>CNPJ</dt><dd>{{ s.cnpj }}</dd></div>
@@ -25,13 +35,6 @@
     <p><span>{{ dados.vigencia_inicio }}</span><b>{{ situacao.texto }}</b><span>{{ dados.vigencia_fim }}</span></p>
   </div>
   {% endif %}
-  <div class="acoes">
-    {% if dados.clausulas %}<a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>{% endif %}
-    {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
-    {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}{% endif %}
-    <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
-    {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Comparar reajuste</a>{% endif %}
-  </div>
 </header>
 {% if not dados.clausulas %}<p class="suave">CCT cadastrada sem PDF: não há texto de cláusulas.</p>{% endif %}
 {% if dados.aditivos %}
@@ -40,12 +43,12 @@
 {% if usam %}<p class="suave">Contratos que seguem esta CCT: {% for k in usam %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span> {% endfor %}</p>{% endif %}
 <div data-abas>
 <section class="cartao rolagem" data-aba="Benefícios"><h2>Benefícios</h2>
-  <table><thead><tr><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
+  <table><thead><tr><th>Benefício</th><th class="col-num">Valor</th><th>Detalhes</th><th class="col-num">Cláusula</th></tr></thead><tbody>
   {% for b in dados.beneficios %}
     <tr><td><b>{{ b.beneficio }}</b><br><span class="suave">{{ b.observacao }}</span></td>
-    <td class="num valor">{{ 'R$ ' ~ b.valor if b.valor else 'Sem valor' }}</td>
-    <td>{% if b.pago_pela_empresa %}<span class="selo">Pago pela empresa</span>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
-    <td>{{ ref(b.clausula) }}</td></tr>
+    <td class="col-num valor">{{ 'R$ ' ~ b.valor if b.valor else 'Sem valor' }}</td>
+    <td>{% if b.pago_pela_empresa %}<span class="selo">Pago pela empresa</span>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b class="num">{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
+    <td class="col-num">{{ ref(b.clausula) }}</td></tr>
   {% else %}<tr><td colspan="4" class="suave">Nenhum benefício registrado.</td></tr>{% endfor %}
   </tbody></table>
   {% if ausentes %}<p class="suave">Sem registro: {{ ausentes|join(', ') }}.</p>{% endif %}
@@ -54,12 +57,12 @@
 <section class="cartao rolagem" data-aba="Contribuições"><h2>{{ titulo }}</h2>
   {% set itens = dados.contribuicoes|selectattr('devido_por', 'equalto', quem)|list %}
   {% if itens %}
-  <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
+  <table><thead><tr><th>Tipo</th><th class="col-num">Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th class="col-num">Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
-    <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
+    <td class="col-num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
     {% if quem == 'empregado' %}<td>{{ c.mes_desconto|meses_do_ano or ('Nenhum' if c.mes_desconto else 'Não informado') }}</td><td>{{ c.mes_desconto|decimo_terceiro or 'Não informado' }}</td>{% endif %}
-    <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
+    <td>{{ c.vencimento or 'Não informado' }}</td><td class="col-num">{{ ref(c.clausula) }}</td></tr>
   {% endfor %}
   </tbody></table>
   {% else %}<p class="suave">Nenhuma registrada.</p>{% endif %}
@@ -67,8 +70,8 @@
 {% endfor %}
 <section class="cartao" data-aba="Funções e salários"><h2>Funções e salários ({{ dados.funcoes|length }})</h2>
   <p><input data-filtra="salarios" placeholder="Filtrar por função ou CBO" aria-label="Filtrar funções"></p>
-  <div class="rolagem"><table id="salarios"><thead><tr><th>Função</th><th>CBO</th><th>Salário</th><th>Cláusula</th></tr></thead><tbody>
-  {% for f in dados.funcoes %}<tr><td>{{ f.funcao }}</td><td>{{ f.cbo }}</td><td class="num valor">R$ {{ f.salario }}</td><td>{{ ref(f.clausula) }}</td></tr>{% endfor %}
+  <div class="rolagem"><table id="salarios"><thead><tr><th>Função</th><th class="col-num">CBO</th><th class="col-num">Salário</th><th class="col-num">Cláusula</th></tr></thead><tbody>
+  {% for f in dados.funcoes %}<tr><td>{{ f.funcao }}</td><td class="col-num">{{ f.cbo }}</td><td class="col-num valor">R$ {{ f.salario }}</td><td class="col-num">{{ ref(f.clausula) }}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 <section class="cartao" data-aba="Municípios"><h2>Base territorial ({{ dados.municipios|length }})</h2>

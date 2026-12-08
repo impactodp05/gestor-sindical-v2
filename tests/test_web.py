@@ -517,7 +517,7 @@ def test_cores_continuam_legiveis():
     principal = re.search(r'--noite:(#\w{6})', saida)[1]
     destaque = re.search(r'--latao:(#\w{6})', saida)[1]
     assert apa.contraste(principal, '#ffffff') >= 8 and apa.contraste(destaque, principal) >= 4.5
-    assert '--noite:#101d33' in apa.css('x', '') and '--latao:#b8945a' in apa.css('', '')
+    assert '--noite:#0f172a' in apa.css('x', '') and '--latao:#f59e0b' in apa.css('', '')
 
 
 def test_usuario_antigo_vira_administrador(tmp_path):

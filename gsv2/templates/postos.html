@@ -7,17 +7,6 @@
   {% if lista %}<a class="botao secundario" href="/relatorios?tipo=postos&amp;contrato={{ k.id }}&amp;ver=todos">Relatório de postos</a>{% endif %}</div>
 </div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
-{% if pode_editar %}
-<details class="cartao recolhivel" {{ 'open' if erro or not lista }}><summary><h2>Importar planilha</h2></summary>
-<form method="post" enctype="multipart/form-data">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <p class="suave">Excel (.xlsx) com as colunas Cidade e UF e, se houver, Prefixo, Dependência, Tipo e Serviço. Você confere antes de gravar. Abas ocultas, quantidades de empregados, e-mails, telefones, CNPJs e endereços não são importados.</p>
-  {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
-  <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de postos"></p>
-  <button>Ler planilha</button>
-</form>
-</details>
-{% endif %}
 {% if lista %}
 <section class="cartao">
   <h2>{{ lista|length }} posto(s) em {{ resumo.municipios }} município(s)</h2>
@@ -26,8 +15,20 @@
   <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ x.v.nome_curto }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
   <p class="suave">Confira a categoria antes de vincular.{% if pode_editar %} <a href="/contratos/{{ k.id }}">Escolher as CCTs do contrato</a>.{% endif %}</p>{% endif %}
 </section>
-{% if pode_editar and sem_vinculo %}
-<details class="cartao recolhivel" id="vincular"><summary><h2>Vincular manualmente ({{ sem_vinculo|length }} município(s) sem correspondência)</h2></summary>
+<div class="ferramentas">
+<nav class="abas"><a href="/contratos/{{ k.id }}/postos" class="{{ 'ativo' if not so_fora }}">Todos os postos ({{ lista|length }})</a><a href="/contratos/{{ k.id }}/postos?ver=fora" class="{{ 'ativo' if so_fora }}">Só fora das CCTs</a></nav>
+{% if pode_editar %}
+<details {{ 'open' if erro or not lista }}><summary>Importar planilha</summary>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="suave">Excel (.xlsx) com as colunas Cidade e UF e, se houver, Prefixo, Dependência, Tipo e Serviço. Você confere antes de gravar. Abas ocultas, quantidades de empregados, e-mails, telefones, CNPJs e endereços não são importados.</p>
+  {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
+  <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de postos"></p>
+  <button>Ler planilha</button>
+</form>
+</details>
+{% if sem_vinculo %}
+<details id="vincular"><summary>Vincular manualmente ({{ sem_vinculo|length }} município(s) sem correspondência)</summary>
 <form method="post" action="/contratos/{{ k.id }}/municipios-cct">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="vc">CCT para os municípios marcados</label><select id="vc" name="cct" required><option value="">Escolha a CCT</option>
@@ -39,8 +40,8 @@
 </form>
 </details>
 {% endif %}
-{% if pode_editar and indicados %}
-<details class="cartao recolhivel"><summary><h2>Vínculos manuais ({{ indicados|length }})</h2></summary>
+{% if indicados %}
+<details><summary>Vínculos manuais ({{ indicados|length }})</summary>
 <form method="post" action="/contratos/{{ k.id }}/municipios-cct">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="desfazer">
   <p><label class="marcar"><input type="checkbox" data-marca-todos="municipio"> Marcar todos</label></p>
@@ -49,8 +50,20 @@
 </form>
 </details>
 {% endif %}
-<nav class="abas"><a href="/contratos/{{ k.id }}/postos" class="{{ 'ativo' if not so_fora }}">Todos os postos ({{ lista|length }})</a><a href="/contratos/{{ k.id }}/postos?ver=fora" class="{{ 'ativo' if so_fora }}">Só fora das CCTs</a></nav>
+{% endif %}
+</div>
 <p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p>
 {% include "_quadro.html" %}
-{% else %}<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}
+{% else %}{% if pode_editar %}<div class="ferramentas">
+<details {{ 'open' if erro or not lista }}><summary>Importar planilha</summary>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="suave">Excel (.xlsx) com as colunas Cidade e UF e, se houver, Prefixo, Dependência, Tipo e Serviço. Você confere antes de gravar. Abas ocultas, quantidades de empregados, e-mails, telefones, CNPJs e endereços não são importados.</p>
+  {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
+  <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de postos"></p>
+  <button>Ler planilha</button>
+</form>
+</details>
+</div>{% endif %}
+<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}
 {% endblock %}

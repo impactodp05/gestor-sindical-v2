@@ -2,7 +2,7 @@
 import re
 
 TEMAS = {'claro': 'Claro', 'escuro': 'Escuro'}
-PRINCIPAL, DESTAQUE = '#101d33', '#b8945a'
+PRINCIPAL, DESTAQUE = '#0f172a', '#f59e0b'
 
 
 def cor_valida(cor: str) -> bool:

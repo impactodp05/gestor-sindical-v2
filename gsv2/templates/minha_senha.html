@@ -2,7 +2,7 @@
 {% block conteudo %}
 <div class="topo"><div><h1>Minha senha</h1><p>{{ usuario.usuario }}</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
-<form class="cartao" method="post">
+<form class="cartao estreito" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grade">
     <div><label for="a">Senha atual</label><input id="a" name="atual" type="password" required autocomplete="current-password"></div>

@@ -99,6 +99,8 @@ document.querySelectorAll('[data-abas]').forEach(area => {
   const mostrar = nome => {
     secoes.forEach(s => { s.hidden = s.dataset.aba !== nome; });
     [...barra.children].forEach(b => b.setAttribute('aria-selected', b.textContent === nome));
+    secoes.forEach(s => s.classList.remove('sob-aba'));
+    secoes.find(s => !s.hidden)?.classList.add('sob-aba');
     ajustarTabelas();
   };
   nomes.forEach(nome => {
@@ -134,4 +136,41 @@ document.addEventListener('change', e => {
   const decimo = parcela.hidden ? [] : nomes.filter(o => parcela.value.split(',').includes(o.value)).map(o => o.dataset.texto);
   linha.querySelector('.meses input[type=hidden]').value = [...doAno, ...decimo].join(', ');
   linha.querySelector('.meses summary').textContent = doAno.join(', ') || 'Selecionar meses';
+});
+
+// Indicadores do início: um painel de detalhe por vez, abaixo dos quatro cartões.
+document.querySelectorAll('button[data-painel]').forEach(botao => botao.addEventListener('click', () => {
+  const abrir = botao.getAttribute('aria-expanded') !== 'true';
+  document.querySelectorAll('button[data-painel]').forEach(b => {
+    const este = b === botao && abrir;
+    b.setAttribute('aria-expanded', este);
+    document.getElementById(b.dataset.painel).hidden = !este;
+  });
+  ajustarTabelas();
+}));
+
+// Campo de arquivo com botão e nome do arquivo; sem JavaScript, fica o campo comum.
+document.querySelectorAll('input[type=file]').forEach(campo => {
+  const caixa = document.createElement('span');
+  caixa.className = 'arquivo';
+  const botao = document.createElement('span');
+  botao.className = 'escolher';
+  botao.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const traco = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  traco.setAttribute('d', 'M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3');
+  svg.append(traco);
+  botao.append(svg, 'Escolher arquivo');
+  const nome = document.createElement('span');
+  nome.className = 'nome';
+  nome.setAttribute('aria-live', 'polite');
+  const mostrar = () => {
+    nome.textContent = campo.files[0]?.name || 'Nenhum arquivo selecionado';
+    caixa.classList.toggle('cheio', campo.files.length > 0);
+  };
+  campo.before(caixa);
+  caixa.append(botao, nome, campo);
+  campo.addEventListener('change', mostrar);
+  mostrar();
 });

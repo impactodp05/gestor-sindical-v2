@@ -4,7 +4,7 @@
 <div class="topo"><div><h1>{{ 'Editar contrato' if atual else 'Novo contrato' }}</h1><p>Marque a CCT que o contrato segue.</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 {% if sem_cct %}<div class="mensagem atencao">Escolha a CCT de: {{ sem_cct|join(', ') }}. Se nenhuma for marcada, o vínculo com esse sindicato é removido ao salvar.</div>{% endif %}
-<form class="cartao" method="post" {{ 'enctype=multipart/form-data'|safe if not atual }}>
+<form class="cartao estreito" method="post" {{ 'enctype=multipart/form-data'|safe if not atual }}>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="nome">Nome do contrato</label><input id="nome" name="nome" value="{{ nome }}" required></p>
   <div class="grade">

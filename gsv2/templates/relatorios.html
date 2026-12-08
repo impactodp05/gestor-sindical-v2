@@ -18,8 +18,8 @@
 {% if nota %}<p class="suave">{{ nota }}</p>{% endif %}
 <div class="cartao rolagem">
 {% if corpo %}
-<table class="relatorio"><thead><tr>{% for c in cabecalho %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
-{% for linha in corpo %}<tr>{% for v, extras in linha %}<td>{{ v }}{% for e in extras %}<small>{{ e }}</small>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
+<table class="relatorio"><thead><tr>{% for c in cabecalho %}<th class="{{ classe_da_coluna(c) }}">{{ c }}</th>{% endfor %}</tr></thead><tbody>
+{% for linha in corpo %}<tr>{% for v, extras in linha %}<td class="{{ classe_da_coluna(cabecalho[loop.index0]) }}">{{ v }}{% for e in extras %}<small>{{ e }}</small>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
 </tbody></table>
 {% else %}<div class="vazio">Nada a mostrar com esses filtros.</div>{% endif %}
 </div>

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block conteudo %}
 <div class="topo"><div><h1>Cópia de segurança</h1><p>Guarde uma cópia fora deste computador.</p></div></div>
-<form class="cartao" method="post">
+<form class="cartao estreito" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p>O arquivo contém todos os cadastros e as senhas codificadas dos usuários. Guarde em local seguro e não envie por e-mail nem mensagem.</p>
   <button>Baixar cópia agora</button>
 </form>
 {% if not postgres %}
-<section class="cartao">
+<section class="cartao estreito">
   <h2>Como restaurar</h2>
   <ol>
     <li>Feche o sistema (Ctrl+C na janela do PowerShell).</li>

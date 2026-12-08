@@ -10,15 +10,15 @@
 </div>
 <form class="cartao" method="post" autocomplete="off"><h2>Nova empresa</h2>
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="grade">
+  <div class="grade tres">
     <div><label for="n">Nome da empresa</label><input id="n" name="nome" value="{{ valores.nome }}" required maxlength="120"></div>
     <div><label for="c">CNPJ</label><input id="c" name="cnpj" value="{{ valores.cnpj }}" required maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
     <div><label for="u">Usuário do administrador da empresa</label><input id="u" name="usuario" value="{{ valores.usuario }}" required autocomplete="off"></div>
     <div><label for="s1">Senha inicial (10 caracteres ou mais)</label><input id="s1" name="senha" type="password" required autocomplete="new-password"></div>
     <div><label for="s2">Repita a senha</label><input id="s2" name="repetida" type="password" required autocomplete="new-password"></div>
+    <div><button>Cadastrar empresa</button></div>
   </div>
   <p class="suave">A empresa começa vazia. O administrador dela cadastra os próprios usuários.</p>
-  <button>Cadastrar empresa</button>
 </form>
 <form class="cartao" method="post" action="/geral/copia"><h2>Cópia do cadastro de empresas</h2>
   <input type="hidden" name="csrf" value="{{ csrf }}">
