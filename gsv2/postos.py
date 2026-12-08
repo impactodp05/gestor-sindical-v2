@@ -114,3 +114,15 @@ def cobertura(c):
     for x in c.todos('SELECT convencao_id, municipio_id FROM convencao_municipio'):
         saida.setdefault(x['convencao_id'], set()).add(x['municipio_id'])
     return saida
+
+
+def manuais(c):
+    """{(contrato_id, municipio_id): convencao_id} indicados pelo usuário."""
+    return {(x['contrato_id'], x['municipio_id']): x['convencao_id']
+            for x in c.todos('SELECT * FROM contrato_municipio_cct')}
+
+
+def cobre_o_posto(posto, cct_id, cobre, indicados):
+    """A CCT cobre pela base territorial ou por indicação do usuário neste contrato."""
+    return (posto['municipio_id'] in cobre.get(cct_id, ())
+            or indicados.get((posto['contrato_id'], posto['municipio_id'])) == cct_id)

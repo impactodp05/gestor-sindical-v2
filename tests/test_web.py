@@ -1012,3 +1012,69 @@ def test_cct_cadastrada_manualmente(servidor):
     leitor = Navegador(base)
     entrar_em(leitor, 'leitor')
     assert leitor.pedir(tela)[0] == 403
+
+
+def test_planilha_no_cadastro_e_vinculo_manual_de_municipio(servidor):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n, '31/12/2099')                         # CCT cuja base não inclui SANTA CRUZ
+    cct = primeira_cct(app)
+    banco = app.state.banco_de_teste
+
+    def enviar_cadastro(nome, conteudo):
+        n.pedir('/contratos/novo')
+        limite = uuid.uuid4().hex
+        partes = [f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                  for k, v in (('csrf', n.csrf), ('nome', nome), ('cct', cct), ('numero', '7'))]
+        partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="planilha"; filename="q.xlsx"'
+                      '\r\n\r\n'.encode() + conteudo + f'\r\n--{limite}--\r\n'.encode())
+        r = n.abrir(urllib.request.Request(base + '/contratos/novo', b''.join(partes),
+                                           {'Content-Type': f'multipart/form-data; boundary={limite}'}))
+        return urllib.parse.urlparse(r.url).path, r.read().decode()
+
+    previa, html = enviar_cadastro('Obra', planilha_de_teste())
+    assert previa.startswith('/postos/') and 'Cadastrar contrato e salvar postos' in html
+    assert 'não estão na base territorial' in html
+    with banco.conectar() as c:
+        assert not c.um('SELECT id FROM contratos') and not c.um('SELECT id FROM contrato_posto')
+    n.pedir(previa)
+    assert n.pedir(previa, [('acao', 'descartar')])[1] == '/contratos/novo'
+    with banco.conectar() as c:
+        assert not c.um('SELECT id FROM contratos')
+
+    previa, _ = enviar_cadastro('Obra', planilha_de_teste())
+    n.pedir(previa)
+    linhas = [('acao', 'salvar'), ('municipio', 'Água Preta'), ('uf', 'PE'), ('municipio', 'Santa Cruz'), ('uf', 'PE')]
+    _, tela, html = n.pedir(previa, linhas)
+    assert tela.endswith('/postos') and 'Contrato e postos salvos.' in html and 'Vincular manualmente' in html
+    with banco.conectar() as c:
+        k = c.um('SELECT * FROM contratos')
+        fora = c.um("SELECT id FROM municipios WHERE chave = 'SANTACRUZ/PE'")['id']
+        antes = c.todos('SELECT * FROM convencao_municipio ORDER BY municipio_id')
+    assert k['numero'] == '7' and '<b>1</b><span>Municípios com posto fora' in n.pedir('/')[2]
+    lista = n.pedir('/municipios')[2]
+    assert 'CCT vinculada' in lista and f'<a href="/convencoes/{cct}"><b>Asseio</b></a>' in lista and 'SÃO JOÃO' in lista
+
+    rota = f"/contratos/{k['id']}/municipios-cct"
+    n.pedir(tela)
+    html = n.pedir(rota, [('municipio', str(fora)), ('cct', str(cct))])[2]
+    assert 'vinculado(s)' in html and 'Vínculo manual' in html and 'sem correspondência' not in html
+    assert '<b>0</b><span>Municípios com posto fora' in n.pedir('/')[2]
+    assert '(vínculo manual)' in n.pedir('/relatorios?tipo=postos')[2]
+    with banco.conectar() as c:                         # a CCT não é alterada
+        assert c.todos('SELECT * FROM convencao_municipio ORDER BY municipio_id') == antes
+
+    n.pedir(tela)
+    assert 'sem correspondência' in n.pedir(rota, [('acao', 'desfazer'), ('municipio', str(fora))])[2]
+    n.pedir(rota, [('municipio', str(fora)), ('cct', str(cct))])
+    n.pedir('/usuarios', {'nome': 'leitor', 'permissao': 'leitura', 'senha': SENHA, 'repetida': SENHA})
+    leitor = Navegador(base)
+    entrar_em(leitor, 'leitor')
+    assert 'Vincular marcados' not in leitor.pedir(tela)[2]
+    assert leitor.pedir(rota, [('municipio', str(fora))])[0] == 403
+
+    # Excluir a CCT ou o contrato leva junto o vínculo manual.
+    n.pedir(f'/convencoes/{cct}/excluir')
+    n.pedir(f'/convencoes/{cct}/excluir', {})
+    with banco.conectar() as c:
+        assert not c.um('SELECT contrato_id FROM contrato_municipio_cct')

@@ -40,6 +40,12 @@ TABELAS = (
         municipio_id INTEGER NOT NULL REFERENCES municipios(id),
         prefixo TEXT NOT NULL, dependencia TEXT NOT NULL, tipo TEXT NOT NULL, servico TEXT NOT NULL,
         quadro TEXT NOT NULL)''',
+    # CCT indicada pelo usuário para um município que não está na base territorial dela.
+    '''CREATE TABLE IF NOT EXISTS contrato_municipio_cct (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        municipio_id INTEGER NOT NULL REFERENCES municipios(id),
+        convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
+        PRIMARY KEY (contrato_id, municipio_id))''',
     '''CREATE TABLE IF NOT EXISTS historico (
         id {pk}, quando TEXT NOT NULL, usuario TEXT NOT NULL, acao TEXT NOT NULL, alvo TEXT NOT NULL)''',
     '''CREATE TABLE IF NOT EXISTS configuracoes (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)''',

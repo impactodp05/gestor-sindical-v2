@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 TABELAS = ('usuarios', 'sindicatos', 'convencoes', 'contratos', 'municipios', 'contrato_sindicato',
-           'contrato_convencao', 'convencao_municipio', 'contrato_posto', 'historico',
+           'contrato_convencao', 'convencao_municipio', 'contrato_posto', 'contrato_municipio_cct', 'historico',
            'configuracoes', 'folha_conferida')
 
 

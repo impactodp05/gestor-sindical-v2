@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block caminho %}<a href="/contratos">Contratos</a><a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a><span>Conferir importação</span>{% endblock %}
+{% block caminho %}<a href="/contratos">Contratos</a>{% if novo %}<span>Novo contrato</span>{% else %}<a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a>{% endif %}<span>Conferir importação</span>{% endblock %}
 {% block conteudo %}
-<div class="topo"><div><h1>Conferir importação</h1><p>Contrato {{ k.nome }}. Nada foi gravado ainda.</p></div></div>
+<div class="topo"><div><h1>Conferir importação</h1><p>Contrato {{ k.nome }}{{ ' (novo)' if novo }}. Nada foi gravado ainda.</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+{% if fora_das_ccts %}<div class="mensagem atencao">{{ fora_das_ccts }} município(s) não estão na base territorial das CCTs marcadas. Depois de salvar, você poderá vinculá-los manualmente.</div>{% endif %}
 {% for a in lido.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
 {% if a_conferir %}<div class="mensagem atencao">{{ a_conferir }} linha(s) com cidade que não bate com a base do IBGE. Corrija o nome abaixo.</div>{% endif %}
 {% if sem_ibge %}<div class="mensagem atencao">A base do IBGE ainda não foi importada, então os nomes não são conferidos nem recebem acentos. Importe em <a href="/municipios">Municípios</a>.</div>{% endif %}
@@ -20,6 +21,6 @@
       <td><input name="uf" value="{{ p.uf }}" maxlength="2" size="3" aria-label="UF da linha {{ p.linha }}"></td></tr>{% endfor %}
     </tbody></table>
   </section>
-  <p class="acoes"><button name="acao" value="salvar">Salvar postos</button><button class="secundario" name="acao" value="descartar" formnovalidate>Descartar</button></p>
+  <p class="acoes"><button name="acao" value="salvar">{{ 'Cadastrar contrato e salvar postos' if novo else 'Salvar postos' }}</button><button class="secundario" name="acao" value="descartar" formnovalidate>Descartar</button></p>
 </form>
 {% endblock %}

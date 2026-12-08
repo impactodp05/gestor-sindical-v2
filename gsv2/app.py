@@ -252,7 +252,7 @@ async def inicio(request):
             (date.today().year, mes))}
         ativos = [k for k in contratos_todos if k['ativo']]
         atencao = [k for k in ativos if k['pendencias']]
-        postos_todos, cobre = pst.carregar(c), pst.cobertura(c)
+        postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
         unioes = c.todos('SELECT * FROM sindicatos')
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
@@ -271,7 +271,7 @@ async def inicio(request):
     for k in ativos:
         ids = [v['id'] for x in k['vinculos'] for v in x['ccts']]
         fora = {p['municipio_id'] for p in postos_todos if p['contrato_id'] == k['id']
-                and not any(p['municipio_id'] in cobre.get(i, ()) for i in ids)}
+                and not any(pst.cobre_o_posto(p, i, cobre, indicados) for i in ids)}
         if fora:
             descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': len(fora)})
     _, folha = rel.gerar('folha', unioes, todas, ativos, mes=mes)
@@ -589,6 +589,19 @@ def _gravar_vinculos(c, contrato_id, convencoes, escolhidas, manter=()):
         c.executar('INSERT INTO contrato_sindicato (contrato_id, sindicato_id) VALUES (?, ?)', (contrato_id, sid))
     for cct in sorted(escolhidas):
         c.executar('INSERT INTO contrato_convencao (contrato_id, convencao_id) VALUES (?, ?)', (contrato_id, cct))
+    # Indicação manual só vale enquanto a CCT estiver no contrato.
+    c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ? AND convencao_id NOT IN '
+               '(SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?)', (contrato_id, contrato_id))
+
+
+def _criar_ou_atualizar_contrato(c, cid, nome, extras):
+    if cid:
+        c.executar('UPDATE contratos SET nome = ?, chave = ? WHERE id = ?', (nome, d.chave(nome), cid))
+    else:
+        cid = c.inserir('INSERT INTO contratos (nome, chave) VALUES (?, ?)', (nome, d.chave(nome)))
+    c.executar('UPDATE contratos SET numero = ?, cliente = ?, inicio = ?, fim = ? WHERE id = ?',
+               (*(extras[k] for k in ('numero', 'cliente', 'inicio', 'fim')), cid))
+    return cid
 
 
 @protegido
@@ -631,21 +644,27 @@ async def contrato(request):
             with banco.conectar() as c:
                 if c.um('SELECT id FROM contratos WHERE chave = ? AND id <> ?', (d.chave(nome), cid or 0)):
                     erro = 'Já existe um contrato com este nome.'
-                else:
-                    if cid:
-                        c.executar('UPDATE contratos SET nome = ?, chave = ? WHERE id = ?',
-                                   (nome, d.chave(nome), cid))
-                        novo_id = cid
-                    else:
-                        novo_id = c.inserir('INSERT INTO contratos (nome, chave) VALUES (?, ?)',
-                                            (nome, d.chave(nome)))
-                    c.executar('UPDATE contratos SET numero = ?, cliente = ?, inicio = ?, fim = ? WHERE id = ?',
-                               (*(extras[k] for k in ('numero', 'cliente', 'inicio', 'fim')), novo_id))
-                    _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
-                    registrar(c, request, 'Editou contrato' if cid else 'Cadastrou contrato', nome)
-            if not erro:
-                request.session['ok'] = 'Contrato salvo.'
-                return ir('/contratos')
+        arquivo = form.get('planilha')
+        com_planilha = not cid and bool(getattr(arquivo, 'filename', ''))
+        if not erro and com_planilha:
+            # Nada é gravado agora: o contrato nasce na confirmação, junto com os postos.
+            try:
+                lido = await _ler_planilha_enviada(request, arquivo)
+            except ValueError as e:
+                erro = str(e)
+            else:
+                token = _guardar_rascunho(request, {
+                    'tipo': 'postos', 'novo': {'nome': nome, 'extras': extras, 'ccts': sorted(marcadas)}, **lido})
+                return ir(f'/postos/{token}')
+        elif not erro:
+            with banco.conectar() as c:
+                novo_id = _criar_ou_atualizar_contrato(c, cid, nome, extras)
+                _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
+                registrar(c, request, 'Editou contrato' if cid else 'Cadastrou contrato', nome)
+            request.session['ok'] = 'Contrato salvo.'
+            return ir('/contratos')
+        if com_planilha:
+            erro += ' Escolha a planilha novamente.'
         status = 400
     opcoes = sorted(((sindicatos[v['sindicato_id']], v) for v in convencoes
                      if not v['substituida'] or v['id'] in marcadas),
@@ -667,7 +686,11 @@ async def atualizar_ccts(request):
         manter = [x['sindicato_id'] for x in c.todos(
             'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (kid,))]
         if atuais:
-            novas = {(vinc.sucessora(por_id[i], convencoes) or por_id[i])['id'] for i in atuais}
+            troca = {i: (vinc.sucessora(por_id[i], convencoes) or por_id[i])['id'] for i in atuais}
+            novas = set(troca.values())
+            for antiga, nova in troca.items():          # a indicação manual passa para a CCT nova
+                c.executar('UPDATE contrato_municipio_cct SET convencao_id = ? '
+                           'WHERE contrato_id = ? AND convencao_id = ?', (nova, kid, antiga))
             _gravar_vinculos(c, kid, convencoes, novas, manter)
             k = c.um('SELECT nome FROM contratos WHERE id = ?', (kid,))
             registrar(c, request, 'Passou contrato para a CCT nova', k['nome'])
@@ -692,7 +715,7 @@ async def relatorios(request):
         sindicatos = c.todos('SELECT * FROM sindicatos ORDER BY apelido')
         convencoes = _convencoes(c)
         todos = vinc.montar(c, convencoes, cfg['alerta_dias'])
-        postos_todos, cobre = pst.carregar(c), pst.cobertura(c)
+        postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
     _, usa_contrato, usa_mes = rel.TIPOS[tipo]
     contrato_id = contrato_id if usa_contrato else 0
@@ -700,7 +723,7 @@ async def relatorios(request):
     if tipo == 'folha' and not mes:
         mes = date.today().month
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
-                                postos_todos, cobre)
+                                postos_todos, cobre, indicados)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
@@ -746,8 +769,18 @@ async def municipios(request):
         lista = c.todos(sql + 'ORDER BY m.uf, m.nome LIMIT 301', (uf, uf, alvo, f'%{alvo}%/%'))
         total = c.um('SELECT COUNT(*) AS n FROM municipios')['n']
         oficiais = c.um("SELECT COUNT(*) AS n FROM municipios WHERE codigo_ibge <> ''")['n']
+        convencoes = {v['id']: v for v in _convencoes(c)}
+        apelidos = {s['id']: s['apelido'] for s in c.todos('SELECT id, apelido FROM sindicatos')}
+        cobre = pst.cobertura(c)
+    for m in lista[:300]:
+        # As CCTs substituídas só aparecem quando não há outra para o município.
+        todas = [v for cid, v in convencoes.items() if m['id'] in cobre.get(cid, ())]
+        vinculadas = [v for v in todas if not v['substituida']] or todas
+        m['vinculadas'] = sorted(vinculadas, key=lambda v: (d.chave(apelidos[v['sindicato_id']]),
+                                                            d.chave(v['identificacao'])))
     return pagina(request, 'municipios.html', status, lista=lista[:300], cortada=len(lista) > 300,
-                  q=q, uf=uf, ufs=d.UFS, total=total, oficiais=oficiais, erro=erro, menu='municipios')
+                  q=q, uf=uf, ufs=d.UFS, total=total, oficiais=oficiais, erro=erro, apelidos=apelidos,
+                  menu='municipios')
 
 
 @protegido
@@ -795,6 +828,7 @@ async def municipio(request):
         if not removivel:
             raise HTTPException(400, 'Este município está em uso ou pertence à base do IBGE.')
         with banco.conectar() as c:
+            c.executar('DELETE FROM contrato_municipio_cct WHERE municipio_id = ?', (mid,))
             c.executar('DELETE FROM municipios WHERE id = ?', (mid,))
             registrar(c, request, 'Removeu município', f"{m['nome']}/{m['uf']}")
         request.session['ok'] = 'Município removido.'
@@ -888,6 +922,7 @@ async def sugestoes(request):
 
 # ---------------------------------------------------------------- exclusão e inativação
 def _excluir_convencao(c, cid):
+    c.executar('DELETE FROM contrato_municipio_cct WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM contrato_convencao WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencao_municipio WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencoes WHERE id = ?', (cid,))
@@ -936,6 +971,7 @@ async def excluir(request):
             _excluir_convencao(c, ident)
         else:
             c.executar('DELETE FROM folha_conferida WHERE contrato_id = ?', (ident,))
+            c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_convencao WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_sindicato WHERE contrato_id = ?', (ident,))
@@ -1211,11 +1247,16 @@ def _postos_do_contrato(c, kid):
     apelidos = {s['id']: s['apelido'] for s in c.todos('SELECT id, apelido FROM sindicatos')}
     marcadas = {x['convencao_id'] for x in c.todos(
         'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))}
+    indicados = pst.manuais(c)
     sugeridas = {}
     for p in lista:
         cobrem = [v for v in convencoes if p['municipio_id'] in cobre.get(v['id'], ())
                   and (v['id'] in marcadas or not v['substituida'])]
-        p['do_contrato'] = [v for v in cobrem if v['id'] in marcadas]
+        na_base = [v for v in cobrem if v['id'] in marcadas]
+        escolhida = indicados.get((kid, p['municipio_id']))
+        p['manual'] = [] if na_base else [v for v in convencoes if v['id'] == escolhida and v['id'] in marcadas]
+        p['na_base'] = bool(na_base)
+        p['do_contrato'] = na_base or p['manual']
         p['outras'] = [] if p['do_contrato'] else [v for v in cobrem if v['id'] not in marcadas]
         for v in p['outras']:
             item = sugeridas.setdefault(v['id'], {'v': v, 'municipios': set()})
@@ -1225,6 +1266,71 @@ def _postos_do_contrato(c, kid):
         'sem': sorted({f"{p['municipio']}/{p['uf']}" for p in lista if not p['do_contrato']}, key=d.chave),
     }
     return lista, resumo, list(sugeridas.values()), apelidos
+
+
+def _por_municipio(postos):
+    """Um por município, na ordem da lista."""
+    return list({p['municipio_id']: p for p in postos}.values())
+
+
+@protegido
+async def vincular_municipios(request):
+    """Indica (ou desfaz) a CCT de municípios que não estão na base territorial dela."""
+    banco, kid = request.state.banco, request.path_params['cid']
+    form = await formulario(request)
+    ids = {int(v) for v in form.getlist('municipio') if str(v).isdigit()}
+    volta = f'/contratos/{kid}/postos'
+    with banco.conectar() as c:
+        k = _contrato(c, kid)
+        lista, _, _, apelidos = _postos_do_contrato(c, kid)
+        if form.get('acao') == 'desfazer':
+            for p in _por_municipio(p for p in lista if p['municipio_id'] in ids and p['manual']):
+                c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ? AND municipio_id = ?',
+                           (kid, p['municipio_id']))
+                registrar(c, request, 'Desfez vínculo manual de município',
+                          f"{k['nome']}: {p['municipio']}/{p['uf']}")
+            request.session['ok'] = 'Vínculo manual desfeito.'
+            return ir(volta)
+        convencoes = _convencoes(c)
+        marcadas = {x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))}
+        cct = next((v for v in convencoes if str(v['id']) == form.get('cct')
+                    and (v['id'] in marcadas or not v['substituida'])), None)
+        alvos = _por_municipio(p for p in lista if p['municipio_id'] in ids and not p['na_base'])
+        if not cct or not alvos:
+            request.session['ok'] = 'Nada foi alterado: marque os municípios e escolha a CCT.'
+            return ir(volta)
+        if cct['id'] not in marcadas:
+            manter = [x['sindicato_id'] for x in c.todos(
+                'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (kid,))]
+            _gravar_vinculos(c, kid, convencoes, marcadas | {cct['id']}, manter)
+        for p in alvos:
+            c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ? AND municipio_id = ?',
+                       (kid, p['municipio_id']))
+            c.executar('INSERT INTO contrato_municipio_cct (contrato_id, municipio_id, convencao_id) '
+                       'VALUES (?, ?, ?)', (kid, p['municipio_id'], cct['id']))
+        nome = f"{apelidos[cct['sindicato_id']]}, {cct['identificacao'] or 'sem apelido'}"
+        registrar(c, request, 'Vinculou município à CCT manualmente',
+                  f"{k['nome']}: {', '.join(p['municipio'] + '/' + p['uf'] for p in alvos)} em {nome}")
+    request.session['ok'] = f'{len(alvos)} município(s) vinculado(s) a {nome}.'
+    return ir(volta)
+
+
+async def _ler_planilha_enviada(request, arquivo):
+    conteudo = await arquivo.read(pst.LIMITE + 1)
+    await arquivo.close()
+    async with request.app.state.fila:
+        return await run_in_threadpool(pst.ler_planilha, conteudo)
+
+
+def _gravar_postos(c, kid, itens):
+    c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (kid,))
+    for p in itens:
+        mid = mun.obter(c, p['municipio'], p['uf'])
+        c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
+                   'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                   # A coluna antiga continua no banco, agora sem quantidades.
+                   (kid, mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'], '{}'))
 
 
 @protegido
@@ -1240,21 +1346,28 @@ async def postos(request):
             arquivo = form.get('planilha')
             if not getattr(arquivo, 'filename', ''):
                 raise ValueError('Escolha a planilha.')
-            conteudo = await arquivo.read(pst.LIMITE + 1)
-            await arquivo.close()
-            async with request.app.state.fila:
-                lido = await run_in_threadpool(pst.ler_planilha, conteudo)
+            lido = await _ler_planilha_enviada(request, arquivo)
             token = _guardar_rascunho(request, {'tipo': 'postos', 'contrato_id': kid, **lido})
             return ir(f'/postos/{token}')
         except ValueError as e:
             erro, status = str(e), 400
     with banco.conectar() as c:
         lista, resumo, sugeridas, apelidos = _postos_do_contrato(c, kid)
+    sem_vinculo = _por_municipio(p for p in lista if not p['do_contrato'])
+    indicados = _por_municipio(p for p in lista if p['manual'])
+    with banco.conectar() as c:
+        marcadas = {x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))}
+        opcoes = sorted(({'v': v, 'no_contrato': v['id'] in marcadas} for v in _convencoes(c)
+                         if v['id'] in marcadas or not v['substituida']),
+                        key=lambda o: (not o['no_contrato'], d.chave(apelidos[o['v']['sindicato_id']]),
+                                       d.chave(o['v']['identificacao'])))
     so_fora = request.query_params.get('ver') == 'fora'
     visiveis = [p for p in lista if not so_fora or not p['do_contrato']]
     return pagina(request, 'postos.html', status, k=k, lista=lista, resumo=resumo, erro=erro,
                   visiveis=visiveis, so_fora=so_fora,
-                  apelidos=apelidos, sugeridas=sugeridas, menu='contratos')
+                  apelidos=apelidos, sugeridas=sugeridas, sem_vinculo=sem_vinculo, indicados=indicados,
+                  opcoes=opcoes, menu='contratos')
 
 
 @protegido
@@ -1267,8 +1380,12 @@ async def conferir_postos(request):
         rascunho = json.loads(linha['dados']) if linha else {}
         if rascunho.get('tipo') != 'postos':
             raise HTTPException(404, 'Esta importação já foi salva, descartada ou expirou.')
-        k = _contrato(c, rascunho['contrato_id'])
-        atuais = c.um('SELECT COUNT(*) AS n FROM contrato_posto WHERE contrato_id = ?', (k['id'],))['n']
+        novo = rascunho.get('novo')
+        if novo:        # o contrato ainda não existe: nasce junto com os postos
+            k, atuais = {'id': None, 'nome': novo['nome'], 'ativo': 1}, 0
+        else:
+            k = _contrato(c, rascunho['contrato_id'])
+            atuais = c.um('SELECT COUNT(*) AS n FROM contrato_posto WHERE contrato_id = ?', (k['id'],))['n']
     itens = rascunho['postos']
     erro, status = '', 200
     if request.method == 'POST':
@@ -1276,6 +1393,9 @@ async def conferir_postos(request):
         if form.get('acao') == 'descartar':
             with banco.conectar() as c:
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+            if novo:
+                request.session['ok'] = 'Cadastro descartado. Nenhum contrato foi criado.'
+                return ir('/contratos/novo')
             request.session['ok'] = 'Importação descartada. Nada foi alterado.'
             return ir(f"/contratos/{k['id']}/postos")
         nomes, ufs = form.getlist('municipio'), form.getlist('uf')
@@ -1288,26 +1408,41 @@ async def conferir_postos(request):
             erro, status = f"Informe cidade e UF nas linhas da planilha: {', '.join(ruins)}.", 400
         else:
             with banco.conectar() as c:
-                c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (k['id'],))
-                for p in itens:
-                    mid = mun.obter(c, p['municipio'], p['uf'])
-                    c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
-                               'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                               # A coluna antiga continua no banco, agora sem quantidades.
-                               (k['id'], mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'], '{}'))
-                c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
-                registrar(c, request, 'Importou postos do contrato',
-                          f"{k['nome']}: {len(itens)} postos (antes: {atuais} postos)")
-            request.session['ok'] = 'Postos gravados.'
-            return ir(f"/contratos/{k['id']}/postos")
+                if novo:
+                    if c.um('SELECT id FROM contratos WHERE chave = ?', (d.chave(novo['nome']),)):
+                        erro, status = 'Já existe um contrato com este nome. Descarte e cadastre com outro.', 400
+                    else:
+                        convencoes = _convencoes(c)
+                        marcadas = set(novo['ccts']) & {v['id'] for v in convencoes}
+                        if not marcadas:
+                            erro, status = 'As CCTs escolhidas não existem mais. Descarte e cadastre de novo.', 400
+                        else:
+                            k['id'] = _criar_ou_atualizar_contrato(c, None, novo['nome'], novo['extras'])
+                            _gravar_vinculos(c, k['id'], convencoes, marcadas)
+                            registrar(c, request, 'Cadastrou contrato', k['nome'])
+                if not erro:
+                    _gravar_postos(c, k['id'], itens)
+                    c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+                    registrar(c, request, 'Importou postos do contrato',
+                              f"{k['nome']}: {len(itens)} postos (antes: {atuais} postos)")
+            if not erro:
+                request.session['ok'] = 'Contrato e postos salvos.' if novo else 'Postos gravados.'
+                return ir(f"/contratos/{k['id']}/postos")
     with banco.conectar() as c:
         fora = set(mun.sem_codigo(c, [f"{p['municipio']}/{p['uf']}" for p in itens]))
         sem_ibge = not c.um("SELECT id FROM municipios WHERE codigo_ibge <> '' LIMIT 1")
+        fora_das_ccts = None
+        if novo:        # prévia da cobertura pelas CCTs marcadas no cadastro
+            cobre = pst.cobertura(c)
+            ids = {m for cct in novo['ccts'] for m in cobre.get(cct, ())}
+            chaves = {m['chave'] for m in c.todos('SELECT id, chave FROM municipios') if m['id'] in ids}
+            fora_das_ccts = len({f"{d.chave(p['municipio'])}/{p['uf']}" for p in itens} - chaves)
     for p in itens:
         p['conferir'] = f"{p['municipio']}/{p['uf']}" in fora or not pst.uf_valida(p['uf'])
     return pagina(request, 'postos_conferir.html', status, k=k, lido=rascunho, itens=itens, atuais=atuais,
                   municipios=len({(d.chave(p['municipio']), p['uf']) for p in itens}),
-                  a_conferir=sum(p['conferir'] for p in itens), sem_ibge=sem_ibge, erro=erro, menu='contratos')
+                  a_conferir=sum(p['conferir'] for p in itens), sem_ibge=sem_ibge, erro=erro,
+                  novo=bool(novo), fora_das_ccts=fora_das_ccts, menu='contratos')
 
 
 # ---------------------------------------------------------------- histórico e cópia de segurança
@@ -1349,7 +1484,8 @@ def _folha_do_mes(c, kid, ano, mes):
         raise HTTPException(404, 'Contrato não encontrado.')
     unioes = c.todos('SELECT * FROM sindicatos')
     colunas, linhas = rel.gerar('folha', unioes, convencoes, [contrato_], mes=mes,
-                                postos=pst.carregar(c, kid), cobre=pst.cobertura(c))
+                                postos=pst.carregar(c, kid), cobre=pst.cobertura(c),
+                                indicados=pst.manuais(c))
     marca = c.um('SELECT * FROM folha_conferida WHERE contrato_id = ? AND ano = ? AND mes = ?', (kid, ano, mes))
     if marca:
         marca['mudou'] = marca['assinatura'] != rel.assinatura(linhas)
@@ -1726,6 +1862,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
         Route('/relatorios', relatorios),
         Route('/contratos/{cid:int}/postos', postos, methods=['GET', 'POST']),
+        Route('/contratos/{cid:int}/municipios-cct', vincular_municipios, methods=['POST']),
         Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
         Route('/historico', historico),
         Route('/contratos/{cid:int}/ficha', ficha_contrato),

@@ -157,3 +157,4 @@ small{font-size:.875rem}
 .empresa-atual span{display:block;font-size:.875rem;opacity:.75}
 @media(max-width:820px){.empresa-atual{margin:0}.empresa-atual span{display:none}}
 @media screen and (min-width:821px) and (max-height:820px){.empresa-atual{margin:0}.empresa-atual span{display:none}}
+.marcaveis{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.35rem 1rem;max-height:320px;overflow:auto;margin:.5rem 0}

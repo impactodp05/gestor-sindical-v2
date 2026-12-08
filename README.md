@@ -55,6 +55,9 @@ Em cada contrato, "Postos e municípios" importa uma planilha .xlsx com as colun
 houver, Prefixo, Dependência, Tipo e Serviço). Há conferência antes de gravar; importar de novo
 substitui os postos do contrato. Quantidades de empregados, abas ocultas, e-mails, telefones, CNPJs e
 endereços não são importados. Importe antes a base do IBGE em "Municípios" para conferir os nomes.
+No cadastro de um contrato novo a planilha já pode ser anexada: o contrato só é criado na confirmação.
+Para município sem correspondência, "Vincular manualmente" indica a CCT só para aquele contrato, sem
+alterar a base territorial dela.
 
 ## Folha do mês, reajuste e histórico
 Em "Relatórios": conferência da folha do mês, postos por contrato e comparativo de reajuste. O "Histórico",

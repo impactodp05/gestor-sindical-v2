@@ -5,6 +5,7 @@ import io
 import re
 from decimal import Decimal, InvalidOperation
 
+from gsv2.postos import cobre_o_posto
 from gsv2.dados import chave, data_iso, meses_da_contribuicao
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
@@ -115,14 +116,15 @@ def _folha(escolhidos, sindicato, mes):
             'Cláusula'], linhas
 
 
-def _postos(escolhidos, sindicato, postos, cobre):
+def _postos(escolhidos, sindicato, postos, cobre, indicados):
     linhas = []
     for k in escolhidos:
         ccts = [(x['sindicato'], v) for x in k['vinculos'] for v in x['ccts']
                 if not sindicato or x['sindicato']['id'] == sindicato]
         for p in (p for p in postos if p['contrato_id'] == k['id']):
-            nomes = [f"{s['apelido']}, {v['identificacao'] or 'sem apelido'}" for s, v in ccts
-                     if p['municipio_id'] in cobre.get(v['id'], ())]
+            nomes = [f"{s['apelido']}, {v['identificacao'] or 'sem apelido'}"
+                     + ('' if p['municipio_id'] in cobre.get(v['id'], ()) else ' (vínculo manual)')
+                     for s, v in ccts if cobre_o_posto(p, v['id'], cobre, indicados)]
             linhas.append([k['nome'], p['municipio'], p['uf'], p['prefixo'], p['dependencia'], p['tipo'],
                            p['servico'],
                            ' | '.join(nomes) or 'Nenhuma CCT do contrato'])
@@ -172,7 +174,7 @@ def _reajuste(unioes, convencoes, sindicato):
             'Valor atual', 'Variação (%)'], linhas
 
 
-def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None):
+def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None):
     """`convencoes` já traz 'substituida' e 'situacao'; `contratos` já filtrados por situação."""
     unioes = {s['id']: s for s in sindicatos}
     atuais = sorted((v for v in convencoes if not v['substituida'] and (not sindicato or v['sindicato_id'] == sindicato)),
@@ -185,7 +187,7 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     if tipo == 'folha':
         return _folha(escolhidos, sindicato, mes)
     if tipo == 'postos':
-        return _postos(escolhidos, sindicato, postos, cobre)
+        return _postos(escolhidos, sindicato, postos, cobre, indicados or {})
     if tipo == 'reajuste':
         return _reajuste(unioes, convencoes, sindicato)
 

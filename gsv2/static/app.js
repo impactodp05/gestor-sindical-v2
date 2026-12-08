@@ -112,3 +112,8 @@ document.querySelectorAll('[data-abas]').forEach(area => {
   area.prepend(barra);
   mostrar(nomes.find(n => `#${chave(n)}` === location.hash) || nomes[0]);
 });
+
+// Marcar ou desmarcar de uma vez as caixas do mesmo formulário.
+document.querySelectorAll('input[data-marca-todos]').forEach(todos => todos.addEventListener('change', () => {
+  todos.form.querySelectorAll(`input[name="${todos.dataset.marcaTodos}"]`).forEach(c => { c.checked = todos.checked; });
+}));
