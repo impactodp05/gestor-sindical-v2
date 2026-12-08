@@ -5,7 +5,7 @@
 <div class="cartao rolagem"><h2>Convenções que abrangem o município</h2>
 {% if convencoes %}
 <table><thead><tr><th>Código</th><th>Sindicato</th><th>Vigência</th></tr></thead><tbody>
-{% for v in convencoes %}<tr><td class="num">{{ v.codigo_dominio }}</td><td><a href="/convencoes/{{ v.cid }}"><b>{{ v.apelido }}</b></a>{% if v.identificacao %}, {{ v.identificacao }}{% endif %}<br><span class="suave">{{ v.nome_completo }}</span></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
+{% for v in convencoes %}<tr><td class="num">{{ v.codigo_dominio }}</td><td><a href="/convencoes/{{ v.cid }}"><b>{{ v.apelido }}</b></a>, {{ v.identificacao or 'Sem apelido' }}{{ ' (' ~ v.registro_mte ~ ')' if v.registro_mte }}<br><span class="suave">{{ v.nome_completo }}</span></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="suave">Nenhuma convenção vinculada.</p>{% endif %}
 </div>

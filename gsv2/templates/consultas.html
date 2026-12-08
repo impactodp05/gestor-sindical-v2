@@ -22,13 +22,13 @@
 <table>
 {% if tipo == 'beneficios' %}
 <thead><tr><th>Sindicato</th><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
-{% for x in linhas %}{% set b = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a>{% if x.v.identificacao %}<br><b>{{ x.v.identificacao }}</b>{% endif %}<br><span class="suave">até {{ x.v.vigencia_fim }}</span></td>
+{% for x in linhas %}{% set b = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a><br><b>{{ x.v.identificacao or 'Sem apelido' }}</b><br><span class="suave">{{ x.v.registro_mte }}<br>até {{ x.v.vigencia_fim }}</span></td>
 <td><b>{{ b.beneficio }}</b></td><td class="num">{{ 'R$ ' ~ b.valor if b.valor else 'Sem valor' }}</td>
 <td>{% if b.pago_pela_empresa %}<span class="selo">Pago pela empresa</span>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{% if b.carga_horaria %}<div class="suave">Carga horária: {{ b.carga_horaria }}</div>{% endif %}</td>
 <td>{% if b.clausula and b.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ b.clausula }}" target="clausulas">cl. {{ b.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% else %}
 <thead><tr><th>Sindicato</th><th>Contribuição</th><th>Devida por</th><th>Valor</th><th>Mês do desconto</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
-{% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a>{% if x.v.identificacao %}<br><b>{{ x.v.identificacao }}</b>{% endif %}<br><span class="suave">até {{ x.v.vigencia_fim }}</span></td>
+{% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a><br><b>{{ x.v.identificacao or 'Sem apelido' }}</b><br><span class="suave">{{ x.v.registro_mte }}<br>até {{ x.v.vigencia_fim }}</span></td>
 <td><b>{{ c.tipo }}</b></td><td>{{ c.devido_por|capitalize }}</td>
 <td class="num">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
 <td>{{ c.mes_desconto }}</td><td>{{ c.vencimento }}</td>

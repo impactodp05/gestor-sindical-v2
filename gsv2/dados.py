@@ -150,6 +150,8 @@ def do_formulario(form, base: dict) -> dict:
 
 def erros_da_convencao(dados: dict):
     erros = []
+    if not dados.get('identificacao'):
+        erros.append('Dê um apelido à CCT, por exemplo: Asseio, Interior ou Montadoras.')
     if not dados['nome_completo']:
         erros.append('Preencha o nome completo do sindicato.')
     for campo, rotulo in (('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência')):

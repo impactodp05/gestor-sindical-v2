@@ -25,7 +25,7 @@ O PDF é lido em memória e não é armazenado.
     python -m pytest
 
 ## Várias CCTs no mesmo sindicato
-Dê uma identificação a cada uma. Na renovação, repita o nome: a CCT vencida passa a "Substituída"
+Cada CCT tem um apelido obrigatório, mostrado junto do número de registro. Na renovação, repita o nome: a CCT vencida passa a "Substituída"
 e sai dos alertas e consultas.
 
 ## Limites atuais

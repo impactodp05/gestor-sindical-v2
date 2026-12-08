@@ -146,6 +146,7 @@ async def inicio(request):
         if v['situacao'] and v['situacao']['estado'] in alertas:
             alertas[v['situacao']['estado']].append({
                 'id': v['id'], 'apelido': apelidos[v['sindicato_id']], 'identificacao': v['identificacao'],
+                'registro': v['registro_mte'],
                 'fim': v['vigencia_fim'], 'texto': v['situacao']['texto']})
     for lista in alertas.values():
         lista.sort(key=lambda x: (d.data_iso(x['fim']), x['apelido']))
@@ -202,15 +203,20 @@ async def importar_cct(request):
     """Nova CCT de um sindicato já cadastrado."""
     with request.app.state.banco.conectar() as c:
         s = _sindicato(c, request.path_params['sid'])
+        usados = sorted({v['identificacao'] for v in _convencoes(c, s['id']) if v['identificacao']}, key=d.chave)
     if request.method == 'GET':
-        return pagina(request, 'cct_nova.html', s=s, menu='sindicatos')
+        return pagina(request, 'cct_nova.html', s=s, usados=usados, menu='sindicatos')
     form = await formulario(request)
+    apelido = d.limpar(form.get('identificacao'), 80)
     try:
+        if not apelido:
+            raise ValueError('Dê um apelido à CCT.')
         lido = await _ler_envio(request, form, s['cnpj'])
     except ValueError as e:
-        return pagina(request, 'cct_nova.html', 400, s=s, erro=str(e), menu='sindicatos')
+        return pagina(request, 'cct_nova.html', 400, s=s, usados=usados, apelido=apelido, erro=str(e),
+                      menu='sindicatos')
     rascunho = d.da_leitura(lido)
-    rascunho['identificacao'] = d.limpar(form.get('identificacao'), 80)
+    rascunho['identificacao'] = apelido
     rascunho['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     rascunho['sindicato_id'] = s['id']
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
@@ -232,9 +238,9 @@ def _gravar_convencao(c, sid, dados, cid=None):
     for outra in _convencoes(c, sid):
         if (outra['id'] != cid and d.chave(outra['identificacao']) == d.chave(dados.get('identificacao', ''))
                 and d.periodos_cruzam(outra, dados)):
-            nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem identificação'
+            nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem apelido'
             raise ValueError(f"Este sindicato já tem uma CCT {nome} de {outra['vigencia_inicio']} a "
-                             f"{outra['vigencia_fim']}. Preencha em Identificação um nome diferente para esta.")
+                             f"{outra['vigencia_fim']}. Use em Apelido da CCT um nome diferente para esta.")
     guardar = {k: v for k, v in dados.items() if k not in ('sindicato', 'sindicato_id', 'convencao_id')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
                dados['data_base'], d.data_iso(dados['vigencia_inicio']),
@@ -343,7 +349,10 @@ async def painel_convencao(request):
             coberto = coberto or d.chave('Plano de saúde e odontológico') in presentes
         if not coberto:
             ausentes.append(nome)
+    with request.app.state.banco.conectar() as c:
+        irmas = _convencoes(c, s['id'])
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
+                  irmas=irmas,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today()))
 
 
@@ -494,7 +503,7 @@ async def municipio(request):
             raise HTTPException(404, 'Município não encontrado.')
         convencoes = c.todos(
             'SELECT s.id AS sid, s.apelido, s.codigo_dominio, v.id AS cid, v.nome_completo, '
-            'v.vigencia_inicio, v.vigencia_fim, v.dados FROM convencao_municipio x '
+            'v.vigencia_inicio, v.vigencia_fim, v.registro_mte, v.dados FROM convencao_municipio x '
             'JOIN convencoes v ON v.id = x.convencao_id JOIN sindicatos s ON s.id = v.sindicato_id '
             'WHERE x.municipio_id = ? ORDER BY s.apelido, v.ordem DESC', (mid,))
     for v in convencoes:
@@ -528,7 +537,7 @@ async def consultas(request):
     item, nome, cidade = (d.chave(filtros[k]) for k in ('item', 'sindicato', 'municipio'))
     for v in atuais:
         s, dados = sindicatos[v['sindicato_id']], v['conteudo']
-        alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'], v['identificacao'])]
+        alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'], v['identificacao'], v['registro_mte'])]
         if nome and not any(nome in x for x in alvo):
             continue
         if cidade and not any(cidade in d.chave(x) for x in dados['municipios']):
@@ -570,6 +579,7 @@ async def sugestoes(request):
             coluna('SELECT apelido AS v FROM sindicatos')
         if campo in ('busca', 'sindicato'):
             coluna('SELECT nome_completo AS v FROM convencoes')
+            valores.extend(v['identificacao'] for v in _convencoes(c) if v['identificacao'])
         if campo == 'contrato':
             coluna('SELECT nome AS v FROM contratos')
         if campo == 'municipio':

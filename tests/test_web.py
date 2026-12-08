@@ -111,7 +111,7 @@ def novo_sindicato(n, codigo='99', apelido='EXEMPLO', cnpj=CNPJ):
     return caminho.rsplit('/', 1)[1]
 
 
-def enviar_cct(n, sid, identificacao=''):
+def enviar_cct(n, sid, identificacao='Asseio'):
     n.pedir(f'/sindicatos/{sid}/importar')
     return n.pedir(f'/sindicatos/{sid}/importar', {'identificacao': identificacao}, TEXTO_PDF)
 
@@ -143,7 +143,7 @@ def test_percurso_completo(servidor):
         assert 'nao-pode-ser-gravado' not in c.um('SELECT dados FROM rascunhos')['dados']
 
     formulario = [
-        ('acao', 'salvar'), ('nome_completo', 'SINDICATO CORRIGIDO'), ('registro_mte', 'XX000001/2026'),
+        ('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO CORRIGIDO'), ('registro_mte', 'XX000001/2026'),
         ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
         ('municipios', 'água preta/pe\nÁGUA PRETA/PE\nXexéu/PE'),
         ('f_funcao', 'Zelador'), ('f_cbo', '5141'), ('f_salario', '2.000,00'), ('f_clausula', '1'),
@@ -192,7 +192,7 @@ def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
     app, base = servidor
     n = logado(base)
     _, revisao, _ = enviar_cct(n, novo_sindicato(n, '7', 'CONSULTA'))
-    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
               ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
               ('municipios', 'Água Preta/PE'),
               ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '31,34'), ('b_pago_pela_empresa', ''),
@@ -238,7 +238,7 @@ def test_lista_do_ibge_incompleta_e_recusada():
 def cadastrar(n, vigencia_fim='31/12/2026'):
     sid = novo_sindicato(n, '7', 'SÃO JOÃO')
     _, revisao, _ = enviar_cct(n, sid)
-    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
               ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', vigencia_fim), ('data_base', '01/01'),
               ('municipios', 'Água Preta/PE'),
               ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.000,00'), ('f_clausula', '1'),
@@ -308,7 +308,7 @@ def test_termo_aditivo(servidor, monkeypatch):
     with app.state.banco.conectar() as c:
         assert 'nova redação' not in c.um('SELECT dados FROM convencoes')['dados']   # só após confirmar
 
-    campos = [('acao', 'salvar'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
               ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
               ('municipios', 'Água Preta/PE')]
     assert n.pedir(revisao, campos)[1] == f'/convencoes/{cid}'
@@ -371,6 +371,7 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
             ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
             ('b_observacao', ''), ('b_clausula', '')])
 
+    assert enviar_cct(n, sid, '')[0] == 400                       # apelido é obrigatório
     assert salvar('Interior', '01/01/2020', '31/12/2020', '100,00')[1].startswith('/convencoes/')
     assert salvar('Capital', '01/01/2020', '31/12/2020', '200,00')[1].startswith('/convencoes/')
     # mesmo nome no mesmo período confundiria as duas
@@ -379,9 +380,10 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     assert salvar('INTERIOR', '01/01/2021', '31/12/2099', '300,00')[1].startswith('/convencoes/')
 
     painel = n.pedir(f'/sindicatos/{sid}')[2]
-    assert 'Capital' in painel and painel.count('Substituída') == 1
+    assert 'Capital' in painel and 'Registro MTE' in painel
     inicio = n.pedir('/')[2]
     assert 'CCTs expiradas: 1' in inicio and 'EXEMPLO, Capital' in inicio
+    assert 'CCTs substituídas (1)' in painel
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
 

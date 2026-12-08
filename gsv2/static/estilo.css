@@ -93,3 +93,14 @@ details.alerta{border-bottom:0;padding:12px 16px}
 
 .marcar{display:flex;align-items:center;gap:.6rem}
 .marcar input{width:auto;min-height:0;margin:0;flex:none}
+
+h2.secao{margin:4px 0 14px}
+.ccts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px;margin-bottom:18px}
+.cct{margin:0;border-left:4px solid var(--latao);display:flex;flex-direction:column;gap:14px}
+.cct header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.cct h3{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.cct dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:0}
+.cct dt{color:var(--suave);font-size:.8rem}.cct dd{margin:0;font-weight:600}
+.cct .acoes{margin:auto 0 0}
+.ccts-abas{flex-wrap:wrap}.ccts-abas small{display:block;font-weight:400;opacity:.75}
+.linha-cct+.linha-cct{margin-top:8px;padding-top:8px;border-top:1px solid var(--linha)}

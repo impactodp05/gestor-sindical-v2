@@ -4,7 +4,7 @@
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 <form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo a CCT...">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <p><label for="ide">Identificação da CCT (para sindicatos com mais de uma)</label><input id="ide" name="identificacao" maxlength="80" placeholder="Exemplo: Interior, Montadoras, Limpeza urbana"></p>
+  <p><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ apelido }}" maxlength="80" list="usados" required placeholder="Exemplo: Asseio, Interior, Montadoras"><datalist id="usados">{% for u in usados %}<option value="{{ u }}">{% endfor %}</datalist></p>
   <p class="suave">Na renovação anual, repita o mesmo nome: a nova CCT substitui a vencida nos alertas e consultas.</p>
   <p><label for="pdf">CCT em PDF (com texto selecionável, até 15 MB)</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></p>
   <p class="suave">O PDF é lido e descartado. Ficam guardados os dados confirmados e o texto das cláusulas.</p>

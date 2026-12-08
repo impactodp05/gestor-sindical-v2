@@ -2,8 +2,13 @@
 {% block titulo %}{{ s.apelido }}{{ ', ' ~ dados.identificacao if dados.identificacao }} | Gestor Sindical{% endblock %}
 {% macro ref(n) %}{% if n and n.isdigit() %}<a href="/convencoes/{{ cct.id }}/clausulas?n={{ n }}" target="clausulas">cl. {{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
 {% block conteudo %}
+{% if irmas|length > 1 %}
+<nav class="abas ccts-abas" aria-label="CCTs deste sindicato">
+  {% for v in irmas %}<a href="/convencoes/{{ v.id }}" class="{{ 'ativo' if v.id == cct.id }}">{{ v.identificacao or 'Sem apelido' }}<small>{{ v.registro_mte or v.vigencia_inicio }}{{ ', substituída' if v.substituida }}</small></a>{% endfor %}
+</nav>
+{% endif %}
 <header class="capa">
-  <p class="apelido"><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a>{% if dados.identificacao %}, CCT {{ dados.identificacao }}{% endif %}</p>
+  <p class="apelido"><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a>, CCT {{ dados.identificacao or 'sem apelido' }}{% if dados.registro_mte %}, registro {{ dados.registro_mte }}{% endif %}</p>
   <h1>{{ dados.nome_completo }}</h1>
   <dl class="ficha">
     <div><dt>Código Domínio</dt><dd>{{ s.codigo_dominio }}</dd></div>
