@@ -844,6 +844,8 @@ async def consultas(request):
     p = request.query_params
     tipo = 'contribuicoes' if p.get('tipo') == 'contribuicoes' else 'beneficios'
     filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem', 'mes')}
+    uf = p.get('uf', '')
+    uf = uf if uf in d.UFS else ''
     with request.state.banco.conectar() as c:
         sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
         atuais = [v for v in _convencoes(c) if not v['substituida']]
@@ -858,7 +860,9 @@ async def consultas(request):
         alvo = [d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj'], v['nome_completo'], v['identificacao'], v['registro_mte'])]
         if nome and not any(nome in x for x in alvo):
             continue
-        if cidade and not any(cidade in d.chave(x) for x in dados['municipios']):
+        # UF e município olham a base territorial; juntos, o município precisa ser daquela UF.
+        base = [x for x in dados['municipios'] if not uf or x.upper().endswith('/' + uf)]
+        if (uf and not base) or (cidade and not any(cidade in d.chave(x) for x in base)):
             continue
         for r in dados[tipo]:
             texto = r['beneficio'] if tipo == 'beneficios' else r['tipo']
@@ -876,7 +880,7 @@ async def consultas(request):
                     continue
             linhas.append({'s': s, 'v': v, 'r': r})
     linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
-    return pagina(request, 'consultas.html', tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
+    return pagina(request, 'consultas.html', uf=uf, ufs=d.UFS, tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
                   menu='consultas', meses=d.MESES_FILTRO, **filtros)
 
 

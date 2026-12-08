@@ -11,6 +11,7 @@
   <div><label for="it">{{ 'Benefício' if tipo == 'beneficios' else 'Tipo de contribuição' }}</label>
     <select id="it" name="item"><option value="">Todos</option>{% for n in opcoes %}<option value="{{ n }}" {{ 'selected' if n == item }}>{{ n }}</option>{% endfor %}</select></div>
   <div><label for="sd">Sindicato</label><input id="sd" data-sugerir="sindicato" name="sindicato" value="{{ sindicato }}" placeholder="Apelido, código, CNPJ ou nome"></div>
+  <div><label for="uf">UF</label><select id="uf" name="uf"><option value="">Todas</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select></div>
   <div><label for="mu">Município</label><input id="mu" data-sugerir="cidade" name="municipio" value="{{ municipio }}"></div>
   {% if tipo == 'contribuicoes' %}<div><label for="qm">Devida por</label><select id="qm" name="quem"><option value="">Todos</option><option value="empregado" {{ 'selected' if quem == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if quem == 'empresa' }}>Empresa</option></select></div>
   <div><label for="ms">Mês da contribuição</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index|string }}>{{ m }}</option>{% endfor %}<option value="sem" {{ 'selected' if mes == 'sem' }}>Sem mês identificado</option></select></div>{% endif %}

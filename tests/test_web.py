@@ -247,6 +247,9 @@ def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
     html = n.pedir('/consultas?item=alimentacao&municipio=agua+preta')[2]
     assert 'até 20%' in html and '190 horas ou 12x36' in html and '1 resultado' in html
     assert '0 resultado' in n.pedir('/consultas?municipio=recife')[2]
+    assert '1 resultado' in n.pedir('/consultas?item=alimentacao&uf=PE')[2]
+    assert '0 resultado' in n.pedir('/consultas?item=alimentacao&uf=SP')[2]
+    assert '0 resultado' in n.pedir('/consultas?uf=SP&municipio=agua+preta')[2]
     assert 'PATRONAL' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
     assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&quem=empregado')[2]
     assert '1 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=sem')[2]
