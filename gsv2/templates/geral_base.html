@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Administração geral | Gestor Sindical{% endblock %}
+{% block corpo %}
+<div class="casca">
+  <nav class="lateral">
+    <div class="marca">Gestor Sindical<small>Administração geral</small></div>
+    <a href="/geral" class="{{ 'ativo' if menu == 'empresas' }}">Empresas</a>
+    <a href="/geral/senha" class="{{ 'ativo' if menu == 'senha' }}">Minha senha</a>
+    <form class="saida" method="post" action="/geral/sair">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ geral.usuario }}</span> <button class="pequeno">Sair</button>
+    </form>
+  </nav>
+  <main>
+    {% if aviso_ok %}<div class="mensagem" role="status">{{ aviso_ok }}</div>{% endif %}
+    {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

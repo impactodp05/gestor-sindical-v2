@@ -1,0 +1,32 @@
+{% extends "geral_base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Empresas</h1><p>Cada empresa tem banco de dados, administrador e usuários próprios.</p></div></div>
+<div class="cartao rolagem">
+{% if empresas %}<table><thead><tr><th>Empresa</th><th>CNPJ</th><th>Situação</th><th></th></tr></thead><tbody>
+{% for e in empresas %}<tr><td><b>{{ e.nome }}</b></td><td class="num">{{ e.cnpj_formatado }}</td>
+<td><span class="selo {{ 'vigente' if e.ativa else 'vencida' }}">{{ 'Ativa' if e.ativa else 'Inativa' }}</span></td>
+<td><div class="acoes fim"><a class="botao secundario pequeno" href="/geral/empresas/{{ e.id }}">Editar</a></div></td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="vazio">Nenhuma empresa cadastrada. Preencha o formulário abaixo.</div>{% endif %}
+</div>
+<form class="cartao" method="post" autocomplete="off"><h2>Nova empresa</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="n">Nome da empresa</label><input id="n" name="nome" value="{{ valores.nome }}" required maxlength="120"></div>
+    <div><label for="c">CNPJ</label><input id="c" name="cnpj" value="{{ valores.cnpj }}" required maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
+    <div><label for="u">Usuário do administrador da empresa</label><input id="u" name="usuario" value="{{ valores.usuario }}" required autocomplete="off"></div>
+    <div><label for="s1">Senha inicial (10 caracteres ou mais)</label><input id="s1" name="senha" type="password" required autocomplete="new-password"></div>
+    <div><label for="s2">Repita a senha</label><input id="s2" name="repetida" type="password" required autocomplete="new-password"></div>
+  </div>
+  <p class="suave">A empresa começa vazia. O administrador dela cadastra os próprios usuários.</p>
+  <button>Cadastrar empresa</button>
+</form>
+<form class="cartao" method="post" action="/geral/copia"><h2>Cópia do cadastro de empresas</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p>Contém a lista de empresas e o administrador geral. Os dados de cada empresa são copiados por ela mesma, em Cópia de segurança.</p>
+  <button class="secundario">Baixar cópia do cadastro</button>
+</form>
+{% if historico %}<div class="cartao rolagem"><h2>Últimas ações</h2>
+<table><thead><tr><th>Quando (UTC)</th><th>Usuário</th><th>Ação</th><th>Empresa</th></tr></thead><tbody>
+{% for x in historico %}<tr><td class="num">{{ x.quando[:16].replace('T', ' ') }}</td><td>{{ x.usuario }}</td><td>{{ x.acao }}</td><td>{{ x.alvo }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% endblock %}

@@ -8,10 +8,23 @@ Requer Python 3.12 ou mais novo. Na pasta do projeto:
     pip install -r requirements.txt
     python -m scripts.rodar_local
 
-Abra http://localhost:8000. Na primeira vez o terminal pede usuário e senha.
-Os dados ficam no arquivo `gsv2.db`. A cada início o sistema copia esse arquivo para `backups/`
-(mantém as 30 cópias mais recentes). O administrador também baixa uma cópia em "Cópia de segurança";
-guarde-a fora do computador. A cópia contém as senhas codificadas.
+Abra http://localhost:8000. Na primeira vez o terminal pede o acesso do **administrador geral** e o
+nome e CNPJ da primeira empresa (os dados que já existirem passam a ser dela).
+
+Arquivos de dados: `central.db` (empresas e administrador geral), `gsv2.db` (primeira empresa) e
+`empresas/<cnpj>.db` (as demais). A cada início o sistema copia todos para `backups/` (mantém as 30
+cópias mais recentes de cada). Cada administrador baixa a cópia da própria empresa em "Cópia de
+segurança" e o administrador geral baixa a do cadastro. Guarde fora do computador; as cópias contêm
+senhas codificadas.
+
+## Empresas e acesso
+- Cada empresa tem banco de dados, administrador e usuários próprios. Sindicatos, CCTs, contratos e
+  configurações não são compartilhados.
+- Entrada das empresas: primeiro o CNPJ, depois usuário e senha. A tela não informa se um CNPJ existe.
+- Administração geral (http://localhost:8000/geral/entrar): cadastra empresas, altera nome e CNPJ,
+  inativa (sem apagar dados) e define senha nova para o administrador de uma empresa. Não abre os
+  dados das empresas.
+- Esqueceu a senha geral: `python -m scripts.rodar_local --nova-senha-geral`.
 
 ## O que faz
 Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). CCT importada de PDF
@@ -19,7 +32,8 @@ Cadastro do sindicato separado das CCTs (um sindicato pode ter várias). CCT imp
 Módulo de municípios (importação do IBGE e vínculo automático) e consulta de benefícios e contribuições.
 
 ## Atualizar sem perder dados
-Pare o servidor, copie `gsv2.db` como backup, substitua os arquivos do projeto e rode de novo.
+Pare o servidor, copie `gsv2.db`, `central.db` e a pasta `empresas` como backup, substitua os arquivos
+do projeto e rode de novo.
 O PDF é lido em memória e não é armazenado.
 
 ## Testes
@@ -62,14 +76,18 @@ e sai dos alertas e consultas.
 ## Limites atuais
 - Relatórios são exportados em CSV (abre no Excel) ou impressos em PDF pelo navegador.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.
-- Um único administrador (o primeiro usuário), que cadastra os demais com leitura ou edição. Se ele
-  esquecer a senha, não há recuperação pela tela.
+- Um administrador por empresa (o primeiro usuário), que cadastra os demais com leitura ou edição.
+  Se ele esquecer a senha, o administrador geral define uma nova.
+- Empresas não podem ser excluídas, apenas inativadas.
 - Exclusão é definitiva (com confirmação); contratos também podem ser inativados.
 - Termo aditivo: conferido com um único PDF real (SIEMACO SP 2025); outros modelos podem exigir ajuste. Não há como desfazer um aditivo salvo. O PPR não é lido como benefício.
 - PostgreSQL: testado somente no CI; ainda não há banco publicado.
 - CNPJ alfanumérico ainda não é aceito.
 
 ## Publicação
-`render.yaml` descreve um serviço novo. Não publicar nem criar banco sem aprovação do titular
+`render.yaml` descreve um serviço novo. `DATABASE_URL` aponta para o banco central; ao cadastrar uma
+empresa o sistema cria nele um banco `gsv2_emp_<cnpj>`, então o usuário do banco precisa poder criar
+bancos. `ADMIN_USUARIO` e `ADMIN_SENHA` são do administrador geral, usados só no primeiro início.
+Não publicar nem criar banco sem aprovação do titular
 e sem conferir os limites dos planos gratuitos.
 Não versionar PDFs, senhas ou o arquivo do banco.

@@ -15,6 +15,7 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      # Administrador geral (cadastra as empresas); usado só no primeiro início.
       - key: ADMIN_USUARIO
         sync: false
       - key: ADMIN_SENHA

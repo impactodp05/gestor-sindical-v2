@@ -1,0 +1,23 @@
+{% extends "geral_base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>{{ empresa.nome }}</h1><p><a href="/geral">Voltar para Empresas</a></p></div></div>
+<form class="cartao" method="post"><h2>Cadastro</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="n">Nome da empresa</label><input id="n" name="nome" value="{{ empresa.nome }}" required maxlength="120"></div>
+    <div><label for="c">CNPJ</label><input id="c" name="cnpj" value="{{ empresa.cnpj }}" required maxlength="18"></div>
+    <div><label for="a">Situação</label><select id="a" name="ativa"><option value="1" {{ 'selected' if empresa.ativa }}>Ativa</option><option value="0" {{ 'selected' if not empresa.ativa }}>Inativa (ninguém da empresa entra)</option></select></div>
+  </div>
+  <p class="suave">Inativar bloqueia o acesso e mantém todos os dados. Se mudar o CNPJ, avise os usuários: é ele que se digita para entrar.</p>
+  <button>Salvar</button>
+</form>
+<form class="cartao" method="post" autocomplete="off"><h2>Senha nova para o administrador da empresa</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="senha">
+  <div class="grade">
+    <div><label for="ad">Administrador</label><select id="ad" name="admin">{% for a in admins %}<option value="{{ a.id }}">{{ a.usuario }}</option>{% endfor %}</select></div>
+    <div><label for="s1">Senha nova (10 caracteres ou mais)</label><input id="s1" name="senha" type="password" required autocomplete="new-password"></div>
+    <div><label for="s2">Repita a senha</label><input id="s2" name="repetida" type="password" required autocomplete="new-password"></div>
+  </div>
+  <button>Definir senha</button>
+</form>
+{% endblock %}

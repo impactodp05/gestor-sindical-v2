@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Administração geral | Gestor Sindical{% endblock %}
+{% block corpo %}
+<main class="acesso">
+  <form method="post">
+    <h1>Administração geral</h1>
+    <p>Cadastro das empresas do grupo.</p>
+    {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label for="u">Usuário</label><input id="u" name="usuario" required autocomplete="username" autofocus></div>
+    <div><label for="s">Senha</label><input id="s" name="senha" type="password" required autocomplete="current-password"></div>
+    <button>Entrar</button>
+    <p class="suave"><a href="/entrar">Voltar para o acesso das empresas</a></p>
+  </form>
+</main>
+{% endblock %}

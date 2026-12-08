@@ -6,9 +6,9 @@
     <h1>Gestor Sindical</h1>
     {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div><label for="u">Usuário</label><input id="u" name="usuario" required autocomplete="username"></div>
-    <div><label for="s">Senha</label><input id="s" name="senha" type="password" required autocomplete="current-password"></div>
-    <button>Entrar</button>
+    <div><label for="c">CNPJ da empresa</label><input id="c" name="cnpj" required inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" value="{{ cnpj }}" autofocus></div>
+    <button>Continuar</button>
+    <p class="suave"><a href="/geral/entrar">Administração geral</a></p>
   </form>
 </main>
 {% endblock %}
