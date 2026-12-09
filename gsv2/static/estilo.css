@@ -168,3 +168,11 @@ small{font-size:.875rem}
 #contrib-t [name=c_valor]{min-width:95px}
 #contrib-t [name=c_percentual]{min-width:70px}
 #contrib-t [name=c_tipo]{min-width:160px}
+.selo.item-novo{background:var(--verde-fundo);color:var(--verde)}
+.antes{display:block;margin-top:.3rem;color:var(--suave)}
+.linha-novo>td:first-child,details.linha-novo{box-shadow:inset 4px 0 0 var(--verde)}
+.linha-alterado>td:first-child,details.linha-alterado{box-shadow:inset 4px 0 0 var(--ambar)}
+details.linha-saiu,.linha-saiu>td:first-child{box-shadow:inset 4px 0 0 var(--vermelho)}
+details.linha-novo,details.linha-alterado,details.linha-saiu{padding-left:12px}
+tr.linha-novo>td:first-child,tr.linha-alterado>td:first-child,tr.linha-saiu>td:first-child{padding-left:10px}
+table.resumo{max-width:34rem}

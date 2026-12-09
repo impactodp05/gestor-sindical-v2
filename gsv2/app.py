@@ -6,6 +6,7 @@ import secrets
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from urllib.parse import urlencode
 
 from starlette.applications import Starlette
@@ -23,6 +24,7 @@ from gsv2 import aditivo as adt
 from gsv2 import aparencia as apa
 from gsv2 import backup as bkp
 from gsv2 import busca
+from gsv2 import comparar as cmp
 from gsv2 import config
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
@@ -49,6 +51,18 @@ modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
 def agora() -> str:
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def data_hora(quando: str) -> str:
+    """Horário de Brasília; o servidor na internet trabalha em horário universal."""
+    try:
+        momento = datetime.fromisoformat(quando).astimezone(ZoneInfo('America/Sao_Paulo'))
+    except (ValueError, ZoneInfoNotFoundError):
+        return quando
+    return momento.strftime('%d/%m/%Y %H:%M')
+
+
+modelos.env.filters['data_hora'] = data_hora
 
 
 def registrar(c, request, acao, alvo=''):
@@ -367,12 +381,171 @@ async def importar_cct(request):
 
 
 def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False, manual=False):
+    atualizacao = None
     with request.state.banco.conectar() as c:
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
         padrao = config.carregar(c)['beneficios']
+        if dados.get('substitui') and not editando:
+            linha, antiga = _convencao(c, dados['substitui'])
+            inicio = d.data_iso(dados['vigencia_inicio'])
+            mover = dados.get('mover_contratos')
+            if mover is None:       # só vem marcado se a nova já começou
+                mover = '' < inicio <= date.today().isoformat()
+            atualizacao = {'id': linha['id'], 'antiga': antiga, 'dif': cmp.comparar(antiga, dados),
+                           'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover}
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
                   erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge,
-                  sugestao=sugestao, manual=manual)
+                  sugestao=sugestao, manual=manual, atualizacao=atualizacao)
+
+
+# ---------------------------------------------------------------- atualização de CCT
+def _contratos_da_cct(c, cid):
+    return c.todos('SELECT k.id, k.nome, k.ativo FROM contratos k JOIN contrato_convencao x '
+                   'ON x.contrato_id = k.id WHERE x.convencao_id = ? ORDER BY k.nome', (cid,))
+
+
+def _atualizada_por(c, cid, sid):
+    return next((v for v in _convencoes(c, sid) if d.anterior_de(v) == cid), None)
+
+
+def _pode_atualizar(c, cid):
+    """CCT que será atualizada; recusa se já houver uma mais nova no lugar dela."""
+    linha, dados = _convencao(c, cid)
+    atual = next(v for v in _convencoes(c, linha['sindicato_id']) if v['id'] == linha['id'])
+    if atual['substituida'] or _atualizada_por(c, linha['id'], linha['sindicato_id']):
+        raise HTTPException(400, 'Esta CCT já tem uma mais nova. Abra a mais nova para atualizar.')
+    return linha, dados
+
+
+def _conferir_atualizacao(c, dados):
+    """Regras antes de gravar a CCT que atualiza outra."""
+    linha, antiga = _pode_atualizar(c, dados['substitui'])
+    if d.data_iso(dados['vigencia_inicio']) <= d.data_iso(linha['vigencia_inicio']):
+        raise ValueError(f"A nova CCT precisa começar depois de {linha['vigencia_inicio']}, início da anterior. "
+                         'Para corrigir a atual, use “Editar dados”.')
+    return linha, antiga
+
+
+def _salvar_atualizacao(c, request, sid, dados):
+    linha, antiga = _conferir_atualizacao(c, dados)
+    diferencas = cmp.comparar(antiga, dados)
+    contratos = _contratos_da_cct(c, linha['id']) if dados.get('mover_contratos') else []
+    dados['atualizacao'] = {'anterior_id': linha['id'], 'quando': agora(),
+                            'usuario': request.state.usuario['usuario'],
+                            'contratos': [k['nome'] for k in contratos],
+                            'resumo': cmp.para_historico(diferencas)}
+    nova = _gravar_convencao(c, sid, dados)
+    for k in contratos:
+        for tabela in ('contrato_convencao', 'contrato_municipio_cct'):
+            c.executar(f'UPDATE {tabela} SET convencao_id = ? WHERE contrato_id = ? AND convencao_id = ?',
+                       (nova, k['id'], linha['id']))
+    registrar(c, request, 'Atualizou CCT', f'{nome_da_cct(c, sid, dados)}: {cmp.contagem(diferencas)}')
+    for k in contratos:
+        registrar(c, request, 'Passou contrato para a CCT nova', k['nome'])
+    return nova
+
+
+def _base_da_atualizacao(s, linha, antiga):
+    return {'substitui': linha['id'], 'sindicato_id': s['id'], 'identificacao': antiga.get('identificacao', ''),
+            'sindicato': {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}}
+
+
+@protegido
+async def atualizar_cct(request):
+    """Lê o PDF da nova CCT para atualizar uma já cadastrada."""
+    with request.state.banco.conectar() as c:
+        linha, antiga = _pode_atualizar(c, request.path_params['cid'])
+        s = _sindicato(c, linha['sindicato_id'])
+
+    def tela(status=200, erro='', apelido=''):
+        return pagina(request, 'cct_atualizar.html', status, s=s, cct=linha, antiga=antiga, erro=erro,
+                      apelido=apelido, menu='sindicatos')
+
+    if request.method == 'GET':
+        return tela()
+    form = await formulario(request)
+    apelido = antiga.get('identificacao') or d.limpar(form.get('identificacao'), 80)
+    try:
+        if not apelido:
+            raise ValueError('Dê um apelido à CCT.')
+        lido = await _ler_envio(request, form, s['cnpj'])
+        if lido['registro_mte'] and lido['registro_mte'] == linha['registro_mte']:
+            raise ValueError('Este PDF é da própria CCT atual (mesmo registro no MTE). Envie o da nova.')
+    except ValueError as e:
+        return tela(400, str(e), apelido)
+    rascunho = {**d.da_leitura(lido), **_base_da_atualizacao(s, linha, antiga), 'identificacao': apelido}
+    return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
+
+
+@protegido
+async def atualizar_cct_manual(request):
+    """Atualização sem PDF: parte dos dados da CCT anterior para a pessoa alterar."""
+    banco = request.state.banco
+    with banco.conectar() as c:
+        linha, antiga = _pode_atualizar(c, request.path_params['cid'])
+        s = _sindicato(c, linha['sindicato_id'])
+    base = {'nome_completo': antiga['nome_completo'], 'data_base': antiga['data_base'],
+            'categoria': antiga.get('categoria', ''), 'registro_mte': '', 'vigencia_inicio': '',
+            'vigencia_fim': '', 'clausulas': [], 'partes': [], 'avisos': [],
+            **{k: antiga.get(k, []) for k in ('municipios', 'funcoes', 'beneficios', 'contribuicoes')},
+            **_base_da_atualizacao(s, linha, antiga)}
+    acao = f"/convencoes/{linha['id']}/atualizar/manual"
+    if request.method == 'GET':
+        return _tela_revisao(request, base, acao, manual=True)
+    form = await formulario(request)
+    dados = d.do_formulario(form, base)
+    dados['identificacao'] = antiga.get('identificacao') or dados['identificacao']
+    dados['mover_contratos'] = form.get('mover_contratos') == 'sim'
+    erros = d.erros_da_convencao(dados)
+    if not erros:
+        try:
+            with banco.conectar() as c:
+                cid = _salvar_atualizacao(c, request, s['id'], dados)
+            request.session['ok'] = 'CCT atualizada. A anterior continua guardada.'
+            return ir(f'/convencoes/{cid}')
+        except ValueError as e:
+            erros = [str(e)]
+    return _tela_revisao(request, dados, acao, erros=erros, status=400, manual=True)
+
+
+@protegido
+async def comparar_cct(request):
+    """A CCT ao lado da anterior: a que ela atualizou ou, sem registro, a de mesmo apelido."""
+    with request.state.banco.conectar() as c:
+        linha, dados = _convencao(c, request.path_params['cid'])
+        s = _sindicato(c, linha['sindicato_id'])
+        anterior = _anterior(c, linha, dados)
+        if not anterior:
+            raise HTTPException(404, 'Não há CCT anterior para comparar.')
+        antes_linha, antes = _convencao(c, anterior)
+    return pagina(request, 'comparar.html', s=s, cct=linha, dados=dados, antes=antes, antes_linha=antes_linha,
+                  dif=cmp.comparar(antes, dados), menu='sindicatos')
+
+
+def _anterior(c, linha, dados):
+    irmas = _convencoes(c, linha['sindicato_id'])
+    registrada = (dados.get('atualizacao') or {}).get('anterior_id')
+    if any(v['id'] == registrada for v in irmas):
+        return registrada
+    inicio, apelido = d.data_iso(linha['vigencia_inicio']), d.chave(dados.get('identificacao', ''))
+    antes = [v for v in irmas if v['id'] != linha['id'] and d.chave(v['identificacao']) == apelido
+             and d.data_iso(v['vigencia_inicio']) < inicio]
+    return max(antes, key=lambda v: (d.data_iso(v['vigencia_inicio']), v['id']))['id'] if antes else None
+
+
+def _historico_da_cct(c, cid, dados):
+    """Atualizações que levaram até esta CCT, da mais recente para a mais antiga."""
+    passos, vistas = [], {cid}
+    while dados.get('atualizacao'):
+        passo = dados['atualizacao']
+        linha = c.um('SELECT * FROM convencoes WHERE id = ?', (passo.get('anterior_id') or 0,))
+        passos.append({**passo, 'cct_id': cid, 'vigencia': f"{dados['vigencia_inicio']} a {dados['vigencia_fim']}",
+                       'anterior': linha})
+        if not linha or linha['id'] in vistas:
+            break
+        cid, dados = linha['id'], json.loads(linha['dados'])
+        vistas.add(cid)
+    return passos
 
 
 @protegido
@@ -410,13 +583,17 @@ def _gravar_convencao(c, sid, dados, cid=None):
     if registro and c.um('SELECT id FROM convencoes WHERE sindicato_id = ? AND registro_mte = ? AND id <> ?',
                          (sid, registro, cid or 0)):
         raise ValueError(f'A CCT de registro {registro} já está cadastrada para este sindicato.')
+    anterior = (dados.get('atualizacao') or {}).get('anterior_id')
     for outra in _convencoes(c, sid):
+        # A atualizada e a que a atualizou podem ter períodos que se cruzam.
+        if outra['id'] == anterior or (cid and d.anterior_de(outra) == cid):
+            continue
         if (outra['id'] != cid and d.chave(outra['identificacao']) == d.chave(dados.get('identificacao', ''))
                 and d.periodos_cruzam(outra, dados)):
             nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem apelido'
             raise ValueError(f"Este sindicato já tem uma CCT {nome} de {outra['vigencia_inicio']} a "
                              f"{outra['vigencia_fim']}. Use em Apelido da CCT um nome diferente para esta.")
-    guardar = {k: v for k, v in dados.items() if k not in ('sindicato', 'sindicato_id', 'convencao_id')}
+    guardar = {k: v for k, v in dados.items() if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
                dados['data_base'], d.data_iso(dados['vigencia_inicio']),
                json.dumps(guardar, ensure_ascii=False), d.busca_da_convencao(dados))
@@ -454,6 +631,9 @@ async def revisao(request):
         request.session['ok'] = 'Leitura descartada. Nada foi gravado.'
         return ir('/')
     dados = d.do_formulario(form, rascunho)
+    if rascunho.get('substitui'):
+        dados['identificacao'] = rascunho['identificacao'] or dados['identificacao']
+        dados['mover_contratos'] = form.get('mover_contratos') == 'sim'
     erros = d.erros_da_convencao(dados)
     if not erros:
         try:
@@ -463,9 +643,14 @@ async def revisao(request):
                 if not c.um('SELECT id FROM sindicatos WHERE id = ?', (sid,)) or \
                         (cid and not c.um('SELECT id FROM convencoes WHERE id = ?', (cid,))):
                     raise ValueError('O cadastro foi excluído enquanto você revisava. Descarte esta leitura.')
-                acao = 'Aplicou termo aditivo' if cid else 'Cadastrou CCT'
-                cid = _gravar_convencao(c, sid, dados, cid)
-                registrar(c, request, acao, nome_da_cct(c, sid, dados))
+                if rascunho.get('substitui'):
+                    if not c.um('SELECT id FROM convencoes WHERE id = ?', (rascunho['substitui'],)):
+                        raise ValueError('A CCT anterior foi excluída enquanto você revisava. Descarte esta leitura.')
+                    cid = _salvar_atualizacao(c, request, sid, dados)
+                else:
+                    acao = 'Aplicou termo aditivo' if cid else 'Cadastrou CCT'
+                    cid = _gravar_convencao(c, sid, dados, cid)
+                    registrar(c, request, acao, nome_da_cct(c, sid, dados))
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
             request.session['ok'] = 'CCT salva. O PDF não foi armazenado.'
             return ir(f'/convencoes/{cid}')
@@ -534,8 +719,13 @@ async def painel_convencao(request):
         irmas = _convencoes(c, s['id'])
         usam = c.todos('SELECT k.nome, k.ativo FROM contratos k JOIN contrato_convencao x ON x.contrato_id = k.id '
                        'WHERE x.convencao_id = ? ORDER BY k.nome', (linha['id'],))
+        historico = _historico_da_cct(c, linha['id'], dados)
+        anterior = _anterior(c, linha, dados)
+    nova = next((v for v in irmas if d.anterior_de(v) == linha['id']), None)
+    substituida = next(v['substituida'] for v in irmas if v['id'] == linha['id'])
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
-                  irmas=irmas, usam=usam,
+                  irmas=irmas, usam=usam, historico_cct=historico, anterior=anterior, nova=nova,
+                  substituida=substituida,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today(),
                                       cfg['alerta_dias']))
 
@@ -940,6 +1130,13 @@ def _excluir_convencao(c, cid):
     c.executar('DELETE FROM contrato_convencao WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencao_municipio WHERE convencao_id = ?', (cid,))
     c.executar('DELETE FROM convencoes WHERE id = ?', (cid,))
+    # Quem atualizou a CCT excluída guarda o histórico, mas deixa de apontar para ela.
+    for v in c.todos('SELECT id, dados FROM convencoes'):
+        dados = json.loads(v['dados'])
+        if (dados.get('atualizacao') or {}).get('anterior_id') == cid:
+            dados['atualizacao']['anterior_id'] = None
+            c.executar('UPDATE convencoes SET dados = ? WHERE id = ?',
+                       (json.dumps(dados, ensure_ascii=False), v['id']))
 
 
 @protegido
@@ -1469,10 +1666,7 @@ async def historico(request):
     if alvo:
         lista = [x for x in lista if any(alvo in d.chave(x[k]) for k in ('usuario', 'acao', 'alvo'))][:500]
     for x in lista:
-        try:
-            x['quando'] = datetime.fromisoformat(x['quando']).astimezone().strftime('%d/%m/%Y %H:%M')
-        except ValueError:
-            pass
+        x['quando'] = data_hora(x['quando'])
     return pagina(request, 'historico.html', lista=lista, q=q, menu='historico')
 
 
@@ -1856,6 +2050,9 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/convencoes/{cid:int}', painel_convencao),
         Route('/revisao/{token}', revisao, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/editar', editar, methods=['GET', 'POST']),
+        Route('/convencoes/{cid:int}/atualizar', atualizar_cct, methods=['GET', 'POST']),
+        Route('/convencoes/{cid:int}/atualizar/manual', atualizar_cct_manual, methods=['GET', 'POST']),
+        Route('/convencoes/{cid:int}/comparar', comparar_cct),
         Route('/convencoes/{cid:int}/clausulas', clausulas),
         Route('/contratos', contratos),
         Route('/contratos/novo', contrato, methods=['GET', 'POST']),

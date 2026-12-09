@@ -1099,3 +1099,126 @@ def test_cct_aparece_so_pelo_apelido_nas_buscas_e_listas():
     assert nomes == {1: 'Asseio (NORTE)', 2: 'asseio (SUL)'}
     nomes = d.nomes_das_ccts([cct(1, 1, 'Asseio', 'A1'), cct(2, 1, 'Asseio', 'A2')], {1: 'NORTE'})
     assert nomes == {1: 'Asseio, registro A1', 2: 'Asseio, registro A2'}
+
+
+def test_comparacao_de_cct():
+    from gsv2 import comparar as cmp
+    antiga = {'nome_completo': 'S', 'vigencia_inicio': '01/01/2025', 'municipios': ['RECIFE/PE', 'OLINDA/PE'],
+              'beneficios': [{'beneficio': 'Cesta básica', 'valor': '100,00', 'clausula': '3'},
+                             {'beneficio': 'Seguro', 'valor': '10,00'}],
+              'contribuicoes': [{'tipo': 'NEGOCIAL', 'devido_por': 'empregado', 'mes_desconto': 'maio'}],
+              'funcoes': [{'funcao': 'Zelador', 'salario': '2.000,00'}],
+              'clausulas': [{'numero': 1, 'titulo': 'FÉRIAS', 'texto': 'trinta dias corridos de férias'},
+                            {'numero': 2, 'titulo': 'UNIFORME', 'texto': 'a empresa fornece dois uniformes por ano'},
+                            {'numero': 3, 'titulo': 'TRANSPORTE', 'texto': 'vale conforme a lei'}]}
+    nova = {**antiga, 'vigencia_inicio': '01/01/2026', 'municipios': ['Recife/PE', 'CARPINA/PE'],
+            'beneficios': [{'beneficio': 'CESTA BÁSICA', 'valor': '105,00', 'clausula': '9'},
+                           {'beneficio': 'Creche', 'valor': '200,00'}],
+            'contribuicoes': [{'tipo': 'Negocial', 'devido_por': 'empregado', 'mes_desconto': 'Maio'}],
+            'clausulas': [{'numero': 1, 'titulo': 'FÉRIAS', 'texto': 'Trinta dias  corridos de férias'},
+                          {'numero': 2, 'titulo': 'FARDAMENTO', 'texto': 'a empresa fornece três uniformes por ano'},
+                          {'numero': 3, 'titulo': 'TELETRABALHO', 'texto': 'regras do trabalho remoto'}]}
+    r = cmp.comparar(antiga, nova)
+    b = r['beneficios']
+    assert [x['nome'] for x in b['novos']] == ['Creche'] and [x['nome'] for x in b['removidos']] == ['Seguro']
+    assert b['alterados'][0]['campos'] == [{'rotulo': 'Valor', 'antes': '100,00', 'depois': '105,00',
+                                            'variacao': '+5,00%'}]
+    assert not r['contribuicoes']['alterados'] and not r['contribuicoes']['novos']
+    assert r['municipios'] == {'novos': ['CARPINA/PE'], 'removidos': ['OLINDA/PE']}
+    k = r['clausulas']
+    assert [m['estado'] for m in k['marcas']] == ['', 'alterado', 'novo']        # título reescrito é a mesma
+    assert [x['titulo'] for x in k['removidos']] == ['TRANSPORTE']
+    assert cmp.comparar(antiga, {**nova, 'clausulas': []})['clausulas'] is None
+
+
+def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+              ('registro_mte', 'XX000001/2025'), ('vigencia_inicio', '01/01/2025'),
+              ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+              ('b_beneficio', 'PAF'), ('b_valor', '50,00'), ('b_pago_pela_empresa', 'sim'),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1'),
+              ('b_beneficio', 'Seguro de vida'), ('b_valor', '9,00'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '')]
+    antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
+    n.pedir('/contratos/novo')
+    assert n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', antiga)])[0] == 200
+    with app.state.banco_de_teste.conectar() as c:
+        contrato = c.um('SELECT contrato_id FROM contrato_convencao WHERE convencao_id = ?', (int(antiga),))
+    assert contrato
+
+    pagina = n.pedir(f'/convencoes/{antiga}')[2]
+    assert f'/convencoes/{antiga}/atualizar' in pagina and 'Comparar com a anterior' not in pagina
+    n.pedir(f'/convencoes/{antiga}/atualizar')
+    _, revisao, tela = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
+    assert revisao.startswith('/revisao/')
+    assert 'item-novo' in tela and 'Seguro de vida' in tela and 'Valor antes: 50,00' in tela
+    assert 'Contrato A' in tela and 'readonly' in tela
+
+    def confirmar(inicio):
+        n.pedir(revisao)
+        return n.pedir(revisao, [
+            ('acao', 'salvar'), ('identificacao', 'outro nome'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+            ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', inicio), ('vigencia_fim', '31/12/2099'),
+            ('data_base', '01/01'), ('municipios', 'Recife/PE'), ('b_beneficio', 'PAF'), ('b_valor', '55,00'),
+            ('b_pago_pela_empresa', 'sim'), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+            ('b_observacao', ''), ('b_clausula', '1'), ('mover_contratos', 'sim')])
+
+    assert 'precisa começar depois' in confirmar('01/01/2025')[2]
+    _, caminho, tela = confirmar('01/01/2026')          # períodos se cruzam, mas é uma atualização
+    nova = caminho.rsplit('/', 1)[1]
+    assert caminho.startswith('/convencoes/') and nova != antiga
+    assert 'Histórico de atualizações' in tela and 'Seguro de vida' in tela and 'de 50,00 para 55,00' in tela
+    assert 'CCT Asseio' in tela                                          # o apelido não muda
+    with app.state.banco_de_teste.conectar() as c:
+        usadas = c.todos('SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?',
+                         (contrato['contrato_id'],))
+        assert [x['convencao_id'] for x in usadas] == [int(nova)]
+        assert c.um("SELECT COUNT(*) AS n FROM historico WHERE acao = 'Atualizou CCT'")['n'] == 1
+
+    comparacao = n.pedir(f'/convencoes/{nova}/comparar')[2]
+    assert '+10,00%' in comparacao and 'Seguro de vida' in comparacao
+    velha = n.pedir(f'/convencoes/{antiga}')[2]
+    assert 'Esta CCT foi atualizada' in velha and f'/convencoes/{antiga}/atualizar' not in velha
+    assert n.pedir(f'/convencoes/{antiga}/atualizar')[0] == 400
+    assert 'CCTs substituídas (1)' in n.pedir(f'/sindicatos/{sid}')[2]
+    # editar a anterior não esbarra no cruzamento de períodos
+    n.pedir(f'/convencoes/{antiga}/editar')
+    assert n.pedir(f'/convencoes/{antiga}/editar', campos[1:])[1] == f'/convencoes/{antiga}'
+
+    # excluir a anterior mantém o histórico gravado
+    n.pedir(f'/convencoes/{antiga}/excluir')
+    n.pedir(f'/convencoes/{antiga}/excluir', {'confirmacao': 'EXCLUIR'})
+    depois = n.pedir(f'/convencoes/{nova}')[2]
+    assert 'Histórico de atualizações' in depois and 'A CCT anterior foi excluída' in depois
+
+
+def test_atualizar_cct_manualmente_e_somente_quem_edita(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    linha = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+             ('registro_mte', ''), ('vigencia_inicio', '01/01/2025'), ('vigencia_fim', '31/12/2025'),
+             ('data_base', '01/01'), ('municipios', 'Recife/PE'), ('f_funcao', 'Zelador'), ('f_cbo', ''),
+             ('f_salario', '2.000,00'), ('f_clausula', '')]
+    antiga = n.pedir(revisao, linha)[1].rsplit('/', 1)[1]
+    caminho = f'/convencoes/{antiga}/atualizar/manual'
+    tela = n.pedir(caminho)[2]
+    assert 'Zelador' in tela and 'Os campos vêm da CCT anterior' in tela
+    dados_novos = [(k, {'vigencia_inicio': '01/01/2026', 'vigencia_fim': '31/12/2026',
+                        'f_salario': '2.100,00'}.get(k, v)) for k, v in linha[1:]]
+    _, destino, tela = n.pedir(caminho, dados_novos)
+    assert destino.startswith('/convencoes/') and 'de 2.000,00 para 2.100,00' in tela
+
+    n.pedir('/usuarios')
+    n.pedir('/usuarios', {'nome': 'leitor', 'senha': SENHA, 'repetida': SENHA, 'permissao': 'leitura'})
+    leitor, resposta = entrar_como(base, 'leitor', SENHA)
+    assert resposta[1] == '/'
+    nova = destino.rsplit('/', 1)[1]
+    assert leitor.pedir(f'/convencoes/{nova}/comparar')[0] == 200
+    assert leitor.pedir(f'/convencoes/{nova}/atualizar')[0] == 403
+    assert 'Atualizar CCT' not in leitor.pedir(f'/convencoes/{nova}')[2]

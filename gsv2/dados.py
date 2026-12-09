@@ -252,16 +252,24 @@ def periodos_cruzam(a: dict, b: dict) -> bool:
     return bool(ai and af and bi and bf and ai <= bf and bi <= af)
 
 
+def anterior_de(v):
+    """Número da CCT que esta atualizou, quando criada pelo botão Atualizar CCT."""
+    return (v.get('conteudo', {}).get('atualizacao') or {}).get('anterior_id')
+
+
 def substituidas(convencoes, hoje: date) -> set:
-    """CCTs vencidas que já têm sucessora: mesmo sindicato, mesma identificação e
-    início posterior. As demais continuam valendo para alertas e consultas."""
+    """CCTs vencidas que já têm sucessora (mesmo sindicato, mesma identificação e início
+    posterior) e as atualizadas por outra que já começou. As demais continuam valendo
+    para alertas e consultas."""
     inicios = {}
     for v in convencoes:
         grupo = (v['sindicato_id'], chave(v['identificacao']))
         inicios[grupo] = max(inicios.get(grupo, ''), data_iso(v['vigencia_inicio']))
-    return {v['id'] for v in convencoes
-            if '' < data_iso(v['vigencia_fim']) < hoje.isoformat()
-            and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
+    vencidas = {v['id'] for v in convencoes
+                if '' < data_iso(v['vigencia_fim']) < hoje.isoformat()
+                and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
+    atualizadas = {anterior_de(v) for v in convencoes if data_iso(v['vigencia_inicio']) <= hoje.isoformat()}
+    return vencidas | (atualizadas - {None})
 
 
 def nomes_das_ccts(convencoes, sindicatos) -> dict:

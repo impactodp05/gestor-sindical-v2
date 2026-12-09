@@ -1,12 +1,17 @@
 {% extends "base.html" %}
 {% macro clausula(n) %}{% if n and not editando %}cl. {{ n }}{% else %}{{ n }}{% endif %}{% endmacro %}
-{% macro linha_funcao(f) %}
-<tr><td><input name="f_funcao" value="{{ f.funcao }}" aria-label="Função"></td><td><input name="f_cbo" value="{{ f.cbo }}" aria-label="CBO" size="7"></td>
+{% macro destaque(m, genero='o') %}{% if m and m.estado %}<span class="selo {{ 'item-novo' if m.estado == 'novo' else 'conferir' }}">{{ ('Nov' if m.estado == 'novo' else 'Alterad') ~ genero }}</span>
+{% for x in m.campos %}<small class="antes">{{ x.rotulo }} antes: {{ x.antes }}{{ ' (' ~ x.variacao ~ ')' if x.variacao }}</small>{% endfor %}{% endif %}{% endmacro %}
+{% macro saiu(secao) %}{% if secao and secao.removidos %}<div class="mensagem atencao">Estavam na anterior e não aparecem na nova (confira se a leitura não deixou de encontrar):
+<ul>{% for x in secao.removidos %}<li><b>{{ x.nome }}</b>{% if x.detalhes %}: {{ x.detalhes }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}{% endmacro %}
+{% macro antes_do_campo(campo) %}{% if atualizacao and campo in atualizacao.dif.gerais %}<small class="antes">Anterior: {{ atualizacao.dif.gerais[campo].antes }}</small>{% endif %}{% endmacro %}
+{% macro linha_funcao(f, m=none) %}
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="f_funcao" value="{{ f.funcao }}" aria-label="Função">{{ destaque(m, 'a') }}</td><td><input name="f_cbo" value="{{ f.cbo }}" aria-label="CBO" size="7"></td>
 <td><input name="f_salario" value="{{ f.salario }}" aria-label="Salário" size="10"></td><td><input name="f_clausula" value="{{ f.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
-{% macro linha_beneficio(b) %}
-<tr><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}</td>
+{% macro linha_beneficio(b, m=none) %}
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}</td>
 <td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
 <td><select name="b_pago_pela_empresa" aria-label="Pago pela empresa"><option value="">Não informado</option><option value="sim" {{ 'selected' if b.pago_pela_empresa == 'sim' }}>Empresa</option></select></td>
 <td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Desconto do empregado"></td>
@@ -31,24 +36,40 @@
 <option value="14" data-texto="{{ TEXTO_DO_MES[13] }}" {{ 'selected' if 14 in marcados and 13 not in marcados }}>2ª parcela</option>
 <option value="13,14" {{ 'selected' if 13 in marcados and 14 in marcados }}>1ª e 2ª parcelas</option>
 </select></div>{% endmacro %}
-{% macro linha_contribuicao(c) %}
-<tr><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}</td>
+{% macro linha_contribuicao(c, m=none) %}
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}{{ destaque(m, 'a') }}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
 <td><input name="c_valor" value="{{ c.valor }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual }}" aria-label="Percentual" size="4"></td>
 <td>{{ seletor_de_meses(c.mes_desconto or '') }}</td><td>{{ seletor_do_decimo(c.mes_desconto or '') }}</td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
-{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Cadastrar CCT' if manual else 'Revisão da CCT' }}</span>{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Atualizar CCT' if atualizacao else 'Cadastrar CCT' if manual else 'Revisão da CCT' }}</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div>
-  <h1>{{ 'Editar dados' if editando else 'Cadastrar CCT sem PDF' if manual else 'Revise antes de salvar' }}</h1>
+  <h1>{{ 'Editar dados' if editando else 'Atualizar CCT sem PDF' if atualizacao and manual else 'Cadastrar CCT sem PDF' if manual else 'Revise antes de salvar' }}</h1>
   <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
 </div></div>
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
 {% for a in dados.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
 {% if sugestao %}<div class="mensagem atencao">Sugeri o desconto e a carga horária do vale a partir das cláusulas salvas. Confira e salve para gravar.</div>{% endif %}
 {% if fora_do_ibge %}<div class="mensagem atencao">Não conferem com a base do IBGE: {{ fora_do_ibge|join(', ') }}. Corrija a grafia e a UF, se for o caso.</div>{% endif %}
+{% set dif = atualizacao.dif if atualizacao else none %}
+{% if atualizacao %}
+<section class="cartao"><h2>Atualização da CCT {{ atualizacao.antiga.identificacao }}</h2>
+  <p>Anterior: {{ atualizacao.antiga.vigencia_inicio }} a {{ atualizacao.antiga.vigencia_fim }}{{ ', registro ' ~ atualizacao.antiga.registro_mte if atualizacao.antiga.registro_mte }}. Ela continua guardada para comparação.</p>
+  {% if manual %}<p class="suave">Os campos vêm da CCT anterior. Altere o que mudou e informe a nova vigência.</p>
+  {% else %}
+  <table class="resumo"><thead><tr><th>O que mudou na leitura</th><th>Novos</th><th>Alterados</th><th>Saíram</th></tr></thead><tbody>
+  {% for nome, rotulo in [('clausulas', 'Cláusulas'), ('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
+    {% if dif[nome] %}<tr><td>{{ rotulo }}</td><td class="num">{{ dif[nome].novos|length }}</td><td class="num">{{ dif[nome].alterados|length }}</td><td class="num">{{ dif[nome].removidos|length }}</td></tr>
+    {% else %}<tr><td>{{ rotulo }}</td><td colspan="3" class="suave">Sem texto na anterior para comparar</td></tr>{% endif %}
+  {% endfor %}
+  </tbody></table>
+  <p class="suave">Os destaques se referem ao que foi lido. Correções feitas aqui entram no histórico ao salvar.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if not dados.nome_completo and dados.partes %}
 <div class="mensagem atencao">Partes encontradas na CCT: {% for p in dados.partes %}{{ p.nome }} (CNPJ {{ p.cnpj }}){{ '; ' if not loop.last }}{% endfor %}</div>
 {% endif %}
@@ -56,40 +77,53 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <section class="cartao"><h2>Identificação</h2>
     <div class="grade">
-      <div class="larga"><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ dados.identificacao }}" maxlength="80" placeholder="Exemplo: Asseio, Interior, Montadoras"></div>
-      <div class="larga"><label for="nome">Nome completo do sindicato</label><input id="nome" name="nome_completo" value="{{ dados.nome_completo }}"></div>
-      <div><label for="reg">Registro no MTE</label><input id="reg" name="registro_mte" value="{{ dados.registro_mte }}"></div>
-      <div><label for="vi">Início da vigência</label><input id="vi" name="vigencia_inicio" value="{{ dados.vigencia_inicio }}" placeholder="dd/mm/aaaa"></div>
-      <div><label for="vf">Fim da vigência</label><input id="vf" name="vigencia_fim" value="{{ dados.vigencia_fim }}" placeholder="dd/mm/aaaa"></div>
-      <div><label for="db">Data-base</label><input id="db" name="data_base" value="{{ dados.data_base }}" placeholder="dd/mm"></div>
-      <div class="larga"><label for="mun">Base territorial ({{ dados.municipios|length }} município(s), um por linha)</label><textarea id="mun" name="municipios">{{ dados.municipios|join('\n') }}</textarea></div>
+      <div class="larga"><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ dados.identificacao }}" maxlength="80" {{ 'readonly' if atualizacao and atualizacao.antiga.identificacao }} placeholder="Exemplo: Asseio, Interior, Montadoras"></div>
+      <div class="larga"><label for="nome">Nome completo do sindicato</label><input id="nome" name="nome_completo" value="{{ dados.nome_completo }}">{{ antes_do_campo("nome_completo") }}</div>
+      <div><label for="reg">Registro no MTE</label><input id="reg" name="registro_mte" value="{{ dados.registro_mte }}">{{ antes_do_campo("registro_mte") }}</div>
+      <div><label for="vi">Início da vigência</label><input id="vi" name="vigencia_inicio" value="{{ dados.vigencia_inicio }}" placeholder="dd/mm/aaaa">{{ antes_do_campo("vigencia_inicio") }}</div>
+      <div><label for="vf">Fim da vigência</label><input id="vf" name="vigencia_fim" value="{{ dados.vigencia_fim }}" placeholder="dd/mm/aaaa">{{ antes_do_campo("vigencia_fim") }}</div>
+      <div><label for="db">Data-base</label><input id="db" name="data_base" value="{{ dados.data_base }}" placeholder="dd/mm">{{ antes_do_campo("data_base") }}</div>
+      <div class="larga"><label for="mun">Base territorial ({{ dados.municipios|length }} município(s), um por linha)</label><textarea id="mun" name="municipios">{{ dados.municipios|join('\n') }}</textarea>
+        {% if dif and dif.municipios.novos %}<small class="antes"><span class="selo item-novo">Novos</span> {{ dif.municipios.novos|join(', ') }}</small>{% endif %}
+        {% if dif and dif.municipios.removidos %}<small class="antes"><span class="selo vencida">Saíram</span> {{ dif.municipios.removidos|join(', ') }}</small>{% endif %}</div>
     </div>
   </section>
   <section class="cartao editor"><h2>Benefícios</h2>
+    {{ saiu(dif.beneficios if dif else none) }}
     <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>Custeio</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
-    <tbody>{% for b in dados.beneficios %}{{ linha_beneficio(b) }}{% endfor %}</tbody></table></div>
+    <tbody>{% for b in dados.beneficios %}{{ linha_beneficio(b, dif.beneficios.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
     <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>
     <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
   </section>
   <section class="cartao editor"><h2>Contribuições</h2>
+    {{ saiu(dif.contribuicoes if dif else none) }}
     <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th>Valor (R$)</th><th>%</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
-    <tbody>{% for c in dados.contribuicoes %}{{ linha_contribuicao(c) }}{% endfor %}</tbody></table></div>
+    <tbody>{% for c in dados.contribuicoes %}{{ linha_contribuicao(c, dif.contribuicoes.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="contrib-t">Adicionar contribuição</button></p>
   </section>
-  <details class="cartao editor recolhivel" {{ 'open' if manual }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
+  <details class="cartao editor recolhivel" {{ 'open' if manual or (dif and (dif.funcoes.novos or dif.funcoes.alterados or dif.funcoes.removidos)) }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
+    {{ saiu(dif.funcoes if dif else none) }}
     <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th></th></tr></thead>
-    <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f) }}{% endfor %}</tbody></table></div>
+    <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f, dif.funcoes.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="funcoes-t-modelo">{{ linha_funcao({}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="funcoes-t">Adicionar função</button></p>
   </details>
   {% if dados.clausulas %}<section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
-    {% for x in dados.clausulas %}<details><summary>{{ x.numero }}. {{ x.titulo }}</summary><p class="texto">{{ x.texto }}</p></details>{% endfor %}
+    {% for x in dados.clausulas %}{% set m = dif.clausulas.marcas[loop.index0] if dif and dif.clausulas else none %}<details class="{{ 'linha-' ~ m.estado if m and m.estado }}"><summary>{{ x.numero }}. {{ x.titulo }}{% if m and m.estado %} <span class="selo {{ 'item-novo' if m.estado == 'novo' else 'conferir' }}">{{ 'Nova' if m.estado == 'novo' else 'Alterada' }}</span>{% endif %}</summary><p class="texto">{{ x.texto }}</p>
+      {% if m and m.antes %}<details><summary class="suave">Redação anterior ({{ m.antes.numero }}. {{ m.antes.titulo }})</summary><p class="texto suave">{{ m.antes.texto }}</p></details>{% endif %}</details>{% endfor %}
+    {% if dif and dif.clausulas and dif.clausulas.removidos %}<h3>Cláusulas que saíram</h3>
+    {% for x in dif.clausulas.removidos %}<details class="linha-saiu"><summary>{{ x.numero }}. {{ x.titulo }} <span class="selo vencida">Saiu</span></summary><p class="texto suave">{{ x.texto }}</p></details>{% endfor %}{% endif %}
+  </section>{% endif %}
+  {% if atualizacao and atualizacao.contratos %}<section class="cartao"><h2>Contratos que usam a CCT anterior</h2>
+    <p>{% for k in atualizacao.contratos %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span> {% endfor %}</p>
+    <label class="marcar"><input type="checkbox" name="mover_contratos" value="sim" {{ 'checked' if atualizacao.mover }}> Passar estes contratos para a nova CCT ao salvar</label>
+    <p class="suave">Se a nova vigência ainda não começou, deixe desmarcado e passe os contratos depois.</p>
   </section>{% endif %}
   <div class="barra">
-    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>
-    {% if manual %}<a class="botao secundario" href="{{ acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
+    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar atualização' if atualizacao else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>
+    {% if manual %}<a class="botao secundario" href="{{ '/convencoes/' ~ atualizacao.id if atualizacao else acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
   </div>
 </form>
 {% endblock %}

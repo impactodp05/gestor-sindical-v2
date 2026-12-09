@@ -1,0 +1,20 @@
+{% macro alteracoes(r) %}
+{% if r.gerais %}<h3>Identificação e vigência</h3><ul>{% for x in r.gerais %}<li>{{ x.rotulo }}: {{ x.antes }} passou a {{ x.depois }}</li>{% endfor %}</ul>{% endif %}
+{% for nome, titulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
+  {% set s = r[nome] %}
+  {% if s.novos or s.alterados or s.removidos %}<h3>{{ titulo }}</h3><ul>
+    {% for x in s.novos %}<li><span class="selo item-novo">Entrou</span> <b>{{ x.nome }}</b>{% if x.detalhes %}: {{ x.detalhes }}{% endif %}</li>{% endfor %}
+    {% for x in s.alterados %}<li><span class="selo conferir">Mudou</span> <b>{{ x.nome }}</b>: {% for c in x.campos %}{{ c.rotulo|lower }} de {{ c.antes }} para {{ c.depois }}{{ ' (' ~ c.variacao ~ ')' if c.variacao }}{{ '; ' if not loop.last }}{% endfor %}</li>{% endfor %}
+    {% for x in s.removidos %}<li><span class="selo vencida">Saiu</span> <b>{{ x.nome }}</b>{% if x.detalhes %}: {{ x.detalhes }}{% endif %}</li>{% endfor %}
+  </ul>{% endif %}
+{% endfor %}
+{% if r.municipios.novos or r.municipios.removidos %}<h3>Base territorial</h3><ul>
+  {% if r.municipios.novos %}<li><span class="selo item-novo">Entrou</span> {{ r.municipios.novos|join(', ') }}</li>{% endif %}
+  {% if r.municipios.removidos %}<li><span class="selo vencida">Saiu</span> {{ r.municipios.removidos|join(', ') }}</li>{% endif %}
+</ul>{% endif %}
+{% if r.clausulas and (r.clausulas.novos or r.clausulas.alterados or r.clausulas.removidos) %}<h3>Cláusulas</h3><ul>
+  {% for t in r.clausulas.novos %}<li><span class="selo item-novo">Entrou</span> {{ t }}</li>{% endfor %}
+  {% for t in r.clausulas.alterados %}<li><span class="selo conferir">Mudou</span> {{ t }}</li>{% endfor %}
+  {% for t in r.clausulas.removidos %}<li><span class="selo vencida">Saiu</span> {{ t }}</li>{% endfor %}
+</ul>{% endif %}
+{% endmacro %}

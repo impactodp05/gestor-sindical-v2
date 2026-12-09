@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Comparação de CCT | Gestor Sindical{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a><a href="/convencoes/{{ cct.id }}">CCT {{ dados.identificacao or 'sem apelido' }}</a><span>Comparação</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Comparação com a anterior</h1>
+  <p><a href="/convencoes/{{ antes_linha.id }}">Anterior: {{ antes_linha.vigencia_inicio }} a {{ antes_linha.vigencia_fim }}</a>. <a href="/convencoes/{{ cct.id }}">Atual: {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</a>.</p></div></div>
+<p class="suave">Compara o que está gravado agora nas duas. Itens iguais não aparecem.</p>
+{% if dif.gerais %}<section class="cartao rolagem"><h2>Identificação e vigência</h2>
+  <table><thead><tr><th>Campo</th><th>Anterior</th><th>Atual</th></tr></thead><tbody>
+  {% for x in dif.gerais.values() %}<tr><td>{{ x.rotulo }}</td><td>{{ x.antes }}</td><td><b>{{ x.depois }}</b></td></tr>{% endfor %}
+  </tbody></table></section>{% endif %}
+{% for nome, titulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
+{% set x = dif[nome] %}
+<section class="cartao rolagem"><h2>{{ titulo }}</h2>
+  {% if x.novos or x.alterados or x.removidos %}
+  <table><thead><tr><th>Item</th><th>Situação</th><th>O quê</th><th>Anterior</th><th>Atual</th><th>Variação</th></tr></thead><tbody>
+  {% for i in x.alterados %}{% for c in i.campos %}<tr class="linha-alterado"><td><b>{{ i.nome }}</b></td><td><span class="selo conferir">Mudou</span></td><td>{{ c.rotulo }}</td><td>{{ c.antes }}</td><td><b>{{ c.depois }}</b></td><td class="num">{{ c.variacao }}</td></tr>{% endfor %}{% endfor %}
+  {% for i in x.novos %}<tr class="linha-novo"><td><b>{{ i.nome }}</b></td><td><span class="selo item-novo">Entrou</span></td><td></td><td></td><td>{{ i.detalhes }}</td><td></td></tr>{% endfor %}
+  {% for i in x.removidos %}<tr class="linha-saiu"><td><b>{{ i.nome }}</b></td><td><span class="selo vencida">Saiu</span></td><td></td><td>{{ i.detalhes }}</td><td></td><td></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="suave">Sem mudanças.</p>{% endif %}
+</section>
+{% endfor %}
+<section class="cartao"><h2>Base territorial</h2>
+  {% if dif.municipios.novos %}<p><span class="selo item-novo">Entrou</span> {{ dif.municipios.novos|join(', ') }}</p>{% endif %}
+  {% if dif.municipios.removidos %}<p><span class="selo vencida">Saiu</span> {{ dif.municipios.removidos|join(', ') }}</p>{% endif %}
+  {% if not dif.municipios.novos and not dif.municipios.removidos %}<p class="suave">Sem mudanças.</p>{% endif %}
+</section>
+<section class="cartao"><h2>Cláusulas</h2>
+  {% set k = dif.clausulas %}
+  {% if not k %}<p class="suave">Uma das duas foi cadastrada sem PDF, então não há textos para comparar.</p>
+  {% else %}
+    {% for x in k.novos %}<details class="linha-novo"><summary><span class="selo item-novo">Nova</span> {{ x.numero }}. {{ x.titulo }}</summary><p class="texto">{{ x.texto }}</p></details>{% endfor %}
+    {% for x in k.alterados %}<details class="linha-alterado"><summary><span class="selo conferir">Alterada</span> {{ x.numero }}. {{ x.titulo }}</summary>
+      <h3>Atual</h3><p class="texto">{{ x.texto }}</p><h3>Anterior ({{ x.antes.numero }}. {{ x.antes.titulo }})</h3><p class="texto suave">{{ x.antes.texto }}</p></details>{% endfor %}
+    {% for x in k.removidos %}<details class="linha-saiu"><summary><span class="selo vencida">Saiu</span> {{ x.numero }}. {{ x.titulo }}</summary><p class="texto suave">{{ x.texto }}</p></details>{% endfor %}
+    {% if not k.novos and not k.alterados and not k.removidos %}<p class="suave">Sem mudanças.</p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

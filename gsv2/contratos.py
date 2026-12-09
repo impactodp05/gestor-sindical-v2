@@ -1,13 +1,22 @@
 """Vínculo entre contratos e a CCT específica que cada um segue."""
 from datetime import date
 
-from gsv2.dados import chave, data_iso, situacao
+from gsv2.dados import anterior_de, chave, data_iso, situacao
 
 
 def sucessora(cct, convencoes):
     """CCT mais nova, de mesmo sindicato e apelido, que substituiu a informada."""
     if not cct['substituida']:
         return None
+    atual, vistas = cct, {cct['id']}
+    while True:                       # atualizações registradas valem mais que o apelido
+        proxima = next((v for v in convencoes if anterior_de(v) == atual['id'] and v['id'] not in vistas), None)
+        if not proxima:
+            break
+        atual = proxima
+        vistas.add(atual['id'])
+    if atual is not cct:
+        return atual
     grupo = [v for v in convencoes if v['sindicato_id'] == cct['sindicato_id']
              and chave(v['identificacao']) == chave(cct['identificacao'])]
     return max(grupo, key=lambda v: (data_iso(v['vigencia_inicio']), v['id']))
