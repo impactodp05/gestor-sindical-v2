@@ -133,7 +133,7 @@ document.addEventListener('change', e => {
   const nomes = [...parcela.options].filter(o => o.dataset.texto);
   const decimo = parcela.hidden ? [] : nomes.filter(o => parcela.value.split(',').includes(o.value)).map(o => o.dataset.texto);
   linha.querySelector('.meses input[type=hidden]').value = [...doAno, ...decimo].join(', ');
-  linha.querySelector('.meses summary').textContent = doAno.join(', ') || 'Selecionar meses';
+  linha.querySelector('.meses summary').textContent = doAno.join(', ') || 'Escolher';
 });
 
 // Voltar: usa o histórico do navegador, menos quando a tela anterior era um formulário já concluído.

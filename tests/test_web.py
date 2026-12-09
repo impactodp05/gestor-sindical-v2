@@ -1753,3 +1753,29 @@ def test_beneficio_por_dia_ou_mes_e_data_limite(servidor):
     rel = n.pedir('/relatorios?tipo=beneficios')[2]
     assert '<th>Valor por</th>' in rel and '<td>Dia</td>' in rel
     assert dados.periodicidade_lida('25,00 por dia trabalhado') == 'dia' and dados.periodicidade_lida('valor mensal') == 'mes'
+
+
+def test_contribuicao_informa_desconto_de_filiados(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, html = enviar_cct(n, sid, 'Asseio')
+    assert 'name="c_filiados"' in html
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('c_tipo', 'Negocial'), ('c_devido_por', 'empregado'), ('c_filiados', 'sim'), ('c_valor', '30'),
+                      ('c_percentual', ''), ('c_teto', ''), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', ''),
+                      ('c_tipo', 'Assistencial'), ('c_devido_por', 'empregado'), ('c_filiados', 'talvez'),
+                      ('c_valor', '10'), ('c_percentual', ''), ('c_teto', ''), ('c_mes_desconto', ''), ('c_vencimento', ''),
+                      ('c_clausula', '')])
+    with app.state.banco_de_teste.conectar() as c:
+        gravadas = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['contribuicoes']
+    assert [x['filiados'] for x in gravadas] == ['sim', '']
+    cct = primeira_cct(app)
+    tela = n.pedir(f'/convencoes/{cct}')[2]
+    assert '<th>Desconta de filiados</th>' in tela and '<td>Sim</td>' in tela and '<td>Não informado</td>' in tela
+    assert '<option value="sim" selected>' in n.pedir(f'/convencoes/{cct}/editar')[2]
+    rel = n.pedir('/relatorios?tipo=contribuicoes')[2]
+    assert '<th>Desconta de filiados</th>' in rel
+    assert '<th>Desconta de filiados</th>' in n.pedir('/consultas?tipo=contribuicoes')[2]

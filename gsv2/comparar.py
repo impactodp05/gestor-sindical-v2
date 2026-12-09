@@ -17,7 +17,7 @@ SECOES = {
         ('data_limite', 'Pagamento até'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
     'contribuicoes': {'nome': 'tipo', 'chave': ('tipo', 'devido_por'), 'campos': (
-        ('valor', 'Valor'), ('percentual', 'Percentual'), ('teto', 'Teto do desconto'), ('mes_desconto', 'Mês do desconto'),
+        ('filiados', 'Desconta de filiados'), ('valor', 'Valor'), ('percentual', 'Percentual'), ('teto', 'Teto do desconto'), ('mes_desconto', 'Mês do desconto'),
         ('vencimento', 'Vencimento'))},
     'funcoes': {'nome': 'funcao', 'chave': ('funcao',), 'campos': (('salario', 'Salário'), ('cbo', 'CBO'))},
 }
@@ -46,6 +46,8 @@ def _igual(campo, a, b):
 def _mostrar(campo, valor):
     if campo == 'percentual' and valor:
         return com_pct(valor)
+    if campo == 'filiados':
+        return {'sim': 'Sim', 'nao': 'Não'}.get(valor, 'Não informado')
     if campo == 'periodicidade':
         return {'dia': 'Dia', 'mes': 'Mês'}.get(valor, 'Não informado')
     return str(valor or '') or 'Não informado'

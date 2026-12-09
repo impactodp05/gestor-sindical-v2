@@ -16,7 +16,9 @@ CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
 CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'data_limite', 'pago_pela_empresa',
                     'parcela_empregado', 'carga_horaria', 'observacao', 'clausula')
 PERIODICIDADES = {'dia': 'por dia', 'mes': 'por mês'}
-CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
+# Contribuição: o desconto vale também para os empregados filiados ao sindicato?
+FILIADOS = {'sim': 'Sim', 'nao': 'Não'}
+CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'filiados', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
 
 
 def chave(texto: str) -> str:
@@ -286,6 +288,7 @@ def do_formulario(form, base: dict) -> dict:
     for b in dados['beneficios']:
         b['periodicidade'] = b['periodicidade'] if b['periodicidade'] in PERIODICIDADES else ''
     for c in dados['contribuicoes']:
+        c['filiados'] = c['filiados'] if c['filiados'] in FILIADOS else ''
         if sem_teto:
             del c['teto']
         else:

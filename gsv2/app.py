@@ -50,6 +50,7 @@ modelos.env.filters['pct'] = d.com_pct
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
+modelos.env.globals['FILIADOS'] = d.FILIADOS
 modelos.env.filters['meses_do_ano'] = d.meses_do_ano
 modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 

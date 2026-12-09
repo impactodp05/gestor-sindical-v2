@@ -32,9 +32,9 @@
 <td>{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
 <td>{% if b.clausula and b.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ b.clausula }}" target="clausulas">cl. {{ b.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% else %}
-<thead><tr><th>CCT</th><th>Contribuição</th><th>Devida por</th><th>Valor</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
+<thead><tr><th>CCT</th><th>Contribuição</th><th>Devida por</th><th>Desconta de filiados</th><th>Valor</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
 {% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}"><b>{{ x.v.identificacao or 'Sem apelido (' ~ x.s.apelido ~ ')' }}</b></a></td>
-<td><b>{{ c.tipo }}</b></td><td>{{ c.devido_por|capitalize }}</td>
+<td><b>{{ c.tipo }}</b></td><td>{{ c.devido_por|capitalize }}</td><td>{{ FILIADOS.get(c.filiados, '') }}</td>
 <td class="num valor">{% set vt = c|valor_e_teto %}{% if c.percentual %}{{ c.percentual|pct }}{% if vt[0] %}<br>R$ {{ vt[0] }}{% endif %}{% elif vt[0] %}R$ {{ vt[0] }}{% endif %}{% if vt[1] %}<br><span class="suave">teto R$ {{ vt[1] }}</span>{% endif %}{% if not (c.percentual or vt[0] or vt[1]) %}Não informado{% endif %}</td>
 <td>{{ c.mes_desconto|meses_do_ano }}</td><td>{{ c.mes_desconto|decimo_terceiro }}</td><td>{{ c.vencimento }}</td>
 <td>{% if c.clausula and c.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ c.clausula }}" target="clausulas">cl. {{ c.clausula }}</a>{% endif %}</td></tr>{% endfor %}
