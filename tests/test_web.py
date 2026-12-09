@@ -1592,7 +1592,7 @@ def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
     n.pedir('/contratos')
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT convencao_id FROM contrato_convencao')['convencao_id'] == int(nova)
-        h = c.um("SELECT usuario, alvo FROM historico WHERE acao LIKE '%início da vigência'")
+        h = c.um('SELECT usuario, alvo FROM historico WHERE acao LIKE ?', ('%início da vigência',))
         assert h['usuario'] == 'sistema' and h['alvo'] == 'Contrato A'
         dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
     assert dados_['atualizacao']['mover_ao_iniciar'] is False and dados_['atualizacao']['contratos'] == ['Contrato A']
