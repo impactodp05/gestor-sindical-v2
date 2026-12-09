@@ -1369,3 +1369,14 @@ def test_cadastra_e_exclui_posto_no_contrato(servidor):
     n.pedir(exclusao, [('posto', str(postos[0]['id'])), ('confirmar', '1')])
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT COUNT(*) AS n FROM contrato_posto')['n'] == 0
+
+
+def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
+    app, base = servidor
+    n = logado(base)
+    pagina = n.pedir('/')[2]
+    assert 'Versão 2' not in pagina and 'logo-empresa' not in pagina
+    with app.state.banco_de_teste.conectar() as c:
+        aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\n123').decode())
+        aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
+    assert 'src="/logo"' in n.pedir('/')[2]
