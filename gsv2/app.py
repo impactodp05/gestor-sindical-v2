@@ -1596,12 +1596,41 @@ async def postos(request):
                          if v['id'] in marcadas or not v['substituida']),
                         key=lambda o: (not o['no_contrato'], d.chave(apelidos[o['v']['sindicato_id']]),
                                        d.chave(o['v']['identificacao'])))
+    # Já vem marcada a CCT que for a única para algum município; havendo mais de uma, o usuário escolhe.
+    unicas = {p['outras'][0]['id'] for p in lista if len(p['outras']) == 1}
+    a_escolher = sorted({f"{p['municipio']}/{p['uf']}" for p in lista if len(p['outras']) > 1
+                         and not unicas & {v['id'] for v in p['outras']}}, key=d.chave)
     so_fora = request.query_params.get('ver') == 'fora'
     visiveis = [p for p in lista if not so_fora or not p['do_contrato']]
     return pagina(request, 'postos.html', status, k=k, lista=lista, resumo=resumo, erro=erro,
                   visiveis=visiveis, so_fora=so_fora,
                   apelidos=apelidos, sugeridas=sugeridas, sem_vinculo=sem_vinculo, indicados=indicados,
-                  opcoes=opcoes, menu='contratos')
+                  opcoes=opcoes, unicas=unicas, a_escolher=a_escolher, menu='contratos')
+
+
+@protegido
+async def vincular_ccts(request):
+    """Inclui no contrato CCTs cadastradas depois dele que cobrem municípios com posto."""
+    banco, kid = request.state.banco, request.path_params['cid']
+    form = await formulario(request)
+    pedidas = {int(v) for v in form.getlist('cct') if str(v).isdigit()}
+    volta = f'/contratos/{kid}/postos'
+    with banco.conectar() as c:
+        k = _contrato(c, kid)
+        _, _, sugeridas, _ = _postos_do_contrato(c, kid)
+        novas = {x['v']['id']: x['v'] for x in sugeridas if x['v']['id'] in pedidas}
+        if not novas:
+            request.session['ok'] = 'Nada foi alterado: marque pelo menos uma CCT.'
+            return ir(volta)
+        marcadas = {x['convencao_id'] for x in c.todos(
+            'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (kid,))}
+        manter = [x['sindicato_id'] for x in c.todos(
+            'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (kid,))]
+        _gravar_vinculos(c, kid, _convencoes(c), marcadas | set(novas), manter)
+        nomes = ', '.join(v['nome_curto'] for v in novas.values())
+        registrar(c, request, 'Vinculou CCT pelos municípios dos postos', f"{k['nome']}: {nomes}")
+    request.session['ok'] = f'CCT vinculada ao contrato: {nomes}.'
+    return ir(volta)
 
 
 def _ccts_pelas_cidades(c, itens, marcadas, escolhidas=None):
@@ -2124,6 +2153,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
         Route('/relatorios', relatorios),
         Route('/contratos/{cid:int}/postos', postos, methods=['GET', 'POST']),
+        Route('/contratos/{cid:int}/vincular-ccts', vincular_ccts, methods=['POST']),
         Route('/contratos/{cid:int}/municipios-cct', vincular_municipios, methods=['POST']),
         Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
         Route('/historico', historico),

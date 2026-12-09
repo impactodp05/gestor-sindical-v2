@@ -1308,3 +1308,31 @@ def test_duas_ccts_na_mesma_cidade_ficam_para_o_usuario(servidor):
         r = aplicacao._ccts_pelas_cidades(c, [{'municipio': 'ÁGUA PRETA', 'uf': 'PE'}], set())
     assert len(r['opcoes']) == 2 and not any(o['marcada'] for o in r['opcoes'])
     assert r['a_escolher'] == ['ÁGUA PRETA/PE']
+
+
+def test_vincula_cct_cadastrada_depois_do_contrato(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/12/2099')                   # base: somente Água Preta
+    primeira = primeira_cct(app)
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Obra'), ('cct', str(primeira))])
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+        aplicacao._gravar_postos(c, kid, [{'municipio': m, 'uf': 'PE', 'prefixo': '', 'dependencia': '',
+                                           'tipo': '', 'servico': ''} for m in ('Água Preta', 'Xexéu')])
+    tela = f'/contratos/{kid}/postos'
+    assert 'Nenhuma CCT cadastrada alcança' in n.pedir(tela)[2]
+    _, revisao, _ = enviar_cct(n, sid, 'Interior')     # cadastrada depois do contrato
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Interior'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Xexéu/PE')])
+    with app.state.banco_de_teste.conectar() as c:
+        nova = c.um('SELECT MAX(id) AS id FROM convencoes')['id']
+    html = n.pedir(tela)[2]
+    assert 'Atualizar vínculo' in html and f'name="cct" value="{nova}" checked' in html
+    assert 'postos#atualizar' in n.pedir(f'/contratos/{kid}/ficha')[2]
+    assert 'CCT vinculada ao contrato' in n.pedir(f'/contratos/{kid}/vincular-ccts', [('cct', str(nova))])[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert {x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')} == {primeira, nova}
+    assert 'id="atualizar"' not in n.pedir(tela)[2]

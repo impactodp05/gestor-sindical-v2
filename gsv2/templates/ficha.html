@@ -7,7 +7,7 @@
   {% if pode_editar %}<div class="acoes"><a class="botao" href="/contratos/{{ k.id }}">Editar contrato</a><a class="botao secundario" href="/contratos/{{ k.id }}/postos">Importar planilha</a></div>{% endif %}
 </div>
 {% if k.pendencias %}<div class="mensagem atencao"><b>Pendências</b><ul>{% for p in k.pendencias %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-{% if resumo.sem and lista %}<div class="mensagem atencao">{{ resumo.sem|length }} município(s) com posto estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
+{% if resumo.sem and lista %}<div class="mensagem atencao">{{ resumo.sem|length }} município(s) com posto estão fora da base territorial das CCTs deste contrato.{% if sugeridas and pode_editar %} <a href="/contratos/{{ k.id }}/postos#atualizar">Atualizar vínculo com as CCTs</a>{% endif %}</div>{% endif %}
 <div data-abas>
 <section class="cartao rolagem" data-aba="CCTs"><h2>Sindicatos e CCTs</h2>
   <table><thead><tr><th>Sindicato</th><th>CCT</th><th>Registro MTE</th><th>Vigência</th><th>Situação</th></tr></thead><tbody>
