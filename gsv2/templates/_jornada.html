@@ -1,0 +1,3 @@
+{% macro jornada(texto) %}{% if texto %}{% set resumo = texto|resumo_jornada %}
+{% if resumo %}<details class="jornada"><summary>Jornada: {{ resumo }} <small>resumo automático, ver texto</small></summary><p class="suave">{{ texto }}</p></details>
+{% else %}<div class="suave">Carga horária: {{ texto }}</div>{% endif %}{% endif %}{% endmacro %}

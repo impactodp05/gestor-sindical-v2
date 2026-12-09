@@ -23,6 +23,7 @@
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
+{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Revisão da CCT' }}</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div>
   <h1>{{ 'Editar dados' if editando else 'Revise antes de salvar' }}</h1>

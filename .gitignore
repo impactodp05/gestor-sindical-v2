@@ -2,4 +2,6 @@ __pycache__/
 *.db
 *.pdf
 .env
+backups/
+*.xlsx
 .pytest_cache/

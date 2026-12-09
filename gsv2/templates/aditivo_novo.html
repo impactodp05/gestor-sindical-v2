@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block caminho %}<a href="/">Sindicatos</a><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a><a href="/convencoes/{{ cct.id }}">CCT</a><span>Termo aditivo</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div><h1>Acrescentar termo aditivo</h1><p>{{ s.apelido }}, CCT {{ cct_nome ~ ' ' if cct_nome }}{{ '(registro ' ~ cct.registro_mte ~ ') ' if cct.registro_mte }}de {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div></div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}

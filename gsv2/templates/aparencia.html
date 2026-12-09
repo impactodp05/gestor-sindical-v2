@@ -6,6 +6,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grade">
     <div><label for="te">Tema</label><select id="te" name="tema">{% for v, r in temas.items() %}<option value="{{ v }}" {{ 'selected' if v == usuario.tema }}>{{ r }}</option>{% endfor %}</select></div>
+    <div><label for="le">Tamanho da letra</label><select id="le" name="letra">{% for v, r in [('normal', 'Normal'), ('grande', 'Grande')] %}<option value="{{ v }}" {{ 'selected' if v == usuario.letra }}>{{ r }}</option>{% endfor %}</select></div>
     <div><label for="cp">Cor principal (menu, cabeçalhos e botões)</label><input id="cp" type="color" name="cor_principal" value="{{ usuario.cor_principal or principal }}"></div>
     <div><label for="cd">Cor de destaque (detalhes e marcações)</label><input id="cd" type="color" name="cor_destaque" value="{{ usuario.cor_destaque or destaque }}"></div>
   </div>

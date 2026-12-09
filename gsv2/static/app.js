@@ -4,6 +4,7 @@ document.addEventListener('click', e => {
     const id = add.dataset.adicionar;
     document.querySelector(`#${id} tbody`).append(document.getElementById(`${id}-modelo`).content.cloneNode(true));
   }
+  if (e.target.closest('[data-imprimir]')) window.print();
   const tirar = e.target.closest('[data-remover]');
   if (tirar) tirar.closest('tr').remove();
 });
@@ -69,4 +70,45 @@ document.querySelectorAll('input[data-sugerir]').forEach(campo => {
     }
   });
   campo.addEventListener('blur', fechar);
+});
+
+// Tabela que cabe na largura rola junto com a página, e o cabeçalho acompanha.
+const ajustarTabelas = () => document.querySelectorAll('.rolagem').forEach(caixa => {
+  const tabela = caixa.querySelector('table');
+  if (!tabela || !caixa.clientWidth) return;
+  caixa.classList.remove('cabe');
+  const estilo = getComputedStyle(caixa);
+  const livre = caixa.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+  caixa.classList.toggle('cabe', tabela.offsetWidth <= livre + 1);
+});
+ajustarTabelas();
+window.addEventListener('load', ajustarTabelas);
+window.addEventListener('resize', ajustarTabelas);
+document.addEventListener('toggle', ajustarTabelas, true);
+// Trocar o relatório já mostra os filtros dele.
+document.querySelectorAll('select[data-envia]').forEach(s => s.addEventListener('change', () => s.form.requestSubmit()));
+
+// Abas: sem JavaScript, todas as seções continuam visíveis.
+document.querySelectorAll('[data-abas]').forEach(area => {
+  const secoes = [...area.querySelectorAll('[data-aba]')];
+  const nomes = [...new Set(secoes.map(s => s.dataset.aba))];
+  const barra = document.createElement('div');
+  barra.className = 'abas';
+  barra.setAttribute('role', 'tablist');
+  const chave = nome => sem(nome).replace(/[^a-z]+/g, '-');
+  const mostrar = nome => {
+    secoes.forEach(s => { s.hidden = s.dataset.aba !== nome; });
+    [...barra.children].forEach(b => b.setAttribute('aria-selected', b.textContent === nome));
+    ajustarTabelas();
+  };
+  nomes.forEach(nome => {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.setAttribute('role', 'tab');
+    botao.textContent = nome;
+    botao.addEventListener('click', () => { history.replaceState(null, '', `#${chave(nome)}`); mostrar(nome); });
+    barra.append(botao);
+  });
+  area.prepend(barra);
+  mostrar(nomes.find(n => `#${chave(n)}` === location.hash) || nomes[0]);
 });

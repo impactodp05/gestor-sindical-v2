@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}{{ s.apelido }} | Gestor Sindical{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><span>{{ s.apelido }}</span>{% endblock %}
 {% block conteudo %}
 <header class="capa">
   <h1>{{ s.apelido }}</h1>

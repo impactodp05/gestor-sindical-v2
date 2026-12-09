@@ -4,14 +4,29 @@
   <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
   {% if pode_editar %}<a class="botao" href="/sindicatos/novo">Novo sindicato</a>{% endif %}
 </div>
-{% for estado, titulo, classe in [('vencida', 'CCTs expiradas', 'erro'), ('proxima', 'CCTs que vencem em até 60 dias', 'atencao')] %}
-{% if alertas[estado] %}
-<details class="mensagem {{ classe }} alerta" {{ 'open' if estado == 'vencida' }}>
-  <summary><b>{{ titulo }}: {{ alertas[estado]|length }}</b></summary>
-  <ul>{% for a in alertas[estado] %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>{{ ' (registro ' ~ a.registro ~ ')' if a.registro }}, vigência até {{ a.fim }} ({{ a.texto|lower }})</li>{% endfor %}</ul>
-</details>
+{% if not q %}
+<section class="painel" aria-label="Resumo">
+  {% set n_cct = alertas.vencida|length + alertas.proxima|length %}
+  <details class="cartao indicador {{ 'erro' if alertas.vencida else 'atencao' if alertas.proxima }}">
+    <summary><b>{{ n_cct }}</b><span>CCTs vencidas ou a vencer em {{ painel.prazo }} dias</span>{% if n_cct %}<small>Ver quais</small>{% endif %}</summary>
+    <ul>{% for a in alertas.vencida + alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
+  </details>
+  <details class="cartao indicador {{ 'atencao' if atencao }}">
+    <summary><b>{{ atencao|length }}</b><span>Contratos com pendência</span>{% if atencao %}<small>Ver quais</small>{% endif %}</summary>
+    <ul>{% for k in atencao %}<li>{% if pode_editar %}<a href="/contratos/{{ k.id }}">{{ k.nome }}</a>{% else %}<b>{{ k.nome }}</b>{% endif %}: {{ k.pendencias|join('; ') }}</li>{% else %}<li>Nenhum.</li>{% endfor %}</ul>
+  </details>
+  <details class="cartao indicador {{ 'atencao' if painel.descobertos }}">
+    <summary><b>{{ painel.sem_cct }}</b><span>Empregados em município fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
+    <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.texto }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_quadro else 'Nenhum quadro de empregados importado.' }}</li>{% endfor %}</ul>
+  </details>
+  <details class="cartao indicador {{ 'atencao' if painel.conferir }}">
+    <summary><b>{{ painel.folha }}</b><span>Itens na folha de {{ painel.mes }}</span><small>Ver detalhe</small></summary>
+    {% if painel.folhas %}<p>{{ painel.conferidas }} de {{ painel.folhas|length }} contrato(s) com a folha conferida.</p>
+    <ul>{% for f in painel.folhas %}<li><a href="/contratos/{{ f.id }}/ficha#folha">{{ f.nome }}</a>: {{ 'conferida' if f.ok else 'a conferir' }}</li>{% endfor %}</ul>{% endif %}
+    <p>{% if painel.conferir %}{{ painel.conferir }} item(ns) sem mês identificado. {% endif %}<a href="/relatorios?tipo=folha">Abrir a conferência da folha</a></p>
+  </details>
+</section>
 {% endif %}
-{% endfor %}
 <form class="pesquisa" role="search">
   <input name="q" data-sugerir="busca" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
   <button>Pesquisar</button>

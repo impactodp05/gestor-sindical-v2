@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="topo"><div><h1>Busca</h1><p>Sindicatos, convenções, contratos, postos, municípios e títulos de cláusulas.</p></div></div>
+<form class="pesquisa" role="search"><input name="q" value="{{ q }}" aria-label="Termo da busca" placeholder="Digite ao menos 2 letras ou números" autofocus><button>Pesquisar</button></form>
+{% for nome, itens, mais in grupos %}
+<section class="cartao"><h2>{{ nome }}</h2>
+  <ul>{% for texto, detalhe, url in itens %}<li><a href="{{ url }}">{{ texto }}</a> <span class="suave">{{ detalhe }}</span></li>{% endfor %}</ul>
+  {% if mais %}<p class="suave">Há mais resultados; escreva um termo mais específico.</p>{% endif %}
+</section>
+{% else %}<div class="cartao vazio">{{ 'Digite ao menos 2 letras ou números.' if curto else 'Nada encontrado.' }}</div>{% endfor %}
+{% endblock %}

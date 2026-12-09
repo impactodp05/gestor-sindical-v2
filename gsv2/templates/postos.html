@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Postos, {{ k.nome }} | Gestor Sindical{% endblock %}
+{% block caminho %}<a href="/contratos">Contratos</a><a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a><span>Postos e empregados</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Postos e empregados</h1><p>Contrato {{ k.nome }}{{ ' (inativo)' if not k.ativo }}</p></div>
+  <div class="acoes"><a class="botao secundario" href="/contratos">Voltar aos contratos</a>
+  {% if lista %}<a class="botao secundario" href="/relatorios?tipo=postos&amp;contrato={{ k.id }}&amp;ver=todos">Relatório do quadro</a>
+  <a class="botao secundario" href="/relatorios?tipo=custo&amp;contrato={{ k.id }}&amp;ver=todos">Estimativa de benefícios</a>{% endif %}</div>
+</div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+{% if pode_editar %}
+<details class="cartao recolhivel" {{ 'open' if erro or not lista }}><summary><h2>Importar planilha</h2></summary>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="suave">Excel (.xlsx) com as colunas Cidade, UF e quantidades por carga horária (44h, 30h, 12/36h...). Você confere antes de gravar. Abas ocultas, e-mails, telefones, CNPJs e endereços não são importados.</p>
+  {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
+  <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha do quadro"></p>
+  <button>Ler planilha</button>
+</form>
+</details>
+{% endif %}
+{% if lista %}
+<section class="cartao">
+  <h2>{{ resumo.empregados }} empregado(s) em {{ lista|length }} posto(s) e {{ resumo.municipios }} município(s)</h2>
+  <p class="num">{{ resumo.quadro }}</p>
+  {% if resumo.sem %}<div class="mensagem atencao">{{ resumo.sem_empregados }} empregado(s), em {{ resumo.sem|length }} município(s), estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
+  {% if sugeridas %}<h2>CCTs cadastradas que cobrem esses municípios</h2>
+  <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ apelidos[x.v.sindicato_id] }}, {{ x.v.identificacao or 'sem apelido' }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
+  <p class="suave">Confira a categoria antes de vincular.{% if pode_editar %} <a href="/contratos/{{ k.id }}">Escolher as CCTs do contrato</a>.{% endif %}</p>{% endif %}
+</section>
+<nav class="abas"><a href="/contratos/{{ k.id }}/postos" class="{{ 'ativo' if not so_fora }}">Todos os postos ({{ lista|length }})</a><a href="/contratos/{{ k.id }}/postos?ver=fora" class="{{ 'ativo' if so_fora }}">Só fora das CCTs</a></nav>
+<p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p>
+{% include "_quadro.html" %}
+{% else %}<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}
+{% endblock %}

@@ -7,7 +7,7 @@ TABELAS = (
         id {pk}, usuario TEXT NOT NULL UNIQUE, senha TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0,
         permissao TEXT NOT NULL DEFAULT 'leitura', ativo INTEGER NOT NULL DEFAULT 1,
         tema TEXT NOT NULL DEFAULT 'claro', cor_principal TEXT NOT NULL DEFAULT '',
-        cor_destaque TEXT NOT NULL DEFAULT '')''',
+        cor_destaque TEXT NOT NULL DEFAULT '', letra TEXT NOT NULL DEFAULT 'normal')''',
     '''CREATE TABLE IF NOT EXISTS sindicatos (
         id {pk}, codigo_dominio TEXT NOT NULL UNIQUE, apelido TEXT NOT NULL,
         cnpj TEXT NOT NULL UNIQUE, busca TEXT NOT NULL)''',
@@ -17,11 +17,17 @@ TABELAS = (
         vigencia_inicio TEXT NOT NULL, vigencia_fim TEXT NOT NULL, data_base TEXT NOT NULL,
         ordem TEXT NOT NULL, dados TEXT NOT NULL, busca TEXT NOT NULL, criado_em TEXT NOT NULL)''',
     '''CREATE TABLE IF NOT EXISTS contratos (
-        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE, ativo INTEGER NOT NULL DEFAULT 1)''',
+        id {pk}, nome TEXT NOT NULL, chave TEXT NOT NULL UNIQUE, ativo INTEGER NOT NULL DEFAULT 1,
+        numero TEXT NOT NULL DEFAULT '', cliente TEXT NOT NULL DEFAULT '',
+        inicio TEXT NOT NULL DEFAULT '', fim TEXT NOT NULL DEFAULT '')''',
     '''CREATE TABLE IF NOT EXISTS contrato_sindicato (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         sindicato_id INTEGER NOT NULL REFERENCES sindicatos(id),
         PRIMARY KEY (contrato_id, sindicato_id))''',
+    '''CREATE TABLE IF NOT EXISTS contrato_convencao (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
+        PRIMARY KEY (contrato_id, convencao_id))''',
     '''CREATE TABLE IF NOT EXISTS municipios (
         id {pk}, codigo_ibge TEXT NOT NULL, nome TEXT NOT NULL, uf TEXT NOT NULL,
         chave TEXT NOT NULL UNIQUE)''',
@@ -29,6 +35,18 @@ TABELAS = (
         convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
         municipio_id INTEGER NOT NULL REFERENCES municipios(id),
         PRIMARY KEY (convencao_id, municipio_id))''',
+    '''CREATE TABLE IF NOT EXISTS contrato_posto (
+        id {pk}, contrato_id INTEGER NOT NULL REFERENCES contratos(id),
+        municipio_id INTEGER NOT NULL REFERENCES municipios(id),
+        prefixo TEXT NOT NULL, dependencia TEXT NOT NULL, tipo TEXT NOT NULL, servico TEXT NOT NULL,
+        quadro TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS historico (
+        id {pk}, quando TEXT NOT NULL, usuario TEXT NOT NULL, acao TEXT NOT NULL, alvo TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS configuracoes (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)''',
+    '''CREATE TABLE IF NOT EXISTS folha_conferida (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id), ano INTEGER NOT NULL, mes INTEGER NOT NULL,
+        usuario TEXT NOT NULL, quando TEXT NOT NULL, assinatura TEXT NOT NULL,
+        PRIMARY KEY (contrato_id, ano, mes))''',
     # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
     '''CREATE TABLE IF NOT EXISTS rascunhos (
         token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,
@@ -109,6 +127,9 @@ class Banco:
             self._acrescentar(c, 'usuarios', 'tema', "TEXT NOT NULL DEFAULT 'claro'")
             self._acrescentar(c, 'usuarios', 'cor_principal', "TEXT NOT NULL DEFAULT ''")
             self._acrescentar(c, 'usuarios', 'cor_destaque', "TEXT NOT NULL DEFAULT ''")
+            self._acrescentar(c, 'usuarios', 'letra', "TEXT NOT NULL DEFAULT 'normal'")
+            for coluna in ('numero', 'cliente', 'inicio', 'fim'):
+                self._acrescentar(c, 'contratos', coluna, "TEXT NOT NULL DEFAULT ''")
             # O primeiro usuário, criado na instalação, é o administrador.
             c.executar("UPDATE usuarios SET admin = 1, permissao = 'edicao', ativo = 1 "
                        'WHERE id = (SELECT MIN(id) FROM usuarios) '

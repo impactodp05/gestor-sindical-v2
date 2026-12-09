@@ -221,7 +221,7 @@ def substituidas(convencoes, hoje: date) -> set:
             and data_iso(v['vigencia_inicio']) < inicios[(v['sindicato_id'], chave(v['identificacao']))]}
 
 
-def situacao(inicio: str, fim: str, hoje: date):
+def situacao(inicio: str, fim: str, hoje: date, prazo: int = 60):
     """Posição de hoje dentro da vigência, para a régua do painel."""
     i, f = data_iso(inicio), data_iso(fim)
     if not (i and f):
@@ -234,4 +234,39 @@ def situacao(inicio: str, fim: str, hoje: date):
     dias = (f - hoje).days
     pct = round(100 * (hoje - i).days / max((f - i).days, 1))
     texto = 'Vence hoje' if dias == 0 else f'Vence em {dias} dias'
-    return {'estado': 'proxima' if dias <= 60 else 'vigente', 'texto': texto, 'pct': pct}
+    return {'estado': 'proxima' if dias <= prazo else 'vigente', 'texto': texto, 'pct': pct}
+
+
+_QUALIFICA = (('IGUAL OU SUPERIOR A', 'a partir de'), ('IGUAL OU INFERIOR A', 'até'), ('SUPERIOR A', 'acima de'),
+              ('ACIMA DE', 'acima de'), ('MAIS DE', 'acima de'), ('INFERIOR A', 'abaixo de'), ('ATE', 'até'),
+              ('A PARTIR DE', 'a partir de'), ('MINIMA DE', 'a partir de'), ('MINIMO DE', 'a partir de'))
+_HORAS = re.compile(r'(' + '|'.join(q for q, _ in _QUALIFICA) + r')?\s*\b(\d{1,3})\s*(?:\([^)]*\)\s*)?'
+                    r'(?:HORAS?\b|HS?\b)')
+
+
+def resumir_jornada(texto: str) -> str:
+    """Resumo de um trecho de cláusula sobre jornada. Vazio quando o texto já é curto ou
+    quando resumir poderia esconder informação (valores diferentes ou muitas condições)."""
+    if len(texto or '') <= 60:
+        return ''
+    limpo = ' '.join(sem_acento(texto).split())
+    if 'R$' in limpo or '%' in limpo or re.search(r'EXCETO|SALVO|PROPORCIONA|SABADO|DOMINGO|FERIADO|PLANTAO|NOTURN|EXTRA|NAO ', limpo):
+        return ''
+    escala = bool(re.search(r'12\s*X\s*36', limpo))
+    sem_escala = re.sub(r'12\s*X\s*36(?:\s*HORAS)?', ' ', limpo)
+    achados = _HORAS.findall(sem_escala)
+    # Qualquer menção a horas que não foi entendida (por extenso, por exemplo) impede o resumo.
+    if len(achados) > 1 or len(re.findall(r'\bHORAS?\b', sem_escala)) > len(achados) or not (achados or escala):
+        return ''
+    partes = []
+    if achados:
+        qualifica, horas = achados[0]
+        periodos = [rotulo for padrao, rotulo in ((r'\bMENSA|POR MES', 'por mês'), (r'SEMANA', 'por semana'),
+                                                  (r'DIARI|POR DIA', 'por dia'))
+                    if re.search(padrao, re.sub(r'REPOUSOS? SEMANA\w*|DESCANSOS? SEMANA\w*', ' ', limpo))]
+        partes.append(' '.join(x for x in (dict(_QUALIFICA).get(qualifica, ''), f'{horas} h',
+                                           periodos[0] if len(periodos) == 1 else '') if x))
+    if escala:
+        partes.append('escala 12x36')
+    resumo = ' ou '.join(partes)
+    return resumo[0].upper() + resumo[1:]
