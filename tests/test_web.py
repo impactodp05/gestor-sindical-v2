@@ -1596,3 +1596,22 @@ def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
         assert h['usuario'] == 'sistema' and h['alvo'] == 'Contrato A'
         dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
     assert dados_['atualizacao']['mover_ao_iniciar'] is False and dados_['atualizacao']['contratos'] == ['Contrato A']
+
+
+def test_relatorio_de_contribuicao_em_percentual_mostra_teto(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('c_tipo', 'ASSISTENCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '50,96'),
+                      ('c_percentual', '1'), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', ''),
+                      ('c_tipo', 'FIXA'), ('c_devido_por', 'empresa'), ('c_valor', '31,00'),
+                      ('c_percentual', ''), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '')])
+    tela = n.pedir('/relatorios?tipo=contribuicoes')[2]
+    assert '<th>Teto (R$)</th>' in tela
+    linha = re.search(r'ASSISTENCIAL</td>(.*?)</tr>', tela, re.S)[1]
+    celulas = re.findall(r'<td[^>]*>(.*?)</td>', linha, re.S)
+    assert celulas[1].strip() == '' and celulas[2].strip().startswith('1') and celulas[3].strip() == '50,96'

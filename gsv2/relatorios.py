@@ -53,7 +53,9 @@ def _contribuicoes(v, mes):
     for x in v['conteudo']['contribuicoes']:
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
-        yield [x['tipo'], x['devido_por'].capitalize(), x['valor'], x.get('percentual', ''),
+        # Em percentual, o valor gravado é o teto do desconto, e não o valor a descontar.
+        pct = x.get('percentual', '')
+        yield [x['tipo'], x['devido_por'].capitalize(), '' if pct else x['valor'], pct, x['valor'] if pct else '',
                meses_do_ano(x.get('mes_desconto', '')), decimo_terceiro(x.get('mes_desconto', '')),
                x.get('vencimento', ''), x.get('clausula', '')]
 
@@ -66,7 +68,7 @@ def _pisos(v, mes):
 DETALHES = {
     'beneficios': (('Benefício', 'Valor (R$)', '%', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
                    _beneficios),
-    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', '13º salário', 'Vencimento',
+    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Teto (R$)', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
     'pisos': (('Função', 'CBO', 'Salário (R$)'), _pisos),
 }
@@ -104,8 +106,10 @@ def _folha(escolhidos, sindicato, mes):
                     acao = 'Descontar do empregado' if c['devido_por'] == 'empregado' else 'Pagar pela empresa'
                     if not meses:
                         acao = f'Conferir o mês ({acao.lower()})'
-                    valor = ' / '.join(t for t in (f"{c['percentual']}%" if c.get('percentual') else '',
-                                                   f"R$ {c['valor']}" if c.get('valor') else '') if t)
+                    if c.get('percentual'):
+                        valor = f"{c['percentual']}%" + (f" (teto R$ {c['valor']})" if c.get('valor') else '')
+                    else:
+                        valor = f"R$ {c['valor']}" if c.get('valor') else ''
                     linhas.append([*inicio, acao, c['tipo'], valor, c.get('vencimento', ''),
                                    c.get('clausula', '')])
                 if mes <= 12:
