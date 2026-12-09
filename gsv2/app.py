@@ -435,6 +435,8 @@ def _salvar_atualizacao(c, request, sid, dados):
                             'usuario': request.state.usuario['usuario'],
                             'contratos': [k['nome'] for k in contratos],
                             'resumo': cmp.para_historico(diferencas)}
+    for nome in d.SECOES_VALIDAVEIS:    # o que sumiu não é apagado: fica aguardando validação
+        dados[nome] = list(dados[nome]) + [{**x, 'aguardando_exclusao': True} for x in cmp.sobras(antiga, dados, nome)]
     nova = _gravar_convencao(c, sid, dados)
     for k in contratos:
         for tabela in ('contrato_convencao', 'contrato_municipio_cct'):
@@ -488,7 +490,8 @@ async def atualizar_cct_manual(request):
     base = {'nome_completo': antiga['nome_completo'], 'data_base': antiga['data_base'],
             'categoria': antiga.get('categoria', ''), 'registro_mte': '', 'vigencia_inicio': '',
             'vigencia_fim': '', 'clausulas': [], 'partes': [], 'avisos': [],
-            **{k: antiga.get(k, []) for k in ('municipios', 'funcoes', 'beneficios', 'contribuicoes')},
+            **{k: antiga.get(k, []) for k in ('municipios', 'funcoes')},
+            **{k: d.sem_aguardando(antiga.get(k, [])) for k in d.SECOES_VALIDAVEIS},
             **_base_da_atualizacao(s, linha, antiga)}
     acao = f"/convencoes/{linha['id']}/atualizar/manual"
     if request.method == 'GET':
@@ -510,6 +513,46 @@ async def atualizar_cct_manual(request):
 
 
 @protegido
+async def validar_exclusao(request):
+    """Confirma a exclusão (ou mantém) de benefícios e contribuições que não vieram na CCT nova."""
+    banco, cid = request.state.banco, request.path_params['cid']
+    form = await formulario(request)
+    acao = form.get('acao')
+    volta = f'/convencoes/{cid}'
+    with banco.conectar() as c:
+        linha, dados = _convencao(c, cid)
+        marcados = {}
+        for v in form.getlist('item'):
+            nome, _, i = str(v).partition(':')
+            if nome in d.SECOES_VALIDAVEIS and i.isdigit() and int(i) < len(dados.get(nome, [])) \
+                    and dados[nome][int(i)].get('aguardando_exclusao'):
+                marcados.setdefault(nome, set()).add(int(i))
+        total = sum(len(x) for x in marcados.values())
+        if not total or acao not in ('excluir', 'manter'):
+            request.session['ok'] = 'Nada foi alterado: marque os itens e escolha excluir ou manter.'
+            return ir(volta)
+        if acao == 'excluir' and form.get('confirmar') != '1':
+            nomes = ', '.join(dados[n][i].get('beneficio') or dados[n][i].get('tipo') or '?'
+                              for n, idx in marcados.items() for i in sorted(idx))
+            ocultos = [('item', f'{n}:{i}') for n, idx in marcados.items() for i in sorted(idx)]
+            return pagina(request, 'excluir.html', alvo=f'{total} item(ns) da CCT',
+                          efeito=f'{nomes}. Eles deixam de valer nesta CCT e nos relatórios.',
+                          volta=volta, ocultos=ocultos + [('acao', 'excluir'), ('confirmar', '1')],
+                          menu='sindicatos')
+        for nome, idx in marcados.items():
+            if acao == 'excluir':
+                dados[nome] = [x for i, x in enumerate(dados[nome]) if i not in idx]
+            else:
+                for i in idx:
+                    dados[nome][i].pop('aguardando_exclusao', None)
+        _gravar_convencao(c, linha['sindicato_id'], dados, cid)
+        registrar(c, request, 'Excluiu itens da CCT após validação' if acao == 'excluir'
+                  else 'Manteve itens da CCT após validação', f'{nome_da_cct(c, linha["sindicato_id"], dados)}: {total} item(ns)')
+    request.session['ok'] = f'{total} item(ns) {"excluído(s)" if acao == "excluir" else "mantido(s)"}.'
+    return ir(volta)
+
+
+@protegido
 async def comparar_cct(request):
     """A CCT ao lado da anterior: a que ela atualizou ou, sem registro, a de mesmo apelido."""
     with request.state.banco.conectar() as c:
@@ -519,8 +562,9 @@ async def comparar_cct(request):
         if not anterior:
             raise HTTPException(404, 'Não há CCT anterior para comparar.')
         antes_linha, antes = _convencao(c, anterior)
+    ativos = {**dados, **{k: d.sem_aguardando(dados.get(k, [])) for k in d.SECOES_VALIDAVEIS}}
     return pagina(request, 'comparar.html', s=s, cct=linha, dados=dados, antes=antes, antes_linha=antes_linha,
-                  dif=cmp.comparar(antes, dados), menu='sindicatos')
+                  dif=cmp.comparar(antes, ativos), menu='sindicatos')
 
 
 def _anterior(c, linha, dados):
@@ -748,6 +792,7 @@ async def painel_convencao(request):
     substituida = next(v['substituida'] for v in irmas if v['id'] == linha['id'])
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
                   irmas=irmas, usam=usam, historico_cct=historico, anterior=anterior, nova=nova,
+                  aguardando=d.aguardando_exclusao(dados),
                   substituida=substituida,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today(),
                                       cfg['alerta_dias']))
@@ -2205,6 +2250,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/convencoes/{cid:int}/atualizar', atualizar_cct, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/atualizar/manual', atualizar_cct_manual, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/comparar', comparar_cct),
+        Route('/convencoes/{cid:int}/validar-exclusao', validar_exclusao, methods=['POST']),
         Route('/convencoes/{cid:int}/clausulas', clausulas),
         Route('/contratos', contratos),
         Route('/contratos/novo', contrato, methods=['GET', 'POST']),

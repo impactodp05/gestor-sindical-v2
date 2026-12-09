@@ -47,10 +47,24 @@
 <p class="suave">Termos aditivos aplicados: {% for a in dados.aditivos %}<span class="selo">{{ a.registro or 'sem registro' }}</span> {% endfor %}</p>
 {% endif %}
 {% if usam %}<p class="suave">Contratos que seguem esta CCT: {% for k in usam %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span> {% endfor %}</p>{% endif %}
+{% if aguardando %}<div class="mensagem atencao">{{ aguardando|length }} benefício(s) ou contribuição(ões) não vieram na leitura desta CCT e aguardam sua validação na aba “Aguardando exclusão”. Enquanto isso, continuam valendo.</div>{% endif %}
 <div data-abas>
+{% if aguardando %}<section class="cartao" data-aba="Aguardando exclusão ({{ aguardando|length }})"><h2>Aguardando validação de exclusão</h2>
+  <p class="suave">Estavam na CCT anterior e não foram encontrados nesta. Exclua os que realmente saíram e mantenha os que a leitura deixou de encontrar.</p>
+  <form method="post" action="/convencoes/{{ cct.id }}/validar-exclusao">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="rolagem"><table><thead><tr>{% if pode_editar %}<th>Marcar</th>{% endif %}<th>Item</th><th>Valor</th><th>Cláusula</th></tr></thead><tbody>
+    {% for nome, i, x in aguardando %}<tr>{% if pode_editar %}<td><input class="caixa" type="checkbox" name="item" value="{{ nome }}:{{ i }}" aria-label="Marcar {{ x.beneficio or x.tipo }}"></td>{% endif %}
+      <td><b>{{ x.beneficio or x.tipo }}</b><br><span class="suave">{{ 'Benefício' if nome == 'beneficios' else 'Contribuição (' ~ ('empregado' if x.devido_por == 'empregado' else 'empresa') ~ ')' }}</span></td>
+      <td>{% if nome == 'beneficios' %}{{ x|valor_do_beneficio or 'Sem valor' }}{% elif x.percentual %}{{ x.percentual }}%{% elif x.valor %}R$ {{ x.valor }}{% else %}Não informado{% endif %}</td>
+      <td>{{ ref(x.clausula) }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if pode_editar %}<p class="acoes"><button name="acao" value="excluir" class="perigo">Excluir marcados</button><button name="acao" value="manter" class="secundario">Manter marcados</button></p>{% endif %}
+  </form>
+</section>{% endif %}
 <section class="cartao rolagem" data-aba="Benefícios"><h2>Benefícios</h2>
   <table><thead><tr><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
-  {% for b in dados.beneficios %}
+  {% for b in dados.beneficios if not b.aguardando_exclusao %}
     <tr><td><b>{{ b.beneficio }}</b><br><span class="suave">{{ b.observacao }}</span></td>
     <td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
     <td>{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
@@ -61,7 +75,7 @@
 </section>
 {% for quem, titulo in [('empregado', 'Contribuições devidas pelo empregado'), ('empresa', 'Contribuições devidas pela empresa')] %}
 <section class="cartao rolagem" data-aba="Contribuições"><h2>{{ titulo }}</h2>
-  {% set itens = dados.contribuicoes|selectattr('devido_por', 'equalto', quem)|list %}
+  {% set itens = dados.contribuicoes|rejectattr('aguardando_exclusao')|selectattr('devido_por', 'equalto', quem)|list %}
   {% if itens %}
   <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
