@@ -102,10 +102,25 @@ def test_meses_da_contribuicao():
         return meses({'mes_desconto': texto, 'devido_por': quem, 'vencimento': vencimento})
 
     assert de('Todo mês, a partir de janeiro/2026') == set(range(1, 13))
-    assert de('mensalmente, inclusive 13º salário') == set(range(1, 14))
+    assert de('mensalmente, inclusive 13º salário') == set(range(1, 15))
     assert de('Todos os meses, exceto março e 13º') == set(range(1, 13)) - {3}
     assert de('fevereiro, maio, agosto, novembro de 2026') == {2, 5, 8, 11}
-    assert de('13º salário') == de('Décimo terceiro') == {13}
+    assert de('13º salário') == de('Décimo terceiro') == {13, 14}
+    assert de('1ª parcela do 13º salário') == de('13º (1ª parcela)') == {13}
+    assert de('segunda parcela do décimo terceiro') == de('13º (2ª parcela)') == {14}
+    assert de('13º salário, 1ª e 2ª parcelas') == {13, 14}
+    from gsv2.dados import texto_dos_meses as texto
+    assert texto('ABRIL, OUTUBRO') == 'Abril, Outubro'
+    assert texto('Todo mês, a partir de janeiro/2026') == 'Todos os meses'
+    assert texto('mensalmente, inclusive 13º') == 'Todos os meses, 13º (1ª parcela), 13º (2ª parcela)'
+    for pronto in ('Maio, 13º (2ª parcela)', 'Todos os meses, 13º (1ª parcela)'):
+        assert texto(pronto) == pronto
+    assert texto('após a assinatura') == 'após a assinatura' and texto('') == ''
+    from gsv2.dados import decimo_terceiro, meses_do_ano
+    combinado = 'Abril, 13º (2ª parcela)'
+    assert meses_do_ano(combinado) == 'Abril' and decimo_terceiro(combinado) == '2ª parcela'
+    assert meses_do_ano('13º (1ª parcela)') == '' and decimo_terceiro('Maio') == 'Não'
+    assert decimo_terceiro('13º salário') == '1ª e 2ª parcelas' and decimo_terceiro('') == ''
     assert de('março a maio') == {3, 4, 5}
     assert de('', 'empresa', 'vencendo no dia 10 de março de 2026') == {3}
     assert de('', 'empresa', 'até o dia 13 do mês subsequente') == set()

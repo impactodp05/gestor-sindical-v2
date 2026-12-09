@@ -11,8 +11,8 @@
   <h2>Como restaurar</h2>
   <ol>
     <li>Feche o sistema (Ctrl+C na janela do PowerShell).</li>
-    <li>Na pasta do sistema, renomeie o arquivo gsv2.db atual para gsv2_antes.db.</li>
-    <li>Copie o arquivo da cópia para a pasta e renomeie para gsv2.db.</li>
+    <li>Na pasta do sistema, renomeie o arquivo {{ arquivo }} atual, acrescentando _antes ao nome.</li>
+    <li>Copie o arquivo da cópia para o mesmo lugar e dê a ele o nome {{ arquivo }}.</li>
     <li>Abra o sistema novamente.</li>
   </ol>
   <p class="suave">Além deste botão, o sistema cria uma cópia na pasta backups cada vez que é iniciado e mantém as 30 mais recentes. Essas cópias ficam no mesmo computador.</p>

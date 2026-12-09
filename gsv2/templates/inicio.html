@@ -16,8 +16,8 @@
     <ul>{% for k in atencao %}<li>{% if pode_editar %}<a href="/contratos/{{ k.id }}">{{ k.nome }}</a>{% else %}<b>{{ k.nome }}</b>{% endif %}: {{ k.pendencias|join('; ') }}</li>{% else %}<li>Nenhum.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if painel.descobertos }}">
-    <summary><b>{{ painel.sem_cct }}</b><span>Empregados em município fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
-    <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.texto }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_quadro else 'Nenhum quadro de empregados importado.' }}</li>{% endfor %}</ul>
+    <summary><b>{{ painel.sem_cct }}</b><span>Municípios com posto fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
+    <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.n }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_postos else 'Nenhum posto importado.' }}</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if painel.conferir }}">
     <summary><b>{{ painel.folha }}</b><span>Itens na folha de {{ painel.mes }}</span><small>Ver detalhe</small></summary>
@@ -41,7 +41,7 @@
       <td class="num">{{ s.codigo_dominio }}</td>
       <td><a href="/sindicatos/{{ s.id }}"><b>{{ s.apelido }}</b></a><br><span class="suave">{{ s.ccts[0].nome_completo if s.ccts }}</span></td>
       <td class="num">{{ s.cnpj }}</td>
-      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}<br><span class="suave">{{ 'Registro ' ~ v.registro_mte if v.registro_mte else 'Sem registro' }}, {{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</span></div>{% else %}<span class="suave">Nenhuma CCT.{% if pode_editar %} <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a>{% endif %}</span>{% endfor %}</td>
+      <td>{% for v in s.ccts %}<div class="linha-cct"><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a> {% if v.situacao %}<span class="selo {{ v.situacao.estado }}">{{ v.situacao.texto }}</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma CCT.{% if pode_editar %} <a href="/sindicatos/{{ s.id }}/importar">Adicionar</a>{% endif %}</span>{% endfor %}</td>
     </tr>
   {% endfor %}
   </tbody>

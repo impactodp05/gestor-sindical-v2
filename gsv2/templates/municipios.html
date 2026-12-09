@@ -11,8 +11,8 @@
 <div class="cartao rolagem">
   {% if not q and not uf %}<p class="suave">Mostrando os municípios com CCT vinculada. Pesquise para ver os demais.</p>{% endif %}
   {% if lista %}
-  <table><thead><tr><th>Município</th><th>UF</th>{% if oficiais %}<th>Código IBGE</th>{% endif %}<th>Convenções</th></tr></thead><tbody>
-  {% for m in lista %}<tr><td><a href="/municipios/{{ m.id }}">{{ m.nome }}</a></td><td>{{ m.uf }}</td>{% if oficiais %}<td>{% if m.codigo_ibge %}{{ m.codigo_ibge }}{% else %}<span class="selo conferir">Conferir nome</span>{% endif %}</td>{% endif %}<td class="num">{{ m.ccts }}</td></tr>{% endfor %}
+  <table><thead><tr><th>Município</th><th>UF</th>{% if oficiais %}<th>Código IBGE</th>{% endif %}<th>CCT vinculada</th></tr></thead><tbody>
+  {% for m in lista %}<tr><td><a href="/municipios/{{ m.id }}">{{ m.nome }}</a></td><td>{{ m.uf }}</td>{% if oficiais %}<td>{% if m.codigo_ibge %}{{ m.codigo_ibge }}{% else %}<span class="selo conferir">Conferir nome</span>{% endif %}</td>{% endif %}<td>{% for v in m.vinculadas %}<div><a href="/convencoes/{{ v.id }}"><b>{{ v.nome_curto }}</b></a>{% if v.substituida %} <span class="selo conferir">Substituída</span>{% endif %}</div>{% else %}<span class="suave">Nenhuma</span>{% endfor %}</td></tr>{% endfor %}
   </tbody></table>
   {% if cortada %}<p class="suave">Há mais resultados; refine a pesquisa.</p>{% endif %}
   {% else %}<div class="vazio">Nenhum município para mostrar.</div>{% endif %}

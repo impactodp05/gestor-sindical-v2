@@ -5,8 +5,8 @@ import io
 import re
 from decimal import Decimal, InvalidOperation
 
-from gsv2.dados import chave, data_iso, meses_da_contribuicao
-from gsv2.postos import numero, texto_do_quadro
+from gsv2.postos import cobre_o_posto
+from gsv2.dados import chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
@@ -18,8 +18,7 @@ TIPOS = {
     'beneficios_contrato': ('Benefícios por contrato', True, False),
     'contribuicoes_contrato': ('Contribuições por contrato', True, True),
     'pisos_contrato': ('Funções e salários por contrato', True, False),
-    'postos': ('Empregados e municípios por contrato', True, False),
-    'custo': ('Estimativa mensal de benefícios por contrato', True, False),
+    'postos': ('Postos e municípios por contrato', True, False),
     'reajuste': ('Comparativo de reajuste', False, False),
     'vencimentos': ('Vencimentos e datas-base', False, False),
     'pendencias': ('Pendências a resolver', False, False),
@@ -27,17 +26,13 @@ TIPOS = {
 NOTAS = {
     'folha': 'Contratos conforme o filtro. O ano não é considerado: o mês vale para a vigência da CCT. '
              'Linhas "Conferir o mês" são contribuições sem mês identificado.',
-    'custo': 'Estimativa aproximada: valor cheio por empregado, sem descontos e sem proporção por carga '
-             'horária. Vale abaixo de R$ 100,00 é tratado como diário. Seguro de vida fica de fora, '
-             'porque o valor da CCT costuma ser a cobertura. Só entram empregados em municípios da base '
-             'territorial da CCT.',
     'reajuste': 'Compara a CCT mais nova com a anterior de mesmo sindicato e mesmo apelido. Funções e '
                 'benefícios são ligados pelo nome.',
 }
 GRUPOS = (
     ('Sindicatos e CCTs', ('beneficios', 'contribuicoes', 'pisos', 'reajuste')),
     ('Contratos', ('folha', 'sindicatos_contrato', 'beneficios_contrato', 'contribuicoes_contrato',
-                   'pisos_contrato', 'postos', 'custo')),
+                   'pisos_contrato', 'postos')),
     ('Prazos e acompanhamento', ('vencimentos', 'pendencias')),
 )
 CCT = ('Sindicato', 'CCT', 'Registro MTE', 'Vigência')
@@ -59,7 +54,8 @@ def _contribuicoes(v, mes):
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
         yield [x['tipo'], x['devido_por'].capitalize(), x['valor'], x.get('percentual', ''),
-               x.get('mes_desconto', ''), x.get('vencimento', ''), x.get('clausula', '')]
+               meses_do_ano(x.get('mes_desconto', '')), decimo_terceiro(x.get('mes_desconto', '')),
+               x.get('vencimento', ''), x.get('clausula', '')]
 
 
 def _pisos(v, mes):
@@ -70,7 +66,7 @@ def _pisos(v, mes):
 DETALHES = {
     'beneficios': (('Benefício', 'Valor (R$)', 'Custeio', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
                    _beneficios),
-    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', 'Vencimento',
+    'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
     'pisos': (('Função', 'CBO', 'Salário (R$)'), _pisos),
 }
@@ -91,21 +87,14 @@ def _reais(valor):
     return f'{valor:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
-def _na_base(postos, contrato_id, cct_id, cobre):
-    return [p for p in postos if p['contrato_id'] == contrato_id and p['municipio_id'] in cobre.get(cct_id, ())]
-
-
-def _folha(escolhidos, sindicato, mes, postos, cobre):
+def _folha(escolhidos, sindicato, mes):
     linhas = []
     for k in escolhidos:
-        com_quadro = any(p['contrato_id'] == k['id'] for p in postos)
         for x in k['vinculos']:
             s = x['sindicato']
             if sindicato and s['id'] != sindicato:
                 continue
             for v in x['ccts']:
-                empregados = numero(sum(p['empregados'] for p in _na_base(postos, k['id'], v['id'], cobre))) \
-                    if com_quadro else ''
                 estado = 'Substituída' if v['substituida'] else (v['situacao'] or {}).get('texto', '')
                 inicio = [k['nome'], s['apelido'], v['identificacao'] or 'Sem apelido', estado]
                 for c in v['conteudo']['contribuicoes']:
@@ -117,72 +106,31 @@ def _folha(escolhidos, sindicato, mes, postos, cobre):
                         acao = f'Conferir o mês ({acao.lower()})'
                     valor = ' / '.join(t for t in (f"{c['percentual']}%" if c.get('percentual') else '',
                                                    f"R$ {c['valor']}" if c.get('valor') else '') if t)
-                    linhas.append([*inicio, acao, c['tipo'], valor, c.get('vencimento', ''), empregados,
+                    linhas.append([*inicio, acao, c['tipo'], valor, c.get('vencimento', ''),
                                    c.get('clausula', '')])
                 if mes <= 12:
                     for b in v['conteudo']['beneficios']:
                         if b.get('parcela_empregado'):
                             linhas.append([*inicio, 'Desconto de benefício', b['beneficio'],
-                                           b['parcela_empregado'], '', empregados, b.get('clausula', '')])
+                                           b['parcela_empregado'], '', b.get('clausula', '')])
     return ['Contrato', 'Sindicato', 'CCT', 'Situação da CCT', 'O que fazer', 'Item', 'Valor', 'Vencimento',
-            'Empregados na base', 'Cláusula'], linhas
+            'Cláusula'], linhas
 
 
-def _quadro(escolhidos, sindicato, postos, cobre):
+def _postos(escolhidos, sindicato, postos, cobre, indicados):
     linhas = []
     for k in escolhidos:
         ccts = [(x['sindicato'], v) for x in k['vinculos'] for v in x['ccts']
                 if not sindicato or x['sindicato']['id'] == sindicato]
         for p in (p for p in postos if p['contrato_id'] == k['id']):
-            nomes = [f"{s['apelido']}, {v['identificacao'] or 'sem apelido'}" for s, v in ccts
-                     if p['municipio_id'] in cobre.get(v['id'], ())]
+            nomes = [f"{s['apelido']}, {v['identificacao'] or 'sem apelido'}"
+                     + ('' if p['municipio_id'] in cobre.get(v['id'], ()) else ' (vínculo manual)')
+                     for s, v in ccts if cobre_o_posto(p, v['id'], cobre, indicados)]
             linhas.append([k['nome'], p['municipio'], p['uf'], p['prefixo'], p['dependencia'], p['tipo'],
-                           p['servico'], texto_do_quadro(p['quadro']), numero(p['empregados']),
+                           p['servico'],
                            ' | '.join(nomes) or 'Nenhuma CCT do contrato'])
-    return ['Contrato', 'Município', 'UF', 'Prefixo', 'Dependência', 'Tipo', 'Serviço', 'Quadro',
-            'Empregados', 'CCT do contrato que cobre o município'], linhas
-
-
-def _custo(escolhidos, sindicato, postos, cobre, dias):
-    linhas = []
-    for k in escolhidos:
-        meus = [p for p in postos if p['contrato_id'] == k['id']]
-        if not meus:
-            continue
-        total, cobertos, vezes = Decimal(0), set(), {}
-        for x in k['vinculos']:
-            s = x['sindicato']
-            if sindicato and s['id'] != sindicato:
-                continue
-            for v in x['ccts']:
-                base = _na_base(meus, k['id'], v['id'], cobre)
-                for p in base:
-                    vezes[p['id']] = vezes.get(p['id'], 0) + 1
-                cobertos |= {p['id'] for p in base}
-                qtd = Decimal(str(round(sum(p['empregados'] for p in base), 2)))
-                if not qtd:
-                    continue
-                for b in v['conteudo']['beneficios']:
-                    valor = dinheiro(b.get('valor'))
-                    if valor is None or 'SEGURODEVIDA' in chave(b['beneficio']):
-                        continue
-                    diario = 'VALE' in chave(b['beneficio']) and valor < 100
-                    estimado = (qtd * valor * (dias if diario else 1)).quantize(Decimal('0.01'))
-                    total += estimado
-                    conta = f"{numero(float(qtd))} x R$ {_reais(valor)}" + (f' x {dias} dias' if diario else '')
-                    linhas.append([k['nome'], s['apelido'], v['identificacao'] or 'Sem apelido', b['beneficio'],
-                                   b.get('carga_horaria', ''), conta, _reais(estimado)])
-        linhas.append([k['nome'], '', '', 'Total estimado do contrato', '', '', _reais(total)])
-        fora = sum(p['empregados'] for p in meus if p['id'] not in cobertos)
-        if fora and not sindicato:
-            linhas.append([k['nome'], '', '', 'Atenção: sem estimativa', '',
-                           f'{numero(fora)} empregado(s) em município fora da base das CCTs do contrato', ''])
-        dobrados = sum(p['empregados'] for p in meus if vezes.get(p['id'], 0) > 1)
-        if dobrados:
-            linhas.append([k['nome'], '', '', 'Atenção: conferir', '',
-                           f'{numero(dobrados)} empregado(s) contados em mais de uma CCT', ''])
-    return ['Contrato', 'Sindicato', 'CCT', 'Benefício', 'Carga horária (conferir)', 'Cálculo',
-            'Estimativa mensal (R$)'], linhas
+    return ['Contrato', 'Município', 'UF', 'Prefixo', 'Dependência', 'Tipo', 'Serviço',
+            'CCT do contrato que cobre o município'], linhas
 
 
 def _itens(v):
@@ -227,8 +175,7 @@ def _reajuste(unioes, convencoes, sindicato):
             'Valor atual', 'Variação (%)'], linhas
 
 
-def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None,
-          dias=22):
+def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None):
     """`convencoes` já traz 'substituida' e 'situacao'; `contratos` já filtrados por situação."""
     unioes = {s['id']: s for s in sindicatos}
     atuais = sorted((v for v in convencoes if not v['substituida'] and (not sindicato or v['sindicato_id'] == sindicato)),
@@ -239,11 +186,9 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     cobre = cobre or {}
 
     if tipo == 'folha':
-        return _folha(escolhidos, sindicato, mes, postos, cobre)
+        return _folha(escolhidos, sindicato, mes)
     if tipo == 'postos':
-        return _quadro(escolhidos, sindicato, postos, cobre)
-    if tipo == 'custo':
-        return _custo(escolhidos, sindicato, postos, cobre, dias)
+        return _postos(escolhidos, sindicato, postos, cobre, indicados or {})
     if tipo == 'reajuste':
         return _reajuste(unioes, convencoes, sindicato)
 

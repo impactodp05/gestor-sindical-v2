@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_jornada.html" import jornada %}
 {% block titulo %}{{ s.apelido }}{{ ', ' ~ dados.identificacao if dados.identificacao }} | Gestor Sindical{% endblock %}
-{% macro ref(n) %}{% if n and n.isdigit() %}<a href="/convencoes/{{ cct.id }}/clausulas?n={{ n }}" target="clausulas">cl. {{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro ref(n) %}{% if n and n.isdigit() and dados.clausulas %}<a href="/convencoes/{{ cct.id }}/clausulas?n={{ n }}" target="clausulas">cl. {{ n }}</a>{% else %}{{ n }}{% endif %}{% endmacro %}
 {% block caminho %}<a href="/">Sindicatos</a><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a><span>CCT {{ dados.identificacao or 'sem apelido' }}</span>{% endblock %}
 {% block conteudo %}
 {% if irmas|length > 1 %}
@@ -26,13 +26,14 @@
   </div>
   {% endif %}
   <div class="acoes">
-    <a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>
+    {% if dados.clausulas %}<a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>{% endif %}
     {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
-    <a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
+    {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}{% endif %}
     <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
     {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Comparar reajuste</a>{% endif %}
   </div>
 </header>
+{% if not dados.clausulas %}<p class="suave">CCT cadastrada sem PDF: não há texto de cláusulas.</p>{% endif %}
 {% if dados.aditivos %}
 <p class="suave">Termos aditivos aplicados: {% for a in dados.aditivos %}<span class="selo">{{ a.registro or 'sem registro' }}</span> {% endfor %}</p>
 {% endif %}
@@ -53,11 +54,11 @@
 <section class="cartao rolagem" data-aba="Contribuições"><h2>{{ titulo }}</h2>
   {% set itens = dados.contribuicoes|selectattr('devido_por', 'equalto', quem)|list %}
   {% if itens %}
-  <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
+  <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
     <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
-    {% if quem == 'empregado' %}<td>{{ c.mes_desconto or 'Não informado' }}</td>{% endif %}
+    {% if quem == 'empregado' %}<td>{{ c.mes_desconto|meses_do_ano or ('Nenhum' if c.mes_desconto else 'Não informado') }}</td><td>{{ c.mes_desconto|decimo_terceiro or 'Não informado' }}</td>{% endif %}
     <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
   {% endfor %}
   </tbody></table>

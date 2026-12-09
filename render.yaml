@@ -4,6 +4,7 @@ services:
     name: gestor-sindical-v2
     runtime: python
     plan: free
+    region: virginia
     autoDeploy: false
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn gsv2.app:criar_app --factory --host 0.0.0.0 --port $PORT --proxy-headers
@@ -15,6 +16,7 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      # Administrador geral (cadastra as empresas); usado só no primeiro início.
       - key: ADMIN_USUARIO
         sync: false
       - key: ADMIN_SENHA

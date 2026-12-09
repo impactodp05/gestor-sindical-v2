@@ -11,6 +11,7 @@
   </dl>
   {% if pode_editar %}<div class="acoes">
     <a class="botao" href="/sindicatos/{{ s.id }}/importar">Adicionar CCT</a>
+    <a class="botao secundario" href="/sindicatos/{{ s.id }}/manual">Cadastrar manualmente</a>
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
   </div>{% endif %}
 </header>
@@ -35,7 +36,7 @@
   </article>
   {% endfor %}
 </div>
-{% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda.{{ ' Use “Adicionar CCT” para importar o PDF.' if pode_editar }}</div>{% endif %}
+{% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda.{{ ' Use “Adicionar CCT” para importar o PDF ou “Cadastrar manualmente”.' if pode_editar }}</div>{% endif %}
 {% if antigas %}
 <details class="cartao recolhivel"><summary><h2>CCTs substituídas ({{ antigas|length }})</h2></summary>
   <div class="rolagem"><table><thead><tr><th>Apelido</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>

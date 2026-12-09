@@ -25,7 +25,6 @@ def montar(c, convencoes, prazo=60):
     """Contratos com os sindicatos, as CCTs escolhidas e o que precisa de atenção."""
     contratos = c.todos('SELECT * FROM contratos ORDER BY nome')
     sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
-    por_id = {v['id']: v for v in convencoes}
     unioes = c.todos('SELECT contrato_id, sindicato_id FROM contrato_sindicato')
     escolhas = c.todos('SELECT contrato_id, convencao_id FROM contrato_convencao')
     for k in contratos:
@@ -38,11 +37,10 @@ def montar(c, convencoes, prazo=60):
             if not ccts:
                 k['pendencias'].append(f"{s['apelido']}: escolher a CCT")
             for v in ccts:
-                nome = f"{s['apelido']}, {v['identificacao'] or 'sem apelido'}"
+                nome = v['nome_curto']
                 if v['substituida']:
                     k['pode_atualizar'] = True
-                    nova = sucessora(por_id[v['id']], convencoes)
-                    k['pendencias'].append(f"{nome}: há CCT nova ({nova['vigencia_inicio']} a {nova['vigencia_fim']})")
+                    k['pendencias'].append(f'{nome}: há CCT nova')
                 elif v['situacao'] and v['situacao']['estado'] == 'vencida':
                     k['pendencias'].append(f'{nome}: CCT vencida em {v["vigencia_fim"]}')
         if not k['vinculos']:

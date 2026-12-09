@@ -15,18 +15,34 @@
 <td><input name="b_clausula" value="{{ b.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
+{% macro seletor_de_meses(texto) %}{% set marcados = texto|meses_do_texto %}{% set curto = texto|meses_do_ano %}
+<div class="meses"><input type="hidden" name="c_mes_desconto" value="{{ texto|texto_dos_meses }}">
+<details><summary>{{ curto or 'Selecionar meses' }}</summary>
+<div class="meses-lista">
+<label class="marcar"><input type="checkbox" data-mes-todos {{ 'checked' if range(1, 13)|reject('in', marcados)|list|length == 0 }}> Todos os meses</label>
+{% for nome in TEXTO_DO_MES[:12] %}<label class="marcar"><input type="checkbox" data-mes="{{ loop.index }}" data-texto="{{ nome }}" {{ 'checked' if loop.index in marcados }}> {{ nome }}</label>{% endfor %}
+</div></details>
+{% if texto and texto != texto|texto_dos_meses %}<small class="suave">Lido na CCT: {{ texto }}</small>{% endif %}</div>{% endmacro %}
+{% macro seletor_do_decimo(texto) %}{% set marcados = texto|meses_do_texto %}{% set tem = 13 in marcados or 14 in marcados %}
+<div class="decimo">
+<select data-decimo aria-label="Desconta no 13º salário"><option value="nao">Não</option><option value="sim" {{ 'selected' if tem }}>Sim</option></select>
+<select data-parcela aria-label="Parcela do 13º" {{ 'hidden' if not tem }}>
+<option value="13" data-texto="{{ TEXTO_DO_MES[12] }}">1ª parcela</option>
+<option value="14" data-texto="{{ TEXTO_DO_MES[13] }}" {{ 'selected' if 14 in marcados and 13 not in marcados }}>2ª parcela</option>
+<option value="13,14" {{ 'selected' if 13 in marcados and 14 in marcados }}>1ª e 2ª parcelas</option>
+</select></div>{% endmacro %}
 {% macro linha_contribuicao(c) %}
 <tr><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
 <td><input name="c_valor" value="{{ c.valor }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual }}" aria-label="Percentual" size="4"></td>
-<td><input name="c_mes_desconto" value="{{ c.mes_desconto }}" aria-label="Mês do desconto"></td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
+<td>{{ seletor_de_meses(c.mes_desconto or '') }}</td><td>{{ seletor_do_decimo(c.mes_desconto or '') }}</td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
-{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Revisão da CCT' }}</span>{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Cadastrar CCT' if manual else 'Revisão da CCT' }}</span>{% endblock %}
 {% block conteudo %}
 <div class="topo"><div>
-  <h1>{{ 'Editar dados' if editando else 'Revise antes de salvar' }}</h1>
+  <h1>{{ 'Editar dados' if editando else 'Cadastrar CCT sem PDF' if manual else 'Revise antes de salvar' }}</h1>
   <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
 </div></div>
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
@@ -57,23 +73,23 @@
     <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
   </section>
   <section class="cartao editor"><h2>Contribuições</h2>
-    <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th>Valor (R$)</th><th>%</th><th>Mês do desconto</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
+    <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th>Valor (R$)</th><th>%</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for c in dados.contribuicoes %}{{ linha_contribuicao(c) }}{% endfor %}</tbody></table></div>
     <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="contrib-t">Adicionar contribuição</button></p>
   </section>
-  <details class="cartao editor recolhivel"><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
+  <details class="cartao editor recolhivel" {{ 'open' if manual }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
     <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f) }}{% endfor %}</tbody></table></div>
     <template id="funcoes-t-modelo">{{ linha_funcao({}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="funcoes-t">Adicionar função</button></p>
   </details>
-  <section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
+  {% if dados.clausulas %}<section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
     {% for x in dados.clausulas %}<details><summary>{{ x.numero }}. {{ x.titulo }}</summary><p class="texto">{{ x.texto }}</p></details>{% endfor %}
-  </section>
+  </section>{% endif %}
   <div class="barra">
-    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar e salvar' }}</button>
-    {% if editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
+    <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>
+    {% if manual %}<a class="botao secundario" href="{{ acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
   </div>
 </form>
 {% endblock %}

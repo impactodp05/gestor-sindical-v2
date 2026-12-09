@@ -11,6 +11,7 @@
   <div><label for="it">{{ 'Benefício' if tipo == 'beneficios' else 'Tipo de contribuição' }}</label>
     <select id="it" name="item"><option value="">Todos</option>{% for n in opcoes %}<option value="{{ n }}" {{ 'selected' if n == item }}>{{ n }}</option>{% endfor %}</select></div>
   <div><label for="sd">Sindicato</label><input id="sd" data-sugerir="sindicato" name="sindicato" value="{{ sindicato }}" placeholder="Apelido, código, CNPJ ou nome"></div>
+  <div><label for="uf">UF</label><select id="uf" name="uf"><option value="">Todas</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select></div>
   <div><label for="mu">Município</label><input id="mu" data-sugerir="cidade" name="municipio" value="{{ municipio }}"></div>
   {% if tipo == 'contribuicoes' %}<div><label for="qm">Devida por</label><select id="qm" name="quem"><option value="">Todos</option><option value="empregado" {{ 'selected' if quem == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if quem == 'empresa' }}>Empresa</option></select></div>
   <div><label for="ms">Mês da contribuição</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index|string }}>{{ m }}</option>{% endfor %}<option value="sem" {{ 'selected' if mes == 'sem' }}>Sem mês identificado</option></select></div>{% endif %}
@@ -22,17 +23,17 @@
 {% if linhas %}
 <table>
 {% if tipo == 'beneficios' %}
-<thead><tr><th>Sindicato</th><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
-{% for x in linhas %}{% set b = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a><br><b>{{ x.v.identificacao or 'Sem apelido' }}</b><br><span class="suave">{{ x.v.registro_mte }}<br>até {{ x.v.vigencia_fim }}</span></td>
+<thead><tr><th>CCT</th><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
+{% for x in linhas %}{% set b = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}"><b>{{ x.v.identificacao or 'Sem apelido (' ~ x.s.apelido ~ ')' }}</b></a></td>
 <td><b>{{ b.beneficio }}</b></td><td class="num valor">{{ 'R$ ' ~ b.valor if b.valor else 'Sem valor' }}</td>
 <td>{% if b.pago_pela_empresa %}<span class="selo">Pago pela empresa</span>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
 <td>{% if b.clausula and b.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ b.clausula }}" target="clausulas">cl. {{ b.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% else %}
-<thead><tr><th>Sindicato</th><th>Contribuição</th><th>Devida por</th><th>Valor</th><th>Mês do desconto</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
-{% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}">{{ x.s.apelido }}</a><br><b>{{ x.v.identificacao or 'Sem apelido' }}</b><br><span class="suave">{{ x.v.registro_mte }}<br>até {{ x.v.vigencia_fim }}</span></td>
+<thead><tr><th>CCT</th><th>Contribuição</th><th>Devida por</th><th>Valor</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
+{% for x in linhas %}{% set c = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}"><b>{{ x.v.identificacao or 'Sem apelido (' ~ x.s.apelido ~ ')' }}</b></a></td>
 <td><b>{{ c.tipo }}</b></td><td>{{ c.devido_por|capitalize }}</td>
 <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
-<td>{{ c.mes_desconto }}</td><td>{{ c.vencimento }}</td>
+<td>{{ c.mes_desconto|meses_do_ano }}</td><td>{{ c.mes_desconto|decimo_terceiro }}</td><td>{{ c.vencimento }}</td>
 <td>{% if c.clausula and c.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ c.clausula }}" target="clausulas">cl. {{ c.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% endif %}
 </tbody></table>

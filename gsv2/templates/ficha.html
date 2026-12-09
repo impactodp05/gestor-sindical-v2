@@ -7,7 +7,7 @@
   {% if pode_editar %}<div class="acoes"><a class="botao" href="/contratos/{{ k.id }}">Editar contrato</a><a class="botao secundario" href="/contratos/{{ k.id }}/postos">Importar planilha</a></div>{% endif %}
 </div>
 {% if k.pendencias %}<div class="mensagem atencao"><b>Pendências</b><ul>{% for p in k.pendencias %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-{% if resumo.sem and lista %}<div class="mensagem atencao">{{ resumo.sem_empregados }} empregado(s), em {{ resumo.sem|length }} município(s), estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
+{% if resumo.sem and lista %}<div class="mensagem atencao">{{ resumo.sem|length }} município(s) com posto estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
 <div data-abas>
 <section class="cartao rolagem" data-aba="CCTs"><h2>Sindicatos e CCTs</h2>
   <table><thead><tr><th>Sindicato</th><th>CCT</th><th>Registro MTE</th><th>Vigência</th><th>Situação</th></tr></thead><tbody>
@@ -16,8 +16,8 @@
   {% else %}<tr><td colspan="5" class="suave">Nenhuma CCT vinculada.</td></tr>{% endfor %}
   </tbody></table>
 </section>
-<section data-aba="Postos e empregados">
-  {% if lista %}<div class="cartao"><h2>{{ resumo.empregados }} empregado(s) em {{ lista|length }} posto(s) e {{ resumo.municipios }} município(s)</h2><p>{{ resumo.quadro }}</p>
+<section data-aba="Postos">
+  {% if lista %}<div class="cartao"><h2>{{ lista|length }} posto(s) em {{ resumo.municipios }} município(s)</h2>
     <p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p></div>
   {% include "_quadro.html" %}
   {% else %}<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}

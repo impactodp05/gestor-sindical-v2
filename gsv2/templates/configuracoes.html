@@ -4,10 +4,9 @@
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
 <form method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <section class="cartao"><h2>Alertas e estimativas</h2>
+  <section class="cartao"><h2>Alertas</h2>
     <div class="grade">
       <div><label for="al">Avisar vencimento com quantos dias de antecedência</label><input id="al" name="alerta_dias" type="number" min="1" max="365" value="{{ cfg.alerta_dias }}" required></div>
-      <div><label for="dv">Dias de vale no mês (na estimativa)</label><input id="dv" name="dias_vale" type="number" min="1" max="31" value="{{ cfg.dias_vale }}" required></div>
     </div>
   </section>
   <section class="cartao"><h2>Relatórios impressos</h2>
