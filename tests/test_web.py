@@ -1716,3 +1716,11 @@ def test_padrao_ao_gravar_e_nos_cadastros_antigos(servidor):
     entrar_em(leitor, 'leitor')
     leitor.pedir('/')
     assert leitor.pedir('/configuracoes/padronizar', {'confirmar': 'sim'})[0] == 403
+
+
+def test_consulta_mantem_sindicato_uf_e_municipio_ao_trocar_de_aba(servidor):
+    _, base = servidor
+    n = logado(base)
+    tela = n.pedir('/consultas?tipo=beneficios&sindicato=EXEMPLO&uf=PE&municipio=Recife&item=PAF')[2]
+    assert 'href="?tipo=contribuicoes&amp;sindicato=EXEMPLO&amp;uf=PE&amp;municipio=Recife"' in tela
+    assert tela.index('name="sindicato"') < tela.index('class="abas"') < tela.index('name="item"')
