@@ -1803,3 +1803,9 @@ def test_valores_aparecem_com_rs_uma_vez_so(servidor):
     assert 'R$ R$' not in tela and 'R$ 180,00' in tela and 'R$ 30,00' in tela
     assert 'Desconto do empregado: <b>R$ 12,00</b>' in tela and 'Não informado</td>' in tela   # salário vazio
     assert 'R$ 12,00' in n.pedir('/relatorios?tipo=beneficios')[2]
+
+
+def test_cabecalho_fixo_encosta_no_topo_do_quadro_que_rola():
+    css = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gsv2', 'static', 'estilo.css'), encoding='utf-8').read()
+    assert '.cartao{--topo:22px;' in css and 'padding:var(--topo) 24px' in css
+    assert '.cartao.rolagem:not(.cabe)>table>thead th{top:calc(-1 * var(--topo))}' in css
