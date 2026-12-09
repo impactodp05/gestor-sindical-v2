@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Gestor Sindical{% endblock %}</title>
-<link rel="stylesheet" href="/static/estilo.css?v=13">
+<link rel="stylesheet" href="/static/estilo.css?v=14">
 {% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
-<script src="/static/app.js?v=13" defer></script>
+<script src="/static/app.js?v=14" defer></script>
 </head>
 <body>
 {% if false %}{% block caminho %}{% endblock %}{% endif %}
@@ -14,6 +14,7 @@
   <nav class="lateral">
     {% if tem_logo %}<div class="logo-empresa {{ tamanho_logo }}"><img src="/logo" alt="Logotipo da empresa"></div>{% endif %}
     <div class="marca">Gestor Sindical</div>
+    <button type="button" class="menu-botao pequeno" data-menu aria-expanded="false">Menu</button>
     <p class="empresa-atual"><b>{{ empresa_atual.nome }}</b><span>{{ empresa_atual.cnpj }}</span></p>
     <form class="busca-geral" action="/busca" role="search"><input name="q" placeholder="Buscar em tudo" aria-label="Buscar em tudo" value="{{ q if menu == 'busca' else '' }}"></form>
     <p class="grupo">Cadastros</p>

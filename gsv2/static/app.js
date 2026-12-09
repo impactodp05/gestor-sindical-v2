@@ -156,3 +156,20 @@ document.querySelectorAll('input[data-tamanho-logo]').forEach(opcao => opcao.add
   const previa = document.getElementById('previa-logo');
   if (previa) previa.className = 'logo-empresa ' + opcao.value;
 }));
+
+// Menu recolhível no celular.
+document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', () => {
+  const nav = b.closest('.lateral');
+  b.setAttribute('aria-expanded', nav.classList.toggle('aberto'));
+}));
+// Em telas estreitas as tabelas viram fichas: cada célula leva o nome da coluna.
+document.querySelectorAll('main table').forEach(t => {
+  const cab = t.tHead && t.tHead.rows[0];
+  if (!cab) return;
+  const nomes = [...cab.cells].flatMap(c => Array(c.colSpan).fill(c.textContent.trim()));
+  const rotular = tr => { let i = 0; [...tr.cells].forEach(td => { const n = nomes[i]; if (n && !td.hasAttribute('colspan')) td.dataset.rotulo = n; i += td.colSpan; }); };
+  [...t.tBodies].forEach(b => [...b.rows].forEach(rotular));
+  t.classList.add('empilha');
+  // Linhas acrescentadas depois (Adicionar benefício etc.) também recebem os rótulos.
+  t.tBodies[0] && new MutationObserver(m => m.forEach(x => x.addedNodes.forEach(n => n.tagName === 'TR' && rotular(n)))).observe(t.tBodies[0], { childList: true });
+});
