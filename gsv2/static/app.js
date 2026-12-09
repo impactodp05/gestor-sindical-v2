@@ -173,3 +173,14 @@ document.querySelectorAll('main table').forEach(t => {
   // Linhas acrescentadas depois (Adicionar benefício etc.) também recebem os rótulos.
   t.tBodies[0] && new MutationObserver(m => m.forEach(x => x.addedNodes.forEach(n => n.tagName === 'TR' && rotular(n)))).observe(t.tBodies[0], { childList: true });
 });
+// Abas que mantêm os filtros comuns (sindicato, UF, município), mesmo os ainda não pesquisados.
+document.querySelectorAll('a[data-leva-filtros]').forEach(a => a.addEventListener('click', e => {
+  const url = new URL(a.href);
+  a.dataset.levaFiltros.split(' ').forEach(n => {
+    const campo = a.closest('form') && a.closest('form').elements[n];
+    if (!campo) return;
+    if (campo.value) url.searchParams.set(n, campo.value); else url.searchParams.delete(n);
+  });
+  e.preventDefault();
+  location.href = url.toString();
+}));

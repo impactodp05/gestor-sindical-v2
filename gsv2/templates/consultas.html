@@ -2,20 +2,23 @@
 {% from "_jornada.html" import jornada %}
 {% block conteudo %}
 <div class="topo"><div><h1>Benefícios e contribuições</h1><p>Consulta em todas as CCTs de cada sindicato, exceto as já substituídas</p></div></div>
-<nav class="abas">
-  <a href="?tipo=beneficios" class="{{ 'ativo' if tipo == 'beneficios' }}">Benefícios</a>
-  <a href="?tipo=contribuicoes" class="{{ 'ativo' if tipo == 'contribuicoes' }}">Contribuições</a>
-</nav>
-<form class="cartao grade" role="search">
+<form role="search" id="consulta">
   <input type="hidden" name="tipo" value="{{ tipo }}">
-  <div><label for="it">{{ 'Benefício' if tipo == 'beneficios' else 'Tipo de contribuição' }}</label>
-    <select id="it" name="item"><option value="">Todos</option>{% for n in opcoes %}<option value="{{ n }}" {{ 'selected' if n == item }}>{{ n }}</option>{% endfor %}</select></div>
-  <div><label for="sd">Sindicato</label><input id="sd" data-sugerir="sindicato" name="sindicato" value="{{ sindicato }}" placeholder="Apelido, código, CNPJ ou nome"></div>
-  <div><label for="uf">UF</label><select id="uf" name="uf"><option value="">Todas</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select></div>
-  <div><label for="mu">Município</label><input id="mu" data-sugerir="cidade" name="municipio" value="{{ municipio }}"></div>
-  {% if tipo == 'contribuicoes' %}<div><label for="qm">Devida por</label><select id="qm" name="quem"><option value="">Todos</option><option value="empregado" {{ 'selected' if quem == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if quem == 'empresa' }}>Empresa</option></select></div>
-  <div><label for="ms">Mês da contribuição</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index|string }}>{{ m }}</option>{% endfor %}<option value="sem" {{ 'selected' if mes == 'sem' }}>Sem mês identificado</option></select></div>{% endif %}
-  <div><label>&nbsp;</label><button>Pesquisar</button></div>
+  <section class="cartao grade filtros-comuns" aria-label="Filtros de sindicato e local">
+    <div><label for="sd">Sindicato</label><input id="sd" data-sugerir="sindicato" name="sindicato" value="{{ sindicato }}" placeholder="Apelido, código, CNPJ ou nome"></div>
+    <div><label for="uf">UF</label><select id="uf" name="uf"><option value="">Todas</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select></div>
+    <div><label for="mu">Município</label><input id="mu" data-sugerir="cidade" name="municipio" value="{{ municipio }}"></div>
+  </section>
+  <nav class="abas">
+    {% for t, rotulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições')] %}<a href="?{{ {'tipo': t, 'sindicato': sindicato, 'uf': uf, 'municipio': municipio}|urlencode }}" data-leva-filtros="sindicato uf municipio" class="{{ 'ativo' if tipo == t }}">{{ rotulo }}</a>{% endfor %}
+  </nav>
+  <section class="cartao grade">
+    <div><label for="it">{{ 'Benefício' if tipo == 'beneficios' else 'Tipo de contribuição' }}</label>
+      <select id="it" name="item"><option value="">Todos</option>{% for n in opcoes %}<option value="{{ n }}" {{ 'selected' if n == item }}>{{ n }}</option>{% endfor %}</select></div>
+    {% if tipo == 'contribuicoes' %}<div><label for="qm">Devida por</label><select id="qm" name="quem"><option value="">Todos</option><option value="empregado" {{ 'selected' if quem == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if quem == 'empresa' }}>Empresa</option></select></div>
+    <div><label for="ms">Mês da contribuição</label><select id="ms" name="mes"><option value="">Todos</option>{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index|string }}>{{ m }}</option>{% endfor %}<option value="sem" {{ 'selected' if mes == 'sem' }}>Sem mês identificado</option></select></div>{% endif %}
+    <div><label>&nbsp;</label><button>Pesquisar</button></div>
+  </section>
 </form>
 <div class="cartao rolagem">
 <p class="suave">{{ linhas|length }} resultado(s)</p>

@@ -258,3 +258,4 @@ fieldset label{font-weight:400}
 #contrib-t [name=c_valor],#contrib-t [name=c_teto]{min-width:72px}#contrib-t [name=c_percentual]{min-width:48px}
 #contrib-t [name=c_vencimento]{min-width:78px}#contrib-t [name=c_clausula]{min-width:44px}
 #contrib-t [name=c_devido_por]{min-width:118px}
+.filtros-comuns{margin-bottom:14px}
