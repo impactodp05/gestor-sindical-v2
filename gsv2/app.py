@@ -273,14 +273,9 @@ async def inicio(request):
         todas = _convencoes(c)
         cfg = config.carregar(c)
         contratos_todos = vinc.montar(c, todas, cfg['alerta_dias'])
-        mes = date.today().month
-        conferidas = {x['contrato_id']: x['assinatura'] for x in c.todos(
-            'SELECT contrato_id, assinatura FROM folha_conferida WHERE ano = ? AND mes = ?',
-            (date.today().year, mes))}
         ativos = [k for k in contratos_todos if k['ativo']]
         atencao = [k for k in ativos if k['pendencias']]
         postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
-        unioes = c.todos('SELECT * FROM sindicatos')
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
@@ -301,17 +296,8 @@ async def inicio(request):
                 and not any(pst.cobre_o_posto(p, i, cobre, indicados) for i in ids)}
         if fora:
             descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': len(fora)})
-    _, folha = rel.gerar('folha', unioes, todas, ativos, mes=mes)
-    folhas = []
-    for k in ativos:
-        _, itens = rel.gerar('folha', unioes, todas, [k], mes=mes)
-        if itens:
-            folhas.append({'id': k['id'], 'nome': k['nome'], 'itens': len(itens),
-                           'ok': conferidas.get(k['id']) == rel.assinatura(itens)})
-    painel = {'folhas': folhas, 'conferidas': sum(f['ok'] for f in folhas), 'prazo': cfg['alerta_dias'],
-        'descobertos': descobertos, 'sem_cct': sum(x['n'] for x in descobertos),
-              'tem_postos': bool(postos_todos), 'mes': d.MESES_FILTRO[mes - 1].lower(), 'folha': len(folha),
-              'conferir': sum(linha[4].startswith('Conferir') for linha in folha)}
+    painel = {'prazo': cfg['alerta_dias'], 'descobertos': descobertos, 'sem_cct': sum(x['n'] for x in descobertos),
+              'tem_postos': bool(postos_todos)}
     return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, atencao=atencao,
                   painel=painel,
                   menu='sindicatos')
@@ -1945,11 +1931,7 @@ def _folha_do_mes(c, kid, ano, mes):
     colunas, linhas = rel.gerar('folha', unioes, convencoes, [contrato_], mes=mes,
                                 postos=pst.carregar(c, kid), cobre=pst.cobertura(c),
                                 indicados=pst.manuais(c))
-    marca = c.um('SELECT * FROM folha_conferida WHERE contrato_id = ? AND ano = ? AND mes = ?', (kid, ano, mes))
-    if marca:
-        marca['mudou'] = marca['assinatura'] != rel.assinatura(linhas)
-        marca['quando'] = datetime.fromisoformat(marca['quando']).astimezone().strftime('%d/%m/%Y %H:%M')
-    return contrato_, colunas, linhas, marca
+    return contrato_, colunas, linhas
 
 
 def _periodo(origem):
@@ -1966,34 +1948,14 @@ async def ficha_contrato(request):
     kid = request.path_params['cid']
     ano, mes = _periodo(request.query_params)
     with request.state.banco.conectar() as c:
-        k, colunas, linhas, marca = _folha_do_mes(c, kid, ano, mes)
+        k, colunas, linhas = _folha_do_mes(c, kid, ano, mes)
         lista, resumo, sugeridas, apelidos = _postos_do_contrato(c, kid)
     cabecalho, corpo = rel.para_tela(colunas, linhas, um_contrato=True)
     hoje = date.today()
     return pagina(request, 'ficha.html', k=k, ano=ano, mes=mes, meses=d.MESES_FILTRO,
-                  anos=range(hoje.year - 2, hoje.year + 2), cabecalho=cabecalho, corpo=corpo, marca=marca,
+                  anos=range(hoje.year - 2, hoje.year + 2), cabecalho=cabecalho, corpo=corpo,
                   lista=lista, resumo=resumo, sugeridas=sugeridas, apelidos=apelidos, visiveis=lista,
                   menu='contratos')
-
-
-@protegido
-async def conferir_folha(request):
-    """Marca ou desmarca a folha de um mês como conferida."""
-    kid = request.path_params['cid']
-    form = await formulario(request)
-    ano, mes = _periodo(form)
-    with request.state.banco.conectar() as c:
-        k, _, linhas, _ = _folha_do_mes(c, kid, ano, mes)
-        c.executar('DELETE FROM folha_conferida WHERE contrato_id = ? AND ano = ? AND mes = ?', (kid, ano, mes))
-        marcar = form.get('acao') == 'marcar'
-        if marcar:
-            c.executar('INSERT INTO folha_conferida (contrato_id, ano, mes, usuario, quando, assinatura) '
-                       'VALUES (?, ?, ?, ?, ?, ?)',
-                       (kid, ano, mes, request.state.usuario['usuario'], agora(), rel.assinatura(linhas)))
-        registrar(c, request, 'Marcou folha como conferida' if marcar else 'Desmarcou a conferência da folha',
-                  f"{k['nome']}: {d.MESES_FILTRO[mes - 1]}/{ano}")
-    request.session['ok'] = 'Folha marcada como conferida.' if marcar else 'Conferência desmarcada.'
-    return ir(f'/contratos/{kid}/ficha?ano={ano}&mes={mes}#folha')
 
 
 # ---------------------------------------------------------------- busca geral
@@ -2332,7 +2294,6 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
         Route('/historico', historico),
         Route('/contratos/{cid:int}/ficha', ficha_contrato),
-        Route('/contratos/{cid:int}/folha', conferir_folha, methods=['POST']),
         Route('/busca', busca_geral),
         Route('/configuracoes', configuracoes, methods=['GET', 'POST']),
         Route('/logo', logo),

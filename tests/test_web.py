@@ -837,15 +837,12 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     assert 'FÉRIAS' in n.pedir('/busca?q=ferias')[2]
     assert 'Digite ao menos' in n.pedir('/busca?q=a')[2]
 
-    n.pedir(ficha)
-    assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'}, csrf=False)[0] == 403
-    n.pedir(ficha)
-    html = n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[2]
-    assert 'conferida por admin' in n.pedir(ficha + '?mes=3&ano=2026')[2]
-    assert 'conferida por admin' not in n.pedir(ficha + '?mes=3&ano=2025')[2]
-    with app.state.banco_de_teste.conectar() as c:
-        c.executar("UPDATE folha_conferida SET assinatura = 'outra'")
-    assert 'Os itens mudaram' in n.pedir(ficha + '?mes=3&ano=2026')[2]
+    # a conferência da folha saiu: a ficha mostra a folha do mês sem marcar como conferida
+    html = n.pedir(ficha + '?mes=3&ano=2026')[2]
+    assert 'Folha do mês' in html and 'Marcar como conferida' not in html
+    assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[0] in (404, 405)
+    inicio = n.pedir('/')[2]
+    assert 'Itens na folha' not in inicio and 'Contratos com pendência' in inicio
 
     n.pedir('/configuracoes')
     pasta = tmp_path / 'copias'
@@ -877,7 +874,6 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     leitor = Navegador(base)
     entrar_em(leitor, 'leitor')
     assert leitor.pedir(ficha)[0] == 200 and leitor.pedir('/busca?q=banco')[0] == 200
-    assert leitor.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026'})[0] == 403
     assert leitor.pedir('/configuracoes')[0] == 403
 
     n.pedir(f'/contratos/{kid}/excluir')

@@ -28,16 +28,10 @@
     <select name="ano" aria-label="Ano" class="curto">{% for a in anos %}<option {{ 'selected' if a == ano }}>{{ a }}</option>{% endfor %}</select>
     <button class="secundario">Ver</button>
   </form>
-  {% if marca %}<div class="mensagem {{ 'atencao' if marca.mudou }}">{{ meses[mes - 1] }}/{{ ano }} conferida por {{ marca.usuario }} em {{ marca.quando }}.{% if marca.mudou %} <b>Os itens mudaram depois disso; confira de novo.</b>{% endif %}</div>{% endif %}
   <div class="rolagem">{% if corpo %}<table class="relatorio"><thead><tr>{% for c in cabecalho %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
   {% for linha in corpo %}<tr>{% for v, extras in linha %}<td>{{ v }}{% for e in extras %}<small>{{ e }}</small>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
   </tbody></table>{% else %}<div class="vazio">Nada a descontar ou pagar identificado neste mês.</div>{% endif %}</div>
   <p class="suave">Os itens vêm das CCTs hoje vinculadas ao contrato, qualquer que seja o ano escolhido.</p>
-  {% if pode_editar %}<form method="post" action="/contratos/{{ k.id }}/folha" class="acoes sem-impressao">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ano" value="{{ ano }}">
-    <button name="acao" value="marcar">{{ 'Conferir novamente' if marca else 'Marcar como conferida' }}</button>
-    {% if marca %}<button name="acao" value="desmarcar" class="secundario">Desmarcar</button>{% endif %}
-  </form>{% endif %}
 </section>
 </div>
 {% endblock %}
