@@ -5,6 +5,7 @@
   <a class="voltar sem-impressao" href="/convencoes/{{ cct.id }}">&larr; Voltar à CCT</a>
   <div class="topo"><div><h1>Cláusulas</h1><p>{{ s.apelido }}{{ ', CCT ' ~ identificacao if identificacao }}{{ ', registro ' ~ cct.registro_mte if cct.registro_mte }}, vigência {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div>
   {% if uma %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/clausulas">Ver todas</a>{% endif %}</div>
+  {% if nova %}<div class="mensagem atencao">Cláusulas de uma versão anterior da CCT, somente para consulta.</div>{% endif %}
   <form class="pesquisa" role="search"><input name="q" data-sugerir="clausula" data-cid="{{ cct.id }}" value="{{ q }}" placeholder="Pesquisar nas cláusulas, por exemplo: férias" aria-label="Pesquisar nas cláusulas"><button>Pesquisar</button></form>
   <div class="cartao">
     <p class="suave">{{ clausulas|length }} de {{ total }} cláusulas</p>

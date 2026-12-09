@@ -30,20 +30,23 @@
       <div><dt>Data-base</dt><dd>{{ v.data_base or 'Não informada' }}</dd></div>
       <div><dt>Municípios</dt><dd>{{ v.conteudo.municipios|length }}</dd></div>
     </dl>
-    <p class="acoes"><a class="botao pequeno" href="/convencoes/{{ v.id }}">Abrir CCT</a>{% if pode_editar %}
+    <p class="acoes"><a class="botao pequeno" href="/convencoes/{{ v.id }}">Abrir CCT</a>{% if pode_editar and v.id not in com_nova %}
       <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/atualizar">Atualizar CCT</a>{% endif %}
-      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% if pode_editar %}
+      <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% if pode_editar and v.id not in com_nova %}
       <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/editar">{{ 'Editar dados' if v.identificacao else 'Definir apelido' }}</a>{% endif %}</p>
   </article>
   {% endfor %}
 </div>
 {% elif not antigas %}<div class="cartao vazio">Nenhuma CCT ainda.{{ ' Use “Adicionar CCT” para importar o PDF ou “Cadastrar manualmente”.' if pode_editar }}</div>{% endif %}
 {% if antigas %}
-<details class="cartao recolhivel"><summary><h2>CCTs substituídas ({{ antigas|length }})</h2></summary>
-  <div class="rolagem"><table><thead><tr><th>Apelido</th><th>Registro MTE</th><th>Vigência</th></tr></thead><tbody>
-  {% for v in antigas %}<tr><td><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a></td><td class="num">{{ v.registro_mte or 'Não informado' }}</td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td></tr>{% endfor %}
-  </tbody></table></div>
-</details>
+<section class="cartao rolagem"><h2>CCTs anteriores ({{ antigas|length }})</h2>
+  <p class="suave">Versões que já foram substituídas. Ficam somente para consulta, com suas cláusulas, benefícios e contribuições.</p>
+  <table><thead><tr><th>CCT</th><th>Vigência</th><th>Registro MTE</th><th>Benefícios</th><th>Contribuições</th><th></th></tr></thead><tbody>
+  {% for v in antigas %}<tr><td><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td><td class="num">{{ v.registro_mte or 'Não informado' }}</td>
+    <td class="num">{{ v.conteudo.beneficios|rejectattr('aguardando_exclusao')|list|length }}</td><td class="num">{{ v.conteudo.contribuicoes|rejectattr('aguardando_exclusao')|list|length }}</td>
+    <td><a class="botao secundario pequeno" href="/convencoes/{{ v.id }}">Consultar</a>{% if v.conteudo.clausulas %} <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
 {% endif %}
 <section class="cartao"><h2>Contratos vinculados</h2>
   {% for k in contratos %}{% if pode_editar %}<a class="selo" href="/contratos/{{ k.id }}">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</a>{% else %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span>{% endif %} {% else %}<p class="suave">Nenhum contrato vinculado.{% if pode_editar %} <a href="/contratos/novo">Cadastrar contrato</a>{% endif %}</p>{% endfor %}

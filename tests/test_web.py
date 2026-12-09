@@ -431,7 +431,16 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     assert 'Capital' in painel and 'Registro MTE' in painel
     inicio = n.pedir('/')[2]
     assert '<b>1</b><span>CCTs vencidas' in inicio and 'EXEMPLO, Capital' in inicio
-    assert 'CCTs substituídas (1)' in painel
+    assert 'CCTs anteriores (1)' in painel
+    # a vencida de mesmo apelido vira versão anterior: aparece na nova e fica só para consulta
+    with app.state.banco_de_teste.conectar() as c:
+        ids = {json.loads(x['dados'])['identificacao']: x['id'] for x in c.todos('SELECT id, dados FROM convencoes')}
+    velha, atual = ids['Interior'], ids['INTERIOR']
+    tela = n.pedir(f'/convencoes/{atual}')[2]
+    assert 'Versões anteriores (1)' in tela and f'/convencoes/{velha}' in tela
+    tela = n.pedir(f'/convencoes/{velha}')[2]
+    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' not in tela
+    assert n.pedir(f'/convencoes/{velha}/editar')[0] == 400
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
 
@@ -1203,12 +1212,16 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     comparacao = n.pedir(f'/convencoes/{nova}/comparar')[2]
     assert '+10,00%' in comparacao and 'Seguro de vida' in comparacao
     velha = n.pedir(f'/convencoes/{antiga}')[2]
-    assert 'Esta CCT foi atualizada' in velha and f'/convencoes/{antiga}/atualizar' not in velha
-    assert n.pedir(f'/convencoes/{antiga}/atualizar')[0] == 400
-    assert 'CCTs substituídas (1)' in n.pedir(f'/sindicatos/{sid}')[2]
-    # editar a anterior não esbarra no cruzamento de períodos
-    n.pedir(f'/convencoes/{antiga}/editar')
-    assert n.pedir(f'/convencoes/{antiga}/editar', campos[1:])[1] == f'/convencoes/{antiga}'
+    assert 'Versão anterior, somente para consulta' in velha and f'/convencoes/{nova}' in velha
+    for acao in ('atualizar', 'editar', 'aditivo', 'comparar'):         # a anterior só se consulta
+        assert f'/convencoes/{antiga}/{acao}' not in velha
+        assert n.pedir(f'/convencoes/{antiga}/{acao}')[0] == 400
+    assert 'Seguro de vida' in velha and 'PAF' in velha                  # benefícios continuam à vista
+    painel = n.pedir(f'/sindicatos/{sid}')[2]
+    assert 'CCTs anteriores (1)' in painel and f'/convencoes/{antiga}' in painel
+    atual = n.pedir(f'/convencoes/{nova}')[2]
+    assert 'Versões anteriores (1)' in atual and f'href="/convencoes/{antiga}"' in atual
+    assert f'/convencoes/{nova}/comparar' in atual
 
     # excluir a anterior mantém o histórico gravado
     n.pedir(f'/convencoes/{antiga}/excluir')

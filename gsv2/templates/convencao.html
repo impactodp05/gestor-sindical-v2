@@ -26,8 +26,8 @@
   </div>
   {% endif %}
   <div class="grupos-acoes sem-impressao">
-    {% if pode_editar %}<div role="group" aria-label="Alterar"><p>Alterar</p><div class="acoes">
-      {% if not substituida and not nova %}<a class="botao" href="/convencoes/{{ cct.id }}/atualizar">Atualizar CCT</a>{% endif %}
+    {% if pode_editar and not nova %}<div role="group" aria-label="Alterar"><p>Alterar</p><div class="acoes">
+      {% if not substituida %}<a class="botao" href="/convencoes/{{ cct.id }}/atualizar">Atualizar CCT</a>{% endif %}
       {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
       <a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
     </div></div>{% endif %}
@@ -35,21 +35,21 @@
       {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Cláusulas</a>{% endif %}
       <a class="botao secundario" href="/sindicatos/{{ s.id }}">Todas as CCTs do sindicato</a>
     </div></div>
-    {% if anterior or irmas|length > 1 %}<div role="group" aria-label="Comparar"><p>Comparar</p><div class="acoes">
-      {% if anterior %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/comparar">Com a anterior</a>{% endif %}
-      {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Relatório de reajuste</a>{% endif %}
+    {% if anterior and not nova %}<div role="group" aria-label="Comparar"><p>Comparar</p><div class="acoes">
+      <a class="botao secundario" href="/convencoes/{{ cct.id }}/comparar">Com a anterior</a>
+      <a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Relatório de reajuste</a>
     </div></div>{% endif %}
   </div>
 </header>
-{% if nova %}<div class="mensagem atencao">Esta CCT foi atualizada. <a href="/convencoes/{{ nova.id }}">Abrir a nova</a> ({{ nova.vigencia_inicio }} a {{ nova.vigencia_fim }}).</div>{% endif %}
+{% if nova %}<div class="mensagem atencao">Versão anterior, somente para consulta. <a href="/convencoes/{{ atual.id }}">Abrir a CCT atual</a> ({{ atual.vigencia_inicio }} a {{ atual.vigencia_fim }}).</div>{% endif %}
 {% if not dados.clausulas %}<p class="suave">CCT cadastrada sem PDF: não há texto de cláusulas.</p>{% endif %}
 {% if dados.aditivos %}
 <p class="suave">Termos aditivos aplicados: {% for a in dados.aditivos %}<span class="selo">{{ a.registro or 'sem registro' }}</span> {% endfor %}</p>
 {% endif %}
 {% if usam %}<p class="suave">Contratos que seguem esta CCT: {% for k in usam %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span> {% endfor %}</p>{% endif %}
-{% if aguardando %}<div class="mensagem atencao">{{ aguardando|length }} benefício(s) ou contribuição(ões) não vieram na leitura desta CCT e aguardam sua validação na aba “Aguardando exclusão”. Enquanto isso, continuam valendo.</div>{% endif %}
+{% if aguardando and not nova %}<div class="mensagem atencao">{{ aguardando|length }} benefício(s) ou contribuição(ões) não vieram na leitura desta CCT e aguardam sua validação na aba “Aguardando exclusão”. Enquanto isso, continuam valendo.</div>{% endif %}
 <div data-abas>
-{% if aguardando %}<section class="cartao" data-aba="Aguardando exclusão ({{ aguardando|length }})"><h2>Aguardando validação de exclusão</h2>
+{% if aguardando and not nova %}<section class="cartao" data-aba="Aguardando exclusão ({{ aguardando|length }})"><h2>Aguardando validação de exclusão</h2>
   <p class="suave">Estavam na CCT anterior e não foram encontrados nesta. Exclua os que realmente saíram e mantenha os que a leitura deixou de encontrar.</p>
   <form method="post" action="/convencoes/{{ cct.id }}/validar-exclusao">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -106,12 +106,22 @@
     {% else %}<p class="suave">Incluído antes deste histórico existir. Cláusulas alteradas ou incluídas: {{ p.clausulas|join(', ') }}.</p>{% endif %}
   {% else %}
     <summary>Atualização para a vigência {{ p.vigencia }}, em {{ p.quando|data_hora }} por {{ p.usuario }}</summary>
-    <p>{% if p.anterior %}<a href="/convencoes/{{ p.anterior.id }}">Abrir a anterior</a> ({{ p.anterior.vigencia_inicio }} a {{ p.anterior.vigencia_fim }}). <a href="/convencoes/{{ p.cct_id }}/comparar">Comparar as duas</a>{% else %}A CCT anterior foi excluída.{% endif %}</p>
+    <p>{% if p.anterior %}<a href="/convencoes/{{ p.anterior.id }}">Abrir a anterior</a> ({{ p.anterior.vigencia_inicio }} a {{ p.anterior.vigencia_fim }}). {% if p.cct_id == cct.id and not nova %}<a href="/convencoes/{{ p.cct_id }}/comparar">Comparar as duas</a>{% endif %}{% else %}A CCT anterior foi excluída.{% endif %}</p>
     {% if p.contratos %}<p>Contratos passados para a nova: {{ p.contratos|join(', ') }}.</p>{% endif %}
     {{ alteracoes(p.resumo) }}
   {% endif %}
   </details>
   {% endfor %}
+</section>
+{% endif %}
+{% if versoes %}
+<section class="cartao rolagem" data-aba="Versões anteriores ({{ versoes|length }})"><h2>Versões anteriores</h2>
+  <p class="suave">Ficam guardadas só para consulta, com cláusulas, benefícios e contribuições de cada vigência.</p>
+  <table><thead><tr><th>CCT</th><th>Vigência</th><th>Registro MTE</th><th>Benefícios</th><th>Contribuições</th><th>Cláusulas</th><th></th></tr></thead><tbody>
+  {% for v in versoes %}<tr><td><a href="/convencoes/{{ v.id }}"><b>{{ v.identificacao or 'Sem apelido' }}</b></a></td><td>{{ v.vigencia_inicio }} a {{ v.vigencia_fim }}</td><td class="num">{{ v.registro_mte or 'Não informado' }}</td>
+    <td class="num">{{ v.beneficios }}</td><td class="num">{{ v.contribuicoes }}</td><td class="num">{{ v.clausulas or 'Sem PDF' }}</td>
+    <td><a class="botao secundario pequeno" href="/convencoes/{{ v.id }}">Consultar</a>{% if v.clausulas %} <a class="botao secundario pequeno" href="/convencoes/{{ v.id }}/clausulas" target="clausulas">Cláusulas</a>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
 </section>
 {% endif %}
 <section class="cartao" data-aba="Municípios"><h2>Base territorial ({{ dados.municipios|length }})</h2>
