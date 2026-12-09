@@ -47,9 +47,11 @@ modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
 modelos.env.filters['valor_da_contribuicao'] = d.valor_da_contribuicao
 modelos.env.filters['valor_e_teto'] = d.valor_e_teto
 modelos.env.filters['pct'] = d.com_pct
+modelos.env.filters['reais'] = d.com_reais
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
+modelos.env.globals['FILIADOS'] = d.FILIADOS
 modelos.env.filters['meses_do_ano'] = d.meses_do_ano
 modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
