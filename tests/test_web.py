@@ -193,8 +193,8 @@ def test_percurso_completo(servidor):
     contrato = [('nome', 'Prefeitura Água Preta'), ('cct', cid)]
     assert n.pedir('/contratos/novo', contrato)[1] == '/contratos'
     assert 'Já existe' in n.pedir('/contratos/novo', [('nome', 'PREFEITURA AGUA PRETA'), ('cct', cid)])[2]
-    assert 'Prefeitura Água Preta' in n.pedir('/contratos?q=exemplo')[2]
-    assert 'Prefeitura Água Preta' in n.pedir(f'/sindicatos/{sid}')[2]
+    assert 'PREFEITURA ÁGUA PRETA' in n.pedir('/contratos?q=exemplo')[2]
+    assert 'PREFEITURA ÁGUA PRETA' in n.pedir(f'/sindicatos/{sid}')[2]
 
     editar = f'/convencoes/{cid}/editar'
     n.pedir(editar)
@@ -250,7 +250,7 @@ def test_municipios_ibge_vinculo_e_consultas(servidor, monkeypatch):
     assert '1 resultado' in n.pedir('/consultas?item=alimentacao&uf=PE')[2]
     assert '0 resultado' in n.pedir('/consultas?item=alimentacao&uf=SP')[2]
     assert '0 resultado' in n.pedir('/consultas?uf=SP&municipio=agua+preta')[2]
-    assert 'PATRONAL' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
+    assert 'Patronal' in n.pedir('/consultas?tipo=contribuicoes&quem=empresa')[2]
     assert '0 resultado' in n.pedir('/consultas?tipo=contribuicoes&quem=empregado')[2]
     assert '1 resultado' in n.pedir('/consultas?tipo=contribuicoes&mes=sem')[2]
     for parcela in (13, 14):
@@ -293,7 +293,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     n.pedir('/contratos')
     n.pedir(f'/contratos/{kid}/situacao', {'ativo': '0'})
     assert '<b>Contrato A</b>' not in n.pedir('/contratos')[2]
-    assert '<b>Contrato A</b>' in n.pedir('/contratos?ver=inativos')[2]
+    assert '<b>CONTRATO A</b>' in n.pedir('/contratos?ver=inativos')[2]
 
     assert 'Confirmar exclusão' in n.pedir(f'/sindicatos/{sid}/excluir')[2]
     with app.state.banco_de_teste.conectar() as c:
@@ -352,8 +352,8 @@ def test_termo_aditivo(servidor, monkeypatch):
     # o aditivo entra no histórico da CCT, com o que mudou
     aditivo = dados_salvos['aditivos'][0]
     assert aditivo['usuario'] == 'admin' and aditivo['quando']
-    assert aditivo['resumo']['clausulas']['novos'] == ['2. UNIFORMES']
-    assert aditivo['resumo']['clausulas']['alterados'] == ['1. FÉRIAS']
+    assert aditivo['resumo']['clausulas']['novos'] == ['2. Uniformes']
+    assert aditivo['resumo']['clausulas']['alterados'] == ['1. Férias']
     html = n.pedir(f'/convencoes/{cid}')[2]
     for trecho in ('Histórico de alterações', 'Termo aditivo XX000002/2026', 'de 2.000,00 para 2.100,00'):
         assert trecho in html, trecho
@@ -428,14 +428,15 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     assert salvar('INTERIOR', '01/01/2021', '31/12/2099', '300,00')[1].startswith('/convencoes/')
 
     painel = n.pedir(f'/sindicatos/{sid}')[2]
-    assert 'Capital' in painel and 'Registro MTE' in painel
+    assert 'CAPITAL' in painel and 'Registro MTE' in painel
     inicio = n.pedir('/')[2]
-    assert '<b>1</b><span>CCTs vencidas' in inicio and 'EXEMPLO, Capital' in inicio
+    assert '<b>1</b><span>CCTs vencidas' in inicio and 'EXEMPLO, CAPITAL' in inicio
     assert 'CCTs anteriores (1)' in painel
     # a vencida de mesmo apelido vira versão anterior: aparece na nova e fica só para consulta
     with app.state.banco_de_teste.conectar() as c:
-        ids = {json.loads(x['dados'])['identificacao']: x['id'] for x in c.todos('SELECT id, dados FROM convencoes')}
-    velha, atual = ids['Interior'], ids['INTERIOR']
+        interior = [x['id'] for x in c.todos('SELECT id, dados FROM convencoes ORDER BY id')
+                    if json.loads(x['dados'])['identificacao'] == 'INTERIOR']      # apelido gravado em maiúsculas
+    velha, atual = interior
     tela = n.pedir(f'/convencoes/{atual}')[2]
     assert 'Versões anteriores (1)' in tela and f'/convencoes/{velha}' in tela
     n.pedir('/usuarios')
@@ -615,7 +616,7 @@ def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
     for tipo in aplicacao.rel.TIPOS:
         assert n.pedir(f'/relatorios?tipo={tipo}')[0] == 200, tipo
         assert n.pedir(f'/relatorios?tipo={tipo}&formato=csv')[0] == 200, tipo
-    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=3')[2]
+    assert 'Negocial' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=3')[2]
     assert 'Nada a mostrar' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=4')[2]
     planilha = n.pedir('/relatorios?tipo=pisos_contrato&formato=csv')[2]
     assert "'=2+2" in planilha and planilha.lstrip('\ufeff').startswith('Contrato;Sindicato')
@@ -726,7 +727,7 @@ def test_postos_folha_e_historico(servidor):
     fora = n.pedir(tela + '?ver=fora')[2]
     assert 'SANTA CRUZ' in fora and '<b>Água Preta</b>' not in fora and '<b>ÁGUA PRETA</b>' not in fora
 
-    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=folha&mes=5')[2]
+    assert 'Negocial' in n.pedir('/relatorios?tipo=folha&mes=5')[2]
     junho = n.pedir('/relatorios?tipo=folha&mes=6')[2]
     assert 'NEGOCIAL' not in junho and 'Desconto de benefício' in junho
     # Não há mais quantidade de empregados nem estimativa que dependia dela.
@@ -832,9 +833,9 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     html = n.pedir(ficha)[2]
     assert 'Contrato encerrado em 01/01/2021' in html and 'CTR 118' in html
     for termo in ('ctr118', 'agil'):
-        assert 'Banco' in n.pedir('/busca?q=' + termo)[2]
+        assert 'BANCO' in n.pedir('/busca?q=' + termo)[2]
     assert 'SÃO JOÃO' in n.pedir('/busca?q=sao+joao')[2]
-    assert 'FÉRIAS' in n.pedir('/busca?q=ferias')[2]
+    assert 'Férias' in n.pedir('/busca?q=ferias')[2]
     assert 'Digite ao menos' in n.pedir('/busca?q=a')[2]
 
     # a conferência da folha saiu: a ficha mostra a folha do mês sem marcar como conferida
@@ -1083,7 +1084,7 @@ def test_cct_cadastrada_manualmente(servidor):
     assert n.pedir(caminho + '/aditivo')[0] == 400
     assert n.pedir(caminho + '/editar')[0] == 200
     assert n.pedir(tela, campos)[0] == 400                           # não duplica
-    assert 'NEGOCIAL' in n.pedir('/relatorios?tipo=contribuicoes&mes=5')[2]
+    assert 'Negocial' in n.pedir('/relatorios?tipo=contribuicoes&mes=5')[2]
     with app.state.banco_de_teste.conectar() as c:
         assert len(c.todos('SELECT id FROM convencoes')) == 1
         assert c.um("SELECT id FROM historico WHERE acao = 'Cadastrou CCT sem PDF'")
@@ -1133,7 +1134,7 @@ def test_planilha_no_cadastro_e_vinculo_manual_de_municipio(servidor):
         antes = c.todos('SELECT * FROM convencao_municipio ORDER BY municipio_id')
     assert k['numero'] == '7' and '<b>1</b><span>Municípios com posto fora' in n.pedir('/')[2]
     lista = n.pedir('/municipios')[2]
-    assert 'CCT vinculada' in lista and f'<a href="/convencoes/{cct}"><b>Asseio</b></a>' in lista and 'SÃO JOÃO' not in lista
+    assert 'CCT vinculada' in lista and f'<a href="/convencoes/{cct}"><b>ASSEIO</b></a>' in lista and 'SÃO JOÃO' not in lista
 
     rota = f"/contratos/{k['id']}/municipios-cct"
     n.pedir(tela)
@@ -1232,7 +1233,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     _, revisao, tela = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
     assert revisao.startswith('/revisao/')
     assert 'item-novo' in tela and 'Seguro de vida' in tela and 'Valor antes: 50,00' in tela
-    assert 'Contrato A' in tela and 'readonly' in tela
+    assert 'CONTRATO A' in tela and 'readonly' in tela
 
     def confirmar(inicio):
         n.pedir(revisao)
@@ -1248,7 +1249,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     nova = caminho.rsplit('/', 1)[1]
     assert caminho.startswith('/convencoes/') and nova != antiga
     assert 'Histórico de alterações' in tela and 'Seguro de vida' in tela and 'de 50,00 para 55,00' in tela
-    assert 'CCT Asseio' in tela                                          # o apelido não muda
+    assert 'CCT ASSEIO' in tela                                          # o apelido não muda
     with app.state.banco_de_teste.conectar() as c:
         usadas = c.todos('SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?',
                          (contrato['contrato_id'],))
@@ -1420,7 +1421,7 @@ def test_cadastra_e_exclui_posto_no_contrato(servidor):
     assert 'já está cadastrado' in n.pedir(novo, campos)[2]
     with app.state.banco_de_teste.conectar() as c:
         postos = c.todos('SELECT * FROM contrato_posto')
-    assert len(postos) == 1 and postos[0]['dependencia'] == 'Agência 1'
+    assert len(postos) == 1 and postos[0]['dependencia'] == 'AGÊNCIA 1'
     tela = n.pedir(f'/contratos/{kid}/postos')[2]
     assert f'name="posto" value="{postos[0]["id"]}"' in tela and 'Excluir marcados' in tela
     exclusao = f'/contratos/{kid}/postos/excluir'
@@ -1560,7 +1561,7 @@ def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
     assert 'Outra pessoa salvou' in outro.pedir(f'/contratos/{kid}', [('nome', 'Banco 3'), ('cct', cid),
                                                                       ('versao', k2)])[2]
     with app.state.banco_de_teste.conectar() as c:
-        assert c.um('SELECT nome FROM contratos')['nome'] == 'Banco 2'
+        assert c.um('SELECT nome FROM contratos')['nome'] == 'BANCO 2'
 
 
 def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
@@ -1593,9 +1594,9 @@ def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT convencao_id FROM contrato_convencao')['convencao_id'] == int(nova)
         h = c.um('SELECT usuario, alvo FROM historico WHERE acao LIKE ?', ('%início da vigência',))
-        assert h['usuario'] == 'sistema' and h['alvo'] == 'Contrato A'
+        assert h['usuario'] == 'sistema' and h['alvo'] == 'CONTRATO A'
         dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
-    assert dados_['atualizacao']['mover_ao_iniciar'] is False and dados_['atualizacao']['contratos'] == ['Contrato A']
+    assert dados_['atualizacao']['mover_ao_iniciar'] is False and dados_['atualizacao']['contratos'] == ['CONTRATO A']
 
 
 def test_relatorio_de_contribuicao_em_percentual_mostra_teto(servidor):
@@ -1612,7 +1613,7 @@ def test_relatorio_de_contribuicao_em_percentual_mostra_teto(servidor):
                       ('c_percentual', ''), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '')])
     tela = n.pedir('/relatorios?tipo=contribuicoes')[2]
     assert '<th>Teto (R$)</th>' in tela
-    linha = re.search(r'ASSISTENCIAL</td>(.*?)</tr>', tela, re.S)[1]
+    linha = re.search(r'Assistencial</td>(.*?)</tr>', tela, re.S)[1]
     celulas = re.findall(r'<td[^>]*>(.*?)</td>', linha, re.S)
     assert celulas[1].strip() == '' and celulas[2].strip().startswith('1') and celulas[3].strip() == '50,96'
 
@@ -1637,7 +1638,7 @@ def test_teto_do_desconto_cadastrado_a_parte(servidor):
         gravadas = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['contribuicoes']
     assert gravadas[0]['teto'] == '120,00' and gravadas[0]['valor'] == '' and gravadas[1]['teto'] == ''
     tela = n.pedir('/relatorios?tipo=contribuicoes')[2]
-    celulas = re.findall(r'<td[^>]*>(.*?)</td>', re.search(r'NEGOCIAL</td>(.*?)</tr>', tela, re.S)[1], re.S)
+    celulas = re.findall(r'<td[^>]*>(.*?)</td>', re.search(r'Negocial</td>(.*?)</tr>', tela, re.S)[1], re.S)
     assert celulas[1].strip() == '' and celulas[2].strip().startswith('40') and celulas[3].strip() == '120,00'
     cct = primeira_cct(app)
     assert 'teto R$ 120,00' in n.pedir(f'/convencoes/{cct}')[2]
@@ -1646,3 +1647,72 @@ def test_teto_do_desconto_cadastrado_a_parte(servidor):
     antiga = {'tipo': 'X', 'devido_por': 'empregado', 'valor': '50,96', 'percentual': '1'}
     nova = {**antiga, 'valor': '', 'teto': '50,96'}
     assert not comparar.comparar({'contribuicoes': [antiga]}, {'contribuicoes': [nova]})['contribuicoes']['alterados']
+
+
+def test_padrao_de_escrita():
+    assert dados.frase('CONTRIBUIÇÃO NEGOCIAL') == 'Contribuição negocial'
+    assert dados.frase('PLANO DE ASSISTÊNCIA FAMILIAR (PAF)') == 'Plano de assistência familiar (PAF)'
+    assert dados.frase('vale-alimentação') == 'Vale-alimentação' and dados.frase('FGTS sobre 13º') == 'FGTS sobre 13º'
+    assert dados.dinheiro('25') == '25,00' and dados.dinheiro('R$ 1612,4') == 'R$ 1.612,40'
+    assert dados.dinheiro('30 / 40,5') == '30,00 / 40,50' and dados.dinheiro('25 por dia') == '25,00 por dia'
+    assert dados.dinheiro('conforme tabela') == 'conforme tabela'
+    assert dados.percentual('1,5 %') == '1,5' and dados.com_pct('1 / 2') == '1% / 2%'
+
+
+def test_padrao_ao_gravar_e_nos_cadastros_antigos(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n, apelido='sindicato de exemplo')
+    _, revisao, _ = enviar_cct(n, sid, 'asseio capital')
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'asseio capital'), ('nome_completo', 'sindicato x'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('f_funcao', 'AUXILIAR DE LIMPEZA'), ('f_cbo', ''), ('f_salario', '1612,4'), ('f_clausula', ''),
+                      ('b_beneficio', 'CESTA BÁSICA'), ('b_valor', '180'), ('b_percentual', ''),
+                      ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+                      ('b_observacao', ''), ('b_clausula', ''),
+                      ('c_tipo', 'CONTRIBUIÇÃO NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', ''),
+                      ('c_percentual', '2 %'), ('c_teto', '50'), ('c_mes_desconto', ''), ('c_vencimento', ''),
+                      ('c_clausula', '')])
+    cct = primeira_cct(app)
+    with app.state.banco_de_teste.conectar() as c:
+        gravado = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+        assert c.um('SELECT apelido FROM sindicatos')['apelido'] == 'SINDICATO DE EXEMPLO'
+    assert gravado['identificacao'] == 'ASSEIO CAPITAL' and gravado['nome_completo'] == 'SINDICATO X'
+    assert gravado['funcoes'][0] == {**gravado['funcoes'][0], 'funcao': 'Auxiliar de limpeza', 'salario': '1.612,40'}
+    assert gravado['beneficios'][0]['beneficio'] == 'Cesta básica' and gravado['beneficios'][0]['valor'] == '180,00'
+    c0 = gravado['contribuicoes'][0]
+    assert (c0['tipo'], c0['percentual'], c0['teto']) == ('Contribuição negocial', '2', '50,00')
+    tela = n.pedir(f'/convencoes/{cct}')[2]
+    assert '2%' in tela and 'teto R$ 50,00' in tela
+    assert 'value="2%"' in n.pedir(f'/convencoes/{cct}/editar')[2]
+    assert '<td>2%</td>' in n.pedir('/relatorios?tipo=contribuicoes')[2]
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'prefeitura de olinda'), ('cliente', 'município'), ('cct', str(cct))])
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT nome, cliente FROM contratos') == {'nome': 'PREFEITURA DE OLINDA', 'cliente': 'MUNICÍPIO'}
+
+    # Cadastros gravados antes do padrão: a tela já mostra no padrão e o administrador ajusta o banco.
+    with app.state.banco_de_teste.conectar() as c:
+        antigo = {**gravado, 'beneficios': [{**gravado['beneficios'][0], 'beneficio': 'VALE TRANSPORTE', 'valor': '7'}]}
+        c.executar('UPDATE convencoes SET dados = ?', (json.dumps(antigo, ensure_ascii=False),))
+        c.executar("UPDATE sindicatos SET apelido = 'antigo'")
+        c.executar("UPDATE contratos SET nome = 'contrato antigo'")
+    assert 'Vale transporte' in n.pedir(f'/convencoes/{cct}')[2]
+    n.pedir('/configuracoes')
+    assert 'Nada foi alterado' in n.pedir('/configuracoes/padronizar', {})[2]
+    n.pedir('/configuracoes')
+    assert 'Padronização concluída: 3 registro(s)' in n.pedir('/configuracoes/padronizar', {'confirmar': 'sim'})[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT apelido FROM sindicatos')['apelido'] == 'ANTIGO'
+        assert c.um('SELECT nome FROM contratos')['nome'] == 'CONTRATO ANTIGO'
+        b = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['beneficios'][0]
+    assert (b['beneficio'], b['valor']) == ('Vale transporte', '7,00')
+    n.pedir('/configuracoes')
+    assert 'concluída: 0 registro(s)' in n.pedir('/configuracoes/padronizar', {'confirmar': 'sim'})[2]
+    leitor = Navegador(base)
+    n.pedir('/usuarios')
+    n.pedir('/usuarios', {'nome': 'leitor', 'permissao': 'leitura', 'senha': SENHA, 'repetida': SENHA})
+    entrar_em(leitor, 'leitor')
+    leitor.pedir('/')
+    assert leitor.pedir('/configuracoes/padronizar', {'confirmar': 'sim'})[0] == 403

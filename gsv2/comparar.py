@@ -4,7 +4,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
-from gsv2.dados import chave, meses_do_texto, sem_acento, valor_e_teto
+from gsv2.dados import chave, com_pct, meses_do_texto, sem_acento, valor_e_teto
 
 CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro no MTE'),
                  ('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência'),
@@ -43,6 +43,8 @@ def _igual(campo, a, b):
 
 
 def _mostrar(campo, valor):
+    if campo == 'percentual' and valor:
+        return com_pct(valor)
     return str(valor or '') or 'Não informado'
 
 

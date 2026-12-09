@@ -2,7 +2,7 @@
 import json
 from datetime import date
 
-from gsv2.dados import chave, nomes_das_ccts, substituidas
+from gsv2.dados import chave, ler_conteudo, nomes_das_ccts, substituidas
 
 LIMITE = 30
 
@@ -25,7 +25,7 @@ def procurar(c, termo: str):
     ccts, clausulas = [], []
     linhas = c.todos('SELECT * FROM convencoes ORDER BY sindicato_id, ordem DESC')
     for v in linhas:
-        v['conteudo'] = json.loads(v['dados'])
+        v['conteudo'] = ler_conteudo(v['dados'])
         v['identificacao'] = v['conteudo'].get('identificacao', '')
     antigas = substituidas(linhas, date.today())
     for v in linhas:

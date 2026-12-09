@@ -1,4 +1,5 @@
 """Normalização, validação e conversão entre leitura, formulário e banco."""
+import json
 import re
 from datetime import date
 from itertools import zip_longest
@@ -24,6 +25,98 @@ def chave(texto: str) -> str:
 
 def limpar(texto, limite=300) -> str:
     return ' '.join(str(texto or '').split())[:limite]
+
+
+# ---- Padrão de escrita -------------------------------------------------------------------------
+# Cadastros (sindicato, apelidos, contratos, postos, cidades) em MAIÚSCULAS; conteúdo da CCT
+# (benefícios, contribuições, funções, títulos de cláusula) só com a primeira letra maiúscula;
+# valores no formato 0,00; percentuais guardados sem o sinal, que é acrescentado na exibição.
+SIGLAS = set("""PAF PQM PLR PPR FGTS INSS CCT ACT CBO EPI EPIS CIPA SESMT VT VA VR DSR CLT MTE PIS IRRF CNPJ CPF UF RH
+              TST TRT PCMSO PPRA PGR LTCAT ASO CTPS SAT RAT SENAI SESI SESC SENAC SEST SENAT SEBRAE INCRA FAT SUS
+              EAD PCD LGPD NR II III IV VI VII VIII IX XI XII XIII XIV XV""".split())
+_NUMERO = r'(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?'
+
+
+def maiusculas(texto, limite=300) -> str:
+    return limpar(texto, limite).upper()
+
+
+def frase(texto) -> str:
+    """'CONTRIBUIÇÃO NEGOCIAL' -> 'Contribuição negocial'. Siglas conhecidas, o que está entre
+    parênteses em maiúsculas e siglas digitadas num texto em minúsculas continuam em maiúsculas."""
+    texto = ' '.join(str(texto or '').split())
+    misto = any(ch.islower() for ch in texto)
+    dentro, saida = 0, []
+    for parte in re.split(r'(\W+)', texto):
+        if not parte or not parte[0].isalnum():
+            dentro += parte.count('(') - parte.count(')')
+            saida.append(parte)
+            continue
+        letras = [ch for ch in parte if ch.isalpha()]
+        sigla = bool(letras) and parte.isupper() and (
+            sem_acento(parte) in SIGLAS or dentro > 0 or (misto and len(letras) >= 2))
+        saida.append(parte if sigla else parte.lower())
+    final = ''.join(saida)
+    for i, ch in enumerate(final):
+        if ch.isalpha():
+            return final[:i] + ch.upper() + final[i + 1:]
+        if ch.isdigit():
+            break
+    return final
+
+
+def _reais(numero: str) -> str:
+    inteiro, _, centavos = numero.partition(',')
+    inteiro = f"{int(inteiro.replace('.', '')):,}".replace(',', '.')
+    return f'{inteiro},{(centavos + "00")[:2]}'
+
+
+def dinheiro(texto) -> str:
+    """'25' -> '25,00'; 'R$ 1612,4' -> 'R$ 1.612,40'; '30 / 40' -> '30,00 / 40,00';
+    '25 por dia' -> '25,00 por dia'. Texto sem número no início fica como está."""
+    texto = limpar(texto)
+    partes = re.split(r'\s+/\s+', texto)
+    if all(re.fullmatch(rf'(?:R\$\s*)?{_NUMERO}', p) for p in partes):
+        return ' / '.join(re.sub(_NUMERO, lambda m: _reais(m[0]), p, count=1) for p in partes)
+    achado = re.match(rf'((?:R\$\s*)?)({_NUMERO})(?=\s|$)', texto)
+    if achado:
+        return achado[1] + _reais(achado[2]) + texto[achado.end():]
+    return texto
+
+
+def percentual(texto) -> str:
+    """Guarda sem o sinal: '1,5 %' -> '1,5'; '1% / 2%' -> '1 / 2'."""
+    partes = [p.replace('%', '').strip() for p in re.split(r'\s*/\s*', limpar(texto))]
+    return ' / '.join(p for p in partes if p)
+
+
+def com_pct(texto) -> str:
+    """Para exibir: '1 / 2' -> '1% / 2%'."""
+    return ' / '.join(f'{p}%' for p in re.split(r'\s*/\s*', percentual(texto)) if p)
+
+
+def padronizar_conteudo(dados: dict) -> dict:
+    """Aplica o padrão de escrita ao conteúdo de uma CCT (gravado, lido do PDF ou do formulário)."""
+    dados = dict(dados)
+    for campo in ('identificacao', 'nome_completo', 'registro_mte'):
+        if campo in dados:
+            dados[campo] = maiusculas(dados[campo], 400)
+    regras = {
+        'funcoes': {'funcao': frase, 'salario': dinheiro},
+        'beneficios': {'beneficio': frase, 'valor': dinheiro, 'percentual': percentual,
+                       'parcela_empregado': dinheiro, 'carga_horaria': frase, 'observacao': frase},
+        'contribuicoes': {'tipo': frase, 'valor': dinheiro, 'teto': dinheiro, 'percentual': percentual,
+                          'vencimento': frase},
+        'clausulas': {'titulo': frase},
+    }
+    for secao, campos in regras.items():
+        if isinstance(dados.get(secao), list):
+            dados[secao] = [{**x, **{c: f(x[c]) for c, f in campos.items() if x.get(c)}} for x in dados[secao]]
+    return dados
+
+
+def ler_conteudo(texto: str) -> dict:
+    return padronizar_conteudo(json.loads(texto))
 
 
 def cnpj_valido(cnpj: str) -> bool:
@@ -68,7 +161,7 @@ def municipios(texto: str):
 
 def valor_do_beneficio(b: dict) -> str:
     """'5%', 'R$ 10,00', os dois ou vazio."""
-    return ' / '.join(t for t in (f"{b['percentual']}%" if b.get('percentual') else '',
+    return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '',
                                   f"R$ {b['valor']}" if b.get('valor') else '') if t)
 
 
@@ -85,7 +178,7 @@ def valor_e_teto(c: dict) -> tuple:
 def valor_da_contribuicao(c: dict) -> str:
     """'1%, teto R$ 50,96', 'R$ 31,00' ou vazio."""
     valor, teto = valor_e_teto(c)
-    partes = [f"{c['percentual']}%" if c.get('percentual') else '', f'R$ {valor}' if valor else '',
+    partes = [com_pct(c['percentual']) if c.get('percentual') else '', f'R$ {valor}' if valor else '',
               f'teto R$ {teto}' if teto else '']
     return ', '.join(p for p in partes if p)
 
@@ -115,6 +208,10 @@ def separar_municipio(texto: str):
 
 
 def da_leitura(lido: dict) -> dict:
+    return padronizar_conteudo(_da_leitura(lido))
+
+
+def _da_leitura(lido: dict) -> dict:
     """Converte o resultado do leitor para o formato revisado e gravado."""
     beneficios = []
     for grupo in lido['beneficios']:
@@ -169,7 +266,7 @@ def do_formulario(form, base: dict) -> dict:
     dados['beneficios'] = _linhas(form, 'b', CAMPOS_BENEFICIO, 'beneficio')
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
     for x in (*dados['beneficios'], *dados['contribuicoes']):
-        x['percentual'] = x['percentual'].rstrip(' %')          # o sinal é acrescentado na exibição
+        x['percentual'] = percentual(x['percentual'])          # o sinal é acrescentado na exibição
     sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
     for c in dados['contribuicoes']:
         if sem_teto:
@@ -181,7 +278,7 @@ def do_formulario(form, base: dict) -> dict:
     for nome in SECOES_VALIDAVEIS:      # fora do formulário, mas não se perdem ao salvar
         dados[nome] += [x for x in base.get(nome, []) if x.get('aguardando_exclusao')]
     dados['avisos'], dados['partes'] = [], []
-    return dados
+    return padronizar_conteudo(dados)
 
 
 # Itens que sumiram de uma CCT nova ficam à espera de a pessoa validar a exclusão.

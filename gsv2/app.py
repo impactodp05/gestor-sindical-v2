@@ -46,6 +46,7 @@ modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
 modelos.env.filters['valor_da_contribuicao'] = d.valor_da_contribuicao
 modelos.env.filters['valor_e_teto'] = d.valor_e_teto
+modelos.env.filters['pct'] = d.com_pct
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
@@ -253,7 +254,7 @@ def _convencao(c, cid):
     linha = c.um('SELECT * FROM convencoes WHERE id = ?', (cid,))
     if not linha:
         raise HTTPException(404, 'Convenção não encontrada.')
-    return linha, json.loads(linha['dados'])
+    return linha, d.ler_conteudo(linha['dados'])
 
 
 def _sindicato(c, sid):
@@ -268,7 +269,7 @@ def _convencoes(c, sid=None):
     linhas = c.todos('SELECT * FROM convencoes WHERE (? = 0 OR sindicato_id = ?) ORDER BY ordem DESC, id DESC',
                      (sid or 0, sid or 0))
     for v in linhas:
-        v['conteudo'] = json.loads(v['dados'])
+        v['conteudo'] = d.ler_conteudo(v['dados'])
         v['identificacao'] = v['conteudo'].get('identificacao', '')
     prazo = config.carregar(c)['alerta_dias']
     antigas = d.substituidas(linhas, date.today())
@@ -342,7 +343,7 @@ async def cadastro_sindicato(request):
     if request.method == 'GET':
         return pagina(request, 'sindicato_form.html', atual=atual, valores=atual or {}, menu=menu, versao=versao)
     form = await formulario(request)
-    valores = {k: d.limpar(form.get(k), 80) for k in campos}
+    valores = {k: d.maiusculas(form.get(k), 80) for k in campos}
     erro, link = '', None
     if atual and conflito(form, versao):
         erro, versao = aviso_de_conflito('neste sindicato'), str(form.get('versao'))
@@ -496,7 +497,7 @@ def passar_contratos_agendados(banco):
     with banco.conectar() as c:
         for v in c.todos("SELECT id, dados FROM convencoes WHERE ordem <> '' AND ordem <= ? AND dados LIKE ?",
                          (hoje, '%"mover_ao_iniciar": true%')):
-            dados = json.loads(v['dados'])
+            dados = d.ler_conteudo(v['dados'])
             passo = dados.get('atualizacao') or {}
             if not passo.get('mover_ao_iniciar'):
                 continue
@@ -714,7 +715,7 @@ def _historico_da_cct(c, cid, dados):
         passos.append({**passo, 'tipo': 'atualizacao', 'cct_id': cid, 'vigencia': vigencia, 'anterior': linha})
         if not linha or linha['id'] in vistas:
             return passos
-        cid, dados = linha['id'], json.loads(linha['dados'])
+        cid, dados = linha['id'], d.ler_conteudo(linha['dados'])
         vistas.add(cid)
 
 
@@ -1016,9 +1017,9 @@ async def contrato(request):
     extras = {k: atual[k] if atual else '' for k in ('numero', 'cliente', 'inicio', 'fim')}
     if request.method == 'POST':
         form = await formulario(request)
-        nome = d.limpar(form.get('nome'), 200)
+        nome = d.maiusculas(form.get('nome'), 200)
         # Campo ausente no envio mantém o que já está gravado.
-        extras = {k: d.limpar(form.get(k, v), 120) for k, v in extras.items()}
+        extras = {k: d.maiusculas(form.get(k, v), 120) for k, v in extras.items()}
         datas = [d.data_iso(extras['inicio']), d.data_iso(extras['fim'])]
         marcadas = {int(v) for v in form.getlist('cct') if str(v).isdigit()} & {v['id'] for v in convencoes}
         if atual and conflito(form, versao):
@@ -1304,7 +1305,7 @@ async def sugestoes(request):
                    'JOIN convencao_municipio x ON x.municipio_id = m.id')
         if campo == 'busca':
             for v in c.todos('SELECT dados FROM convencoes'):
-                valores.extend(f['funcao'] for f in json.loads(v['dados'])['funcoes'])
+                valores.extend(f['funcao'] for f in d.ler_conteudo(v['dados'])['funcoes'])
         if campo == 'clausula' and cid.isdigit():
             _, dados = _convencao(c, int(cid))
             valores.extend(x['titulo'] for x in dados['clausulas'])
@@ -1325,7 +1326,7 @@ def _excluir_convencao(c, cid):
     c.executar('DELETE FROM convencoes WHERE id = ?', (cid,))
     # Quem atualizou a CCT excluída guarda o histórico, mas deixa de apontar para ela.
     for v in c.todos('SELECT id, dados FROM convencoes'):
-        dados = json.loads(v['dados'])
+        dados = d.ler_conteudo(v['dados'])
         if (dados.get('atualizacao') or {}).get('anterior_id') == cid:
             dados['atualizacao']['anterior_id'] = None
             c.executar('UPDATE convencoes SET dados = ? WHERE id = ?',
@@ -1344,7 +1345,7 @@ async def excluir(request):
             volta, depois = f'/sindicatos/{ident}', '/'
         elif tipo == 'convencoes':
             linha, _ = _convencao(c, ident)
-            nome = json.loads(linha['dados']).get('identificacao', '')
+            nome = d.ler_conteudo(linha['dados']).get('identificacao', '')
             alvo = f"a CCT {nome + ' ' if nome else ''}de {linha['vigencia_inicio']} a {linha['vigencia_fim']}"
             usam = c.um('SELECT COUNT(*) AS n FROM contrato_convencao WHERE convencao_id = ?', (ident,))['n']
             efeito = 'Serão apagados os dados e as cláusulas desta convenção. O sindicato permanece.'
@@ -1735,7 +1736,7 @@ def _gravar_postos(c, kid, itens):
         c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
                    'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
                    # A coluna antiga continua no banco, agora sem quantidades.
-                   (kid, mid, p['prefixo'], p['dependencia'], p['tipo'], p['servico'], '{}'))
+                   (kid, mid, *(d.maiusculas(p[x]) for x in ('prefixo', 'dependencia', 'tipo', 'servico')), '{}'))
 
 
 @protegido
@@ -1806,8 +1807,8 @@ async def vincular_ccts(request):
 
 def _posto_do_formulario(form):
     return {'municipio': pst.nome_do_municipio(form.get('municipio')), 'uf': d.limpar(form.get('uf'), 2).upper(),
-            'dependencia': d.limpar(form.get('dependencia'), 200), 'prefixo': d.limpar(form.get('prefixo'), 40),
-            'tipo': d.limpar(form.get('tipo'), 100), 'servico': d.limpar(form.get('servico'), 200)}
+            'dependencia': d.maiusculas(form.get('dependencia'), 200), 'prefixo': d.maiusculas(form.get('prefixo'), 40),
+            'tipo': d.maiusculas(form.get('tipo'), 100), 'servico': d.maiusculas(form.get('servico'), 200)}
 
 
 @protegido
@@ -2051,6 +2052,43 @@ async def busca_geral(request):
     with request.state.banco.conectar() as c:
         grupos = busca.procurar(c, q)
     return pagina(request, 'busca.html', q=q, grupos=grupos, curto=len(d.chave(q)) < 2, menu='busca')
+
+
+@somente_admin
+async def padronizar_existentes(request):
+    """Aplica o padrão de escrita aos cadastros gravados antes dele. Pode ser repetido: o que já está
+    no padrão não muda. Só administrador, com confirmação de que a cópia de segurança foi baixada."""
+    banco = request.state.banco
+    form = await formulario(request)
+    if form.get('confirmar') != 'sim':
+        request.session['ok'] = 'Nada foi alterado: marque a confirmação da cópia de segurança.'
+        return ir('/configuracoes#padronizar')
+    mudou = 0
+    with banco.conectar() as c:
+        for s in c.todos('SELECT id, apelido FROM sindicatos'):
+            if d.maiusculas(s['apelido'], 80) != s['apelido']:
+                c.executar('UPDATE sindicatos SET apelido = ? WHERE id = ?', (d.maiusculas(s['apelido'], 80), s['id']))
+                mudou += 1
+        for v in c.todos('SELECT id, dados, nome_completo FROM convencoes'):
+            novo = json.dumps(d.ler_conteudo(v['dados']), ensure_ascii=False)
+            nome = d.maiusculas(v['nome_completo'], 400)
+            if novo != json.dumps(json.loads(v['dados']), ensure_ascii=False) or nome != v['nome_completo']:
+                c.executar('UPDATE convencoes SET dados = ?, nome_completo = ? WHERE id = ?', (novo, nome, v['id']))
+                mudou += 1
+        for k in c.todos('SELECT id, nome, numero, cliente FROM contratos'):
+            campos = [d.maiusculas(k[x], 200) for x in ('nome', 'numero', 'cliente')]
+            if campos != [k['nome'], k['numero'], k['cliente']]:
+                c.executar('UPDATE contratos SET nome = ?, numero = ?, cliente = ? WHERE id = ?', (*campos, k['id']))
+                mudou += 1
+        for p in c.todos('SELECT id, prefixo, dependencia, tipo, servico FROM contrato_posto'):
+            campos = [d.maiusculas(p[x]) for x in ('prefixo', 'dependencia', 'tipo', 'servico')]
+            if campos != [p['prefixo'], p['dependencia'], p['tipo'], p['servico']]:
+                c.executar('UPDATE contrato_posto SET prefixo = ?, dependencia = ?, tipo = ?, servico = ? WHERE id = ?',
+                           (*campos, p['id']))
+                mudou += 1
+        registrar(c, request, 'Padronizou a escrita dos cadastros', f'{mudou} registro(s) ajustado(s)')
+    request.session['ok'] = f'Padronização concluída: {mudou} registro(s) ajustado(s).'
+    return ir('/configuracoes')
 
 
 # ---------------------------------------------------------------- configurações
@@ -2387,6 +2425,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/contratos/{cid:int}/ficha', ficha_contrato),
         Route('/busca', busca_geral),
         Route('/configuracoes', configuracoes, methods=['GET', 'POST']),
+        Route('/configuracoes/padronizar', padronizar_existentes, methods=['POST']),
         Route('/logo', logo),
         Route('/copia', copia_seguranca, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/aditivo', novo_aditivo, methods=['GET', 'POST']),

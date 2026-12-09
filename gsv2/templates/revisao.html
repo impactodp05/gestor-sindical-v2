@@ -17,7 +17,7 @@
 {% macro linha_beneficio(b, m=none) %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
 <td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
-<td><input name="b_percentual" value="{{ b.percentual }}" aria-label="Percentual" size="4"></td>
+<td><input name="b_percentual" value="{{ b.percentual|pct }}" aria-label="Percentual" size="4"></td>
 <td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Desconto do empregado"></td>
 <td><textarea name="b_carga_horaria" aria-label="Valor conforme a carga horária" rows="2">{{ b.carga_horaria }}</textarea></td>
 <td><input name="b_observacao" value="{{ b.observacao }}" aria-label="Observação"></td>
@@ -43,7 +43,7 @@
 {% macro linha_contribuicao(c, m=none) %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}{{ destaque(m, 'a') }}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
-{% set vt = c|valor_e_teto %}<td><input name="c_valor" value="{{ vt[0] }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual }}" aria-label="Percentual" size="4"></td>
+{% set vt = c|valor_e_teto %}<td><input name="c_valor" value="{{ vt[0] }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual|pct }}" aria-label="Percentual" size="4"></td>
 <td><input name="c_teto" value="{{ vt[1] }}" aria-label="Teto do desconto (R$)" size="8"></td>
 <td>{{ seletor_de_meses(c.mes_desconto or '') }}</td><td>{{ seletor_do_decimo(c.mes_desconto or '') }}</td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
 <td><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4"></td>
