@@ -525,6 +525,7 @@ async def validar_exclusao(request):
     volta = f'/convencoes/{cid}'
     with banco.conectar() as c:
         linha, dados = _convencao(c, cid)
+        _somente_consulta(c, request, linha)
         marcados = {}
         for v in form.getlist('item'):
             nome, _, i = str(v).partition(':')
@@ -558,10 +559,13 @@ async def validar_exclusao(request):
 
 @protegido
 async def comparar_cct(request):
-    """A CCT ao lado da anterior: a que ela atualizou ou, sem registro, a de mesmo apelido."""
+    """A CCT atual ao lado da imediatamente anterior: a que ela atualizou ou, sem registro, a de mesmo apelido."""
     with request.state.banco.conectar() as c:
         linha, dados = _convencao(c, request.path_params['cid'])
         s = _sindicato(c, linha['sindicato_id'])
+        if _sucessora(c, linha):
+            raise HTTPException(400, 'A comparação é feita só entre a CCT atual e a imediatamente anterior. '
+                                     'Abra a CCT atual e use “Com a anterior”.')
         anterior = _anterior(c, linha, dados)
         if not anterior:
             raise HTTPException(404, 'Não há CCT anterior para comparar.')
@@ -569,6 +573,42 @@ async def comparar_cct(request):
     ativos = {**dados, **{k: d.sem_aguardando(dados.get(k, [])) for k in d.SECOES_VALIDAVEIS}}
     return pagina(request, 'comparar.html', s=s, cct=linha, dados=dados, antes=antes, antes_linha=antes_linha,
                   dif=cmp.comparar(antes, ativos), menu='sindicatos')
+
+
+def _sucessora(c, linha, irmas=None):
+    """A CCT que tomou o lugar desta, ou None quando esta é a atual. Versões anteriores ficam só para consulta."""
+    irmas = irmas if irmas is not None else _convencoes(c, linha['sindicato_id'])
+    nova = next((v for v in irmas if d.anterior_de(v) == linha['id']), None)
+    esta = next((v for v in irmas if v['id'] == linha['id']), None)
+    if nova or not esta or not esta['substituida']:
+        return nova
+    inicio, apelido = d.data_iso(esta['vigencia_inicio']), d.chave(esta['identificacao'])
+    depois = [v for v in irmas if v['id'] != esta['id'] and d.chave(v['identificacao']) == apelido
+              and d.data_iso(v['vigencia_inicio']) > inicio]
+    return min(depois, key=lambda v: (d.data_iso(v['vigencia_inicio']), v['id'])) if depois else None
+
+
+def _somente_consulta(c, request, linha):
+    """Versão anterior: só o administrador ainda altera, para corrigir algum erro."""
+    if not request.state.usuario['admin'] and _sucessora(c, linha):
+        raise HTTPException(400, 'Esta é uma versão anterior da CCT e fica somente para consulta. '
+                                 'Abra a CCT atual para alterar. Só o administrador corrige versões anteriores.')
+
+
+def _versoes_anteriores(c, linha, dados):
+    """As versões anteriores desta CCT, da mais recente à mais antiga, seguindo a cadeia de atualizações."""
+    versoes, vistas = [], {linha['id']}
+    while True:
+        cid = _anterior(c, linha, dados)
+        if not cid or cid in vistas:
+            return versoes
+        vistas.add(cid)
+        linha, dados = _convencao(c, cid)
+        versoes.append({'id': cid, 'identificacao': dados.get('identificacao', ''),
+                        'registro_mte': linha['registro_mte'], 'vigencia_inicio': linha['vigencia_inicio'],
+                        'vigencia_fim': linha['vigencia_fim'], 'clausulas': len(dados.get('clausulas', [])),
+                        'beneficios': len(d.sem_aguardando(dados.get('beneficios', []))),
+                        'contribuicoes': len(d.sem_aguardando(dados.get('contribuicoes', [])))})
 
 
 def _anterior(c, linha, dados):
@@ -736,6 +776,7 @@ async def editar(request):
     with banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
+        _somente_consulta(c, request, linha)
     dados['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     dados.setdefault('identificacao', '')
     acao = f'/convencoes/{cid}/editar'
@@ -768,7 +809,9 @@ async def painel_sindicato(request):
                             'ON x.contrato_id = c.id WHERE x.sindicato_id = ? ORDER BY c.nome', (sid,))
     if antiga.isdigit() and int(antiga) in [v['id'] for v in ccts]:
         return ir(f'/convencoes/{antiga}')
-    return pagina(request, 'sindicato.html', s=s, ccts=ccts, contratos=contratos, menu='sindicatos')
+    com_nova = {d.anterior_de(v) for v in ccts} - {None}      # já atualizadas: só consulta
+    return pagina(request, 'sindicato.html', s=s, ccts=ccts, contratos=contratos, com_nova=com_nova,
+                  menu='sindicatos')
 
 
 @protegido
@@ -792,10 +835,15 @@ async def painel_convencao(request):
                        'WHERE x.convencao_id = ? ORDER BY k.nome', (linha['id'],))
         historico = _historico_da_cct(c, linha['id'], dados)
         anterior = _anterior(c, linha, dados)
-    nova = next((v for v in irmas if d.anterior_de(v) == linha['id']), None)
+        versoes = _versoes_anteriores(c, linha, dados)
+        nova = atual = _sucessora(c, linha, irmas)
+        vistas = {linha['id']}
+        while atual and atual['id'] not in vistas:       # a versão em uso, no fim da cadeia
+            vistas.add(atual['id'])
+            atual = _sucessora(c, atual, irmas) or atual
     substituida = next(v['substituida'] for v in irmas if v['id'] == linha['id'])
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
-                  irmas=irmas, usam=usam, historico_cct=historico, anterior=anterior, nova=nova,
+                  irmas=irmas, usam=usam, historico_cct=historico, anterior=anterior, nova=nova, atual=atual, versoes=versoes,
                   aguardando=d.aguardando_exclusao(dados),
                   substituida=substituida,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today(),
@@ -809,6 +857,7 @@ async def clausulas(request):
     with request.state.banco.conectar() as c:
         linha, dados = _convencao(c, request.path_params['cid'])
         s = _sindicato(c, linha['sindicato_id'])
+        nova = _sucessora(c, linha)
     achadas = dados['clausulas']
     if numero.isdigit():
         achadas = [x for x in achadas if x['numero'] == int(numero)]
@@ -817,7 +866,7 @@ async def clausulas(request):
         achadas = [x for x in achadas
                    if alvo in ' '.join(sem_acento(x['titulo'] + ' ' + x['texto']).split())]
     return pagina(request, 'clausulas.html', s=s, cct=linha, identificacao=dados.get('identificacao', ''), clausulas=achadas, q=q,
-                  uma=numero.isdigit(), total=len(dados['clausulas']))
+                  uma=numero.isdigit(), total=len(dados['clausulas']), nova=nova)
 
 
 # ---------------------------------------------------------------- contratos
@@ -1315,6 +1364,7 @@ async def novo_aditivo(request):
     with request.state.banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
+        _somente_consulta(c, request, linha)
     if not dados['clausulas']:
         raise HTTPException(400, 'Esta CCT foi cadastrada sem PDF, então não há cláusulas para o aditivo alterar. '
                                  'Use “Editar dados” para atualizar os valores.')
