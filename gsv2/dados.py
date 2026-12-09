@@ -1,6 +1,7 @@
 """Normalização, validação e conversão entre leitura, formulário e banco."""
 import re
 from datetime import date
+from itertools import zip_longest
 
 from gsv2.leitor import desconto_do_vale, jornada_do_vale, sem_acento, so_digitos
 
@@ -11,7 +12,7 @@ BENEFICIOS_PADRAO = (
     'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
-CAMPOS_BENEFICIO = ('beneficio', 'valor', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
                     'observacao', 'clausula')
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'mes_desconto', 'vencimento', 'clausula')
 
@@ -65,6 +66,12 @@ def municipios(texto: str):
     return saida
 
 
+def valor_do_beneficio(b: dict) -> str:
+    """'5%', 'R$ 10,00', os dois ou vazio."""
+    return ' / '.join(t for t in (f"{b['percentual']}%" if b.get('percentual') else '',
+                                  f"R$ {b['valor']}" if b.get('valor') else '') if t)
+
+
 def sugerir_vale(dados: dict) -> bool:
     """Em cadastros antigos, sugere desconto e jornada do vale a partir das cláusulas salvas."""
     textos = {str(c['numero']): ' '.join(c['texto'].split()) for c in dados.get('clausulas', [])}
@@ -102,7 +109,7 @@ def da_leitura(lido: dict) -> dict:
                 texto = f"R$ {parcela['valor']}" + (f" ({', '.join(notas)})" if notas else '')
             texto = texto or i.get('desconto_vale', '')
             beneficios.append({
-                'beneficio': grupo['beneficio'], 'valor': i['valor'],
+                'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': '',
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
                 'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
                 'observacao': i['titulo'],
@@ -125,7 +132,8 @@ def da_leitura(lido: dict) -> dict:
 def _linhas(form, prefixo, campos, obrigatorio):
     colunas = [form.getlist(f'{prefixo}_{c}') for c in campos]
     saida = []
-    for valores in zip(*colunas):
+    # Coluna que não veio no envio fica vazia, em vez de descartar as linhas.
+    for valores in zip_longest(*colunas, fillvalue=''):
         linha = {c: limpar(v) for c, v in zip(campos, valores)}
         if linha[obrigatorio]:
             saida.append(linha)
@@ -142,6 +150,8 @@ def do_formulario(form, base: dict) -> dict:
     dados['funcoes'] = _linhas(form, 'f', CAMPOS_FUNCAO, 'funcao')
     dados['beneficios'] = _linhas(form, 'b', CAMPOS_BENEFICIO, 'beneficio')
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
+    for x in (*dados['beneficios'], *dados['contribuicoes']):
+        x['percentual'] = x['percentual'].rstrip(' %')          # o sinal é acrescentado na exibição
     for c in dados['contribuicoes']:
         c['devido_por'] = 'empregado' if c['devido_por'] == 'empregado' else 'empresa'
         c['mes_desconto'] = texto_dos_meses(c['mes_desconto'])

@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano
+from gsv2.dados import chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
@@ -45,7 +45,7 @@ def _cct(s, v):
 
 def _beneficios(v, mes):
     for b in v['conteudo']['beneficios']:
-        yield [b['beneficio'], b['valor'], 'Empresa' if b.get('pago_pela_empresa') else '',
+        yield [b['beneficio'], b['valor'], b.get('percentual', ''),
                b.get('parcela_empregado', ''), b.get('carga_horaria', ''), b.get('clausula', '')]
 
 
@@ -64,7 +64,7 @@ def _pisos(v, mes):
 
 
 DETALHES = {
-    'beneficios': (('Benefício', 'Valor (R$)', 'Custeio', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
+    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
                    _beneficios),
     'contribuicoes': (('Contribuição', 'Devida por', 'Valor (R$)', '%', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
@@ -137,7 +137,7 @@ def _itens(v):
     """{(tipo, nome, repetição): (rótulo, valor)} para ligar uma CCT à outra."""
     saida, vistos = {}, {}
     pares = [('Salário', f['funcao'], f['salario']) for f in v['conteudo']['funcoes']] + \
-            [('Benefício', b['beneficio'], b.get('valor', '')) for b in v['conteudo']['beneficios']]
+            [('Benefício', b['beneficio'], valor_do_beneficio(b) if b.get('percentual') else b.get('valor', '')) for b in v['conteudo']['beneficios']]
     for tipo, nome, valor in pares:
         base = (tipo, chave(nome))
         vistos[base] = vistos.get(base, 0) + 1
@@ -244,7 +244,7 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
         if v['situacao'] and v['situacao']['estado'] in ('vencida', 'proxima'):
             linhas.append(['CCT', alvo, v['situacao']['texto']])
         for b in v['conteudo']['beneficios']:
-            if not b['valor']:
+            if not b['valor'] and not b.get('percentual'):
                 linhas.append(['CCT', alvo, f"Benefício sem valor: {b['beneficio']}"])
         for x in v['conteudo']['contribuicoes']:
             if x['devido_por'] == 'empregado' and not x.get('mes_desconto'):

@@ -65,7 +65,7 @@ details{border-bottom:1px solid var(--linha);padding:12px 0}
 summary{cursor:pointer;font-weight:600}
 .texto{white-space:pre-wrap;max-width:78ch;line-height:1.7}
 .editor td{padding:5px 4px;border:0}.editor input,.editor select{padding:7px 8px;font-size:.9rem;min-width:0}
-.editor th{padding:6px 4px}.editor table{min-width:940px}#beneficios-t{table-layout:fixed}#beneficios-t th:nth-child(1){width:18%}#beneficios-t th:nth-child(2){width:10%}#beneficios-t th:nth-child(3){width:12%}#beneficios-t th:nth-child(4){width:13%}#beneficios-t th:nth-child(5){width:21%}#beneficios-t th:nth-child(6){width:11%}#beneficios-t th:nth-child(7){width:6%}#beneficios-t th:nth-child(8){width:9%}#contrib-t td:first-child{width:20%}#funcoes-t td:first-child{width:55%}
+.editor th{padding:6px 4px}.editor table{min-width:940px}#beneficios-t{table-layout:fixed}#beneficios-t th:nth-child(1){width:18%}#beneficios-t th:nth-child(2){width:10%}#beneficios-t th:nth-child(3){width:8%}#beneficios-t th:nth-child(4){width:13%}#beneficios-t th:nth-child(5){width:21%}#beneficios-t th:nth-child(6){width:11%}#beneficios-t th:nth-child(7){width:6%}#beneficios-t th:nth-child(8){width:9%}#contrib-t td:first-child{width:20%}#funcoes-t td:first-child{width:55%}
 .barra{position:sticky;bottom:0;background:var(--barra-fundo);border-top:1px solid var(--linha);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap}
 .opcoes{columns:3 240px}.opcoes label{font-weight:400;display:flex;gap:8px;break-inside:avoid}.opcoes input{width:auto}
 .recolhivel>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -176,3 +176,10 @@ details.linha-saiu,.linha-saiu>td:first-child{box-shadow:inset 4px 0 0 var(--ver
 details.linha-novo,details.linha-alterado,details.linha-saiu{padding-left:12px}
 tr.linha-novo>td:first-child,tr.linha-alterado>td:first-child,tr.linha-saiu>td:first-child{padding-left:10px}
 table.resumo{max-width:34rem}
+.voltar{display:inline-block;margin:0 0 14px;padding:6px 14px;border:1px solid var(--borda);border-radius:8px;background:var(--papel);color:var(--forte);text-decoration:none;font-weight:600;font-size:.9rem}
+.voltar:hover{background:var(--realce)}
+.voltar+.trilha{margin-top:0}
+.grupos-acoes{display:flex;flex-wrap:wrap;gap:18px 28px;margin-top:22px}
+.grupos-acoes>div{border-top:1px solid #ffffff2e;padding-top:10px}
+.grupos-acoes p{margin:0 0 8px;color:var(--latao-claro);font-size:.85rem;font-weight:600}
+.grupos-acoes .acoes{margin:0}

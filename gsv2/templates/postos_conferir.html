@@ -14,6 +14,18 @@
 </section>
 <form method="post" class="revisao">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if novo %}<section class="cartao rolagem cabe"><h2>CCTs do contrato</h2>
+    <input type="hidden" name="escolhe_cct" value="1">
+    <p class="suave">Sugeridas pelas cidades da planilha. Confira antes de salvar.</p>
+    {% if sugestao_ccts.a_escolher %}<div class="mensagem atencao">Há mais de uma CCT para: {{ sugestao_ccts.a_escolher|join(', ') }}. Marque a que vale para este contrato.</div>{% endif %}
+    {% if sugestao_ccts.sem_nenhuma %}<div class="mensagem atencao">Nenhuma CCT cadastrada alcança: {{ sugestao_ccts.sem_nenhuma|join(', ') }}.</div>{% endif %}
+    <table><thead><tr><th>Usar</th><th>Sindicato</th><th>CCT</th><th>Cidades da planilha na base</th></tr></thead><tbody>
+    {% for o in sugestao_ccts.opcoes %}<tr><td><input class="caixa" type="checkbox" name="cct" value="{{ o.id }}" id="cct{{ o.id }}" {{ 'checked' if o.marcada }}></td>
+      <td>{{ o.sindicato }}</td><td><label for="cct{{ o.id }}">{{ o.cct }}</label>{% if o.sugerida %} <span class="selo item-novo">Sugerida</span>{% endif %}</td>
+      <td>{{ o.cidades|length }} de {{ sugestao_ccts.total }}{% if o.cidades %}<small class="antes">{{ o.cidades|join(', ') }}</small>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="suave">Nenhuma CCT alcança as cidades desta planilha. Descarte, marque a CCT no cadastro e envie de novo.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>{% endif %}
   <section class="cartao rolagem">
     <table><thead><tr><th>Linha</th><th>Dependência</th><th>Cidade</th><th>UF</th></tr></thead><tbody>
     {% for p in itens %}<tr><td class="num">{{ p.linha }}</td><td>{{ p.dependencia }}</td>

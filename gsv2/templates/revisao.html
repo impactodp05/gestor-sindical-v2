@@ -11,9 +11,9 @@
 <td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
 {% endmacro %}
 {% macro linha_beneficio(b, m=none) %}
-<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}</td>
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
 <td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
-<td><select name="b_pago_pela_empresa" aria-label="Pago pela empresa"><option value="">Não informado</option><option value="sim" {{ 'selected' if b.pago_pela_empresa == 'sim' }}>Empresa</option></select></td>
+<td><input name="b_percentual" value="{{ b.percentual }}" aria-label="Percentual" size="4"></td>
 <td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Desconto do empregado"></td>
 <td><textarea name="b_carga_horaria" aria-label="Valor conforme a carga horária" rows="2">{{ b.carga_horaria }}</textarea></td>
 <td><input name="b_observacao" value="{{ b.observacao }}" aria-label="Observação"></td>
@@ -90,7 +90,7 @@
   </section>
   <section class="cartao editor"><h2>Benefícios</h2>
     {{ saiu(dif.beneficios if dif else none) }}
-    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>Custeio</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
+    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for b in dados.beneficios %}{{ linha_beneficio(b, dif.beneficios.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
     <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>

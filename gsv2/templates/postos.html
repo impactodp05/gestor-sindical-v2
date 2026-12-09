@@ -22,10 +22,21 @@
 <section class="cartao">
   <h2>{{ lista|length }} posto(s) em {{ resumo.municipios }} município(s)</h2>
   {% if resumo.sem %}<div class="mensagem atencao">{{ resumo.sem|length }} município(s) com posto estão fora da base territorial das CCTs deste contrato.</div>{% endif %}
-  {% if sugeridas %}<h2>CCTs cadastradas que cobrem esses municípios</h2>
-  <ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ x.v.nome_curto }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>
-  <p class="suave">Confira a categoria antes de vincular.{% if pode_editar %} <a href="/contratos/{{ k.id }}">Escolher as CCTs do contrato</a>.{% endif %}</p>{% endif %}
 </section>
+{% if resumo.sem %}
+<section class="cartao" id="atualizar"><h2>Atualizar vínculo com as CCTs</h2>
+  {% if not sugeridas %}<p class="suave">Nenhuma CCT cadastrada alcança os municípios sem vínculo. Depois de cadastrar a CCT do sindicato com a base territorial, volte aqui para vinculá-la.</p>
+  {% else %}<p class="suave">CCTs cadastradas que cobrem municípios deste contrato ainda sem vínculo. Confira a categoria antes de vincular.</p>
+  {% if a_escolher %}<div class="mensagem atencao">Há mais de uma CCT para: {{ a_escolher|join(', ') }}. Marque a que vale para este contrato.</div>{% endif %}
+  {% if pode_editar %}<form method="post" action="/contratos/{{ k.id }}/vincular-ccts">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for x in sugeridas %}<p><label class="marcar"><input type="checkbox" name="cct" value="{{ x.v.id }}" {{ 'checked' if x.v.id in unicas }}> {{ x.v.nome_curto }}</label>
+      <small class="antes">{{ x.municipios|sort|join(', ') }}. <a href="/convencoes/{{ x.v.id }}">Ver a CCT</a></small></p>{% endfor %}
+    <button>Atualizar vínculo</button>
+  </form>
+  {% else %}<ul>{% for x in sugeridas %}<li><a href="/convencoes/{{ x.v.id }}">{{ x.v.nome_curto }}</a>: {{ x.municipios|sort|join(', ') }}</li>{% endfor %}</ul>{% endif %}{% endif %}
+</section>
+{% endif %}
 {% if pode_editar and sem_vinculo %}
 <details class="cartao recolhivel" id="vincular"><summary><h2>Vincular manualmente ({{ sem_vinculo|length }} município(s) sem correspondência)</h2></summary>
 <form method="post" action="/contratos/{{ k.id }}/municipios-cct">

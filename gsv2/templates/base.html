@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Gestor Sindical{% endblock %}</title>
-<link rel="stylesheet" href="/static/estilo.css?v=10">
+<link rel="stylesheet" href="/static/estilo.css?v=11">
 {% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
-<script src="/static/app.js?v=10" defer></script>
+<script src="/static/app.js?v=11" defer></script>
 </head>
 <body>
 {% if false %}{% block caminho %}{% endblock %}{% endif %}
@@ -37,6 +37,7 @@
   </nav>
   <main class="{{ 'amplo' if menu == 'relatorios' }}">
     {% if aviso_ok %}<div class="mensagem" role="status">{{ aviso_ok }}</div>{% endif %}
+    {% if request.url.path != '/' %}<a class="voltar sem-impressao" href="/" data-voltar>&larr; Voltar</a>{% endif %}
     {% set trilha = self.caminho()|trim %}{% if trilha %}<nav class="trilha sem-impressao" aria-label="Você está em">{{ trilha|safe }}</nav>{% endif %}
     {% block conteudo %}{% endblock %}
   </main>
