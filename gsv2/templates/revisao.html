@@ -2,8 +2,12 @@
 {% macro clausula(n) %}{% if n and not editando %}cl. {{ n }}{% else %}{{ n }}{% endif %}{% endmacro %}
 {% macro destaque(m, genero='o') %}{% if m and m.estado %}<span class="selo {{ 'item-novo' if m.estado == 'novo' else 'conferir' }}">{{ ('Nov' if m.estado == 'novo' else 'Alterad') ~ genero }}</span>
 {% for x in m.campos %}<small class="antes">{{ x.rotulo }} antes: {{ x.antes }}{{ ' (' ~ x.variacao ~ ')' if x.variacao }}</small>{% endfor %}{% endif %}{% endmacro %}
-{% macro saiu(secao, guarda=false) %}{% if secao and secao.removidos %}<div class="mensagem atencao">Estavam na anterior e não aparecem na nova (confira se a leitura não deixou de encontrar):{% if guarda %} <b>Não serão excluídos:</b> ficam na aba “Aguardando exclusão” da nova CCT até você validar.{% endif %}
-<ul>{% for x in secao.removidos %}<li><b>{{ x.nome }}</b>{% if x.detalhes %}: {{ x.detalhes }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}{% endmacro %}
+{% macro saiu(secao, nome=none) %}{% if secao and secao.removidos %}<div class="mensagem atencao">Estavam na anterior e não aparecem na nova (confira se a leitura não deixou de encontrar).{% if nome %} Escolha agora o que fazer com cada um. Em “Decidir depois”, o item continua valendo na aba “Aguardando exclusão” da nova CCT.{% endif %}
+{% if nome %}<div class="rolagem"><table><thead><tr><th>Item</th><th>Excluir</th><th>Manter na nova</th><th>Decidir depois</th></tr></thead><tbody>
+{% for x in secao.removidos %}{% set escolha = (dados.validacao or {}).get(nome ~ ':' ~ x.marca, '') %}<tr><td><b>{{ x.nome }}</b>{% if x.detalhes %}<br><span class="suave">{{ x.detalhes }}</span>{% endif %}</td>
+{% for valor, rotulo in [('excluir', 'Excluir'), ('manter', 'Manter na nova'), ('', 'Decidir depois')] %}<td><input class="caixa" type="radio" name="validar_{{ nome }}:{{ x.marca }}" value="{{ valor }}" {{ 'checked' if escolha == valor }} aria-label="{{ rotulo }}: {{ x.nome }}"></td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% else %}<ul>{% for x in secao.removidos %}<li><b>{{ x.nome }}</b>{% if x.detalhes %}: {{ x.detalhes }}{% endif %}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}{% endmacro %}
 {% macro antes_do_campo(campo) %}{% if atualizacao and campo in atualizacao.dif.gerais %}<small class="antes">Anterior: {{ atualizacao.dif.gerais[campo].antes }}</small>{% endif %}{% endmacro %}
 {% macro linha_funcao(f, m=none) %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="f_funcao" value="{{ f.funcao }}" aria-label="Função">{{ destaque(m, 'a') }}</td><td><input name="f_cbo" value="{{ f.cbo }}" aria-label="CBO" size="7"></td>
@@ -90,7 +94,7 @@
     </div>
   </section>
   <section class="cartao editor"><h2>Benefícios</h2>
-    {{ saiu(dif.beneficios if dif else none, true) }}
+    {{ saiu(dif.beneficios if dif else none, 'beneficios' if atualizacao) }}
     <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for b in dados.beneficios if not b.aguardando_exclusao %}{{ linha_beneficio(b, dif.beneficios.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
@@ -98,7 +102,7 @@
     <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
   </section>
   <section class="cartao editor"><h2>Contribuições</h2>
-    {{ saiu(dif.contribuicoes if dif else none, true) }}
+    {{ saiu(dif.contribuicoes if dif else none, 'contribuicoes' if atualizacao) }}
     <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th>Valor (R$)</th><th>%</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
     <tbody>{% for c in dados.contribuicoes if not c.aguardando_exclusao %}{{ linha_contribuicao(c, dif.contribuicoes.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>

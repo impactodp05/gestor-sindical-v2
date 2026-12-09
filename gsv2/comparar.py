@@ -1,4 +1,6 @@
 """Comparação entre uma CCT e a que a substitui."""
+import hashlib
+import json
 import re
 from difflib import SequenceMatcher
 
@@ -85,8 +87,14 @@ def _secao(antigos, novos, spec):
         marcas.append({'estado': 'alterado' if campos else '', 'campos': campos})
         if campos:
             alterados.append({'nome': nome, 'campos': campos})
-    removidos = [_resumir(a, spec) for j, a in enumerate(antigos) if j not in par]
+    removidos = [{**_resumir(a, spec), 'marca': marca_do_item(a)} for j, a in enumerate(antigos) if j not in par]
     return {'novos': incluidos, 'alterados': alterados, 'removidos': removidos, 'marcas': marcas}
+
+
+def marca_do_item(item) -> str:
+    """Identifica um item da CCT anterior pela forma como estava gravado."""
+    limpo = {k: v for k, v in item.items() if k != 'aguardando_exclusao'}
+    return hashlib.sha256(json.dumps(limpo, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
 def sobras(antiga, nova, nome):

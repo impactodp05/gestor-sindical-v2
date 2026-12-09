@@ -6,10 +6,13 @@
 </div>
 {% if not q %}
 <section class="painel" aria-label="Resumo">
-  {% set n_cct = alertas.vencida|length + alertas.proxima|length %}
-  <details class="cartao indicador {{ 'erro' if alertas.vencida else 'atencao' if alertas.proxima }}">
-    <summary><b>{{ n_cct }}</b><span>CCTs vencidas ou a vencer em {{ painel.prazo }} dias</span>{% if n_cct %}<small>Ver quais</small>{% endif %}</summary>
-    <ul>{% for a in alertas.vencida + alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
+  <details class="cartao indicador {{ 'erro' if alertas.vencida }}">
+    <summary><b>{{ alertas.vencida|length }}</b><span>CCTs vencidas</span>{% if alertas.vencida %}<small>Ver quais</small>{% endif %}</summary>
+    <ul>{% for a in alertas.vencida %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
+  </details>
+  <details class="cartao indicador {{ 'atencao' if alertas.proxima }}">
+    <summary><b>{{ alertas.proxima|length }}</b><span>CCTs a vencer em {{ painel.prazo }} dias</span>{% if alertas.proxima %}<small>Ver quais</small>{% endif %}</summary>
+    <ul>{% for a in alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if atencao }}">
     <summary><b>{{ atencao|length }}</b><span>Contratos com pendência</span>{% if atencao %}<small>Ver quais</small>{% endif %}</summary>
