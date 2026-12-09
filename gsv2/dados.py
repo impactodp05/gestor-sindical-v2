@@ -155,8 +155,24 @@ def do_formulario(form, base: dict) -> dict:
     for c in dados['contribuicoes']:
         c['devido_por'] = 'empregado' if c['devido_por'] == 'empregado' else 'empresa'
         c['mes_desconto'] = texto_dos_meses(c['mes_desconto'])
+    for nome in SECOES_VALIDAVEIS:      # fora do formulário, mas não se perdem ao salvar
+        dados[nome] += [x for x in base.get(nome, []) if x.get('aguardando_exclusao')]
     dados['avisos'], dados['partes'] = [], []
     return dados
+
+
+# Itens que sumiram de uma CCT nova ficam à espera de a pessoa validar a exclusão.
+SECOES_VALIDAVEIS = ('beneficios', 'contribuicoes')
+
+
+def sem_aguardando(itens):
+    return [x for x in itens if not x.get('aguardando_exclusao')]
+
+
+def aguardando_exclusao(dados):
+    """(seção, posição, item) de tudo o que espera validação."""
+    return [(nome, i, x) for nome in SECOES_VALIDAVEIS for i, x in enumerate(dados.get(nome, []))
+            if x.get('aguardando_exclusao')]
 
 
 def erros_da_convencao(dados: dict):

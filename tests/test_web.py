@@ -1371,6 +1371,58 @@ def test_cadastra_e_exclui_posto_no_contrato(servidor):
         assert c.um('SELECT COUNT(*) AS n FROM contrato_posto')['n'] == 0
 
 
+def test_item_que_sumiu_na_atualizacao_aguarda_validacao(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+              ('registro_mte', 'XX000001/2025'), ('vigencia_inicio', '01/01/2025'),
+              ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+              ('b_beneficio', 'PAF'), ('b_valor', '50,00'), ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''),
+              ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1'),
+              ('b_beneficio', 'Seguro de vida'), ('b_valor', '9,00'), ('b_pago_pela_empresa', ''),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', ''),
+              ('c_tipo', 'Contribuição assistencial'), ('c_devido_por', 'empregado'), ('c_valor', ''),
+              ('c_percentual', '2'), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '')]
+    antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
+    n.pedir(f'/convencoes/{antiga}/atualizar')
+    _, revisao, tela = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
+    assert 'Não serão excluídos' in tela
+    n.pedir(revisao)
+    nova_campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+                   ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'),
+                   ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                   ('b_beneficio', 'PAF'), ('b_valor', '55,00'), ('b_pago_pela_empresa', ''),
+                   ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1')]
+    nova = n.pedir(revisao, nova_campos)[1].rsplit('/', 1)[1]
+    with app.state.banco_de_teste.conectar() as c:
+        dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
+    assert [b['beneficio'] for b in dados_['beneficios']] == ['PAF', 'Seguro de vida']
+    assert dados_['beneficios'][1]['aguardando_exclusao'] and dados_['contribuicoes'][0]['aguardando_exclusao']
+    tela = n.pedir(f'/convencoes/{nova}')[2]
+    assert 'Aguardando exclusão' in tela and 'validar-exclusao' in tela and 'Seguro de vida' in tela
+    # editar a CCT não perde nem mostra no formulário o que aguarda validação
+    n.pedir(f'/convencoes/{nova}/editar')
+    n.pedir(f'/convencoes/{nova}/editar', nova_campos[1:])
+    with app.state.banco_de_teste.conectar() as c:
+        dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
+    assert len(dados_['beneficios']) == 2 and len(dados_['contribuicoes']) == 1
+    validar = f'/convencoes/{nova}/validar-exclusao'
+    n.pedir(f'/convencoes/{nova}')
+    assert 'Nada foi alterado' in n.pedir(validar, [('acao', 'excluir')])[2]
+    n.pedir(f'/convencoes/{nova}')
+    assert 'Não é possível desfazer' in n.pedir(validar, [('acao', 'excluir'), ('item', 'beneficios:1')])[2]
+    n.pedir(f'/convencoes/{nova}')
+    n.pedir(validar, [('acao', 'excluir'), ('item', 'beneficios:1'), ('confirmar', '1')])
+    n.pedir(f'/convencoes/{nova}')
+    n.pedir(validar, [('acao', 'manter'), ('item', 'contribuicoes:0')])
+    with app.state.banco_de_teste.conectar() as c:
+        dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
+    assert [b['beneficio'] for b in dados_['beneficios']] == ['PAF']
+    assert dados_['contribuicoes'][0].get('aguardando_exclusao') is None
+    assert 'Aguardando exclusão' not in n.pedir(f'/convencoes/{nova}')[2]
+
 def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
     app, base = servidor
     n = logado(base)

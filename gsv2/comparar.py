@@ -89,6 +89,13 @@ def _secao(antigos, novos, spec):
     return {'novos': incluidos, 'alterados': alterados, 'removidos': removidos, 'marcas': marcas}
 
 
+def sobras(antiga, nova, nome):
+    """Itens da CCT antiga sem correspondente na nova, para ficarem aguardando validação."""
+    antigos = antiga.get(nome, [])
+    pareados = set(_parear(antigos, nova.get(nome, []), SECOES[nome]))
+    return [a for j, a in enumerate(antigos) if j not in pareados]
+
+
 def _resumir(item, spec):
     detalhes = [f'{rotulo}: {_mostrar(c, item.get(c))}' for c, rotulo in spec['campos'] if item.get(c)]
     nome = item.get(spec['nome'], '')
