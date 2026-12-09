@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import (chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
+from gsv2.dados import (chave, com_pct, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
                         valor_da_contribuicao, valor_e_teto)
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
@@ -46,7 +46,7 @@ def _cct(s, v):
 
 def _beneficios(v, mes):
     for b in v['conteudo']['beneficios']:
-        yield [b['beneficio'], b['valor'], b.get('percentual', ''),
+        yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
                b.get('parcela_empregado', ''), b.get('carga_horaria', ''), b.get('clausula', '')]
 
 
@@ -55,7 +55,7 @@ def _contribuicoes(v, mes):
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
         valor, teto = valor_e_teto(x)
-        yield [x['tipo'], x['devido_por'].capitalize(), valor, x.get('percentual', ''), teto,
+        yield [x['tipo'], x['devido_por'].capitalize(), valor, com_pct(x.get('percentual', '')), teto,
                meses_do_ano(x.get('mes_desconto', '')), decimo_terceiro(x.get('mes_desconto', '')),
                x.get('vencimento', ''), x.get('clausula', '')]
 

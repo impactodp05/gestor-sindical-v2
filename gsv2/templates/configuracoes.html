@@ -31,4 +31,11 @@
   </section>{% endif %}
   <p class="acoes"><button>Salvar configurações</button></p>
 </form>
+<form method="post" action="/configuracoes/padronizar" class="cartao" id="padronizar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Padronizar a escrita dos cadastros antigos</h2>
+  <p class="suave">Cadastros novos já são gravados no padrão. Esta opção ajusta os que foram gravados antes: apelidos, nomes de sindicato, contratos e postos em MAIÚSCULAS; benefícios, contribuições, funções e títulos de cláusula só com a primeira letra maiúscula; valores no formato 0,00. Nada é apagado. Não é possível desfazer, por isso baixe antes a <a href="/copia">cópia de segurança</a>.</p>
+  <p><label class="marcar"><input type="checkbox" name="confirmar" value="sim" required> Já baixei a cópia de segurança</label></p>
+  <p class="acoes"><button class="secundario">Padronizar cadastros antigos</button></p>
+</form>
 {% endblock %}
