@@ -1803,3 +1803,32 @@ def test_valores_aparecem_com_rs_uma_vez_so(servidor):
     assert 'R$ R$' not in tela and 'R$ 180,00' in tela and 'R$ 30,00' in tela
     assert 'Desconto do empregado: <b>R$ 12,00</b>' in tela and 'Não informado</td>' in tela   # salário vazio
     assert 'R$ 12,00' in n.pedir('/relatorios?tipo=beneficios')[2]
+
+
+def test_cabecalho_fixo_encosta_no_topo_do_quadro_que_rola():
+    css = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gsv2', 'static', 'estilo.css'), encoding='utf-8').read()
+    assert '.cartao{--topo:22px;' in css and 'padding:var(--topo) 24px' in css
+    assert '.cartao.rolagem:not(.cabe)>table>thead th{top:calc(-1 * var(--topo))}' in css
+
+
+def test_relatorio_de_contribuicoes_filtra_quem_deve(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '50,00'),
+                      ('c_percentual', ''), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', ''),
+                      ('c_tipo', 'PATRONAL'), ('c_devido_por', 'empresa'), ('c_valor', '31,00'),
+                      ('c_percentual', ''), ('c_mes_desconto', ''), ('c_vencimento', ''), ('c_clausula', '')])
+    tela = n.pedir('/relatorios?tipo=contribuicoes')[2]
+    assert 'name="quem"' in tela and 'Negocial' in tela and 'Patronal' in tela
+    tela = n.pedir('/relatorios?tipo=contribuicoes&quem=empregado')[2]
+    assert 'Negocial' in tela and 'Patronal' not in tela and 'Devidas pelo empregado.' in tela
+    assert 'quem=empregado' in tela                      # a planilha baixada respeita o filtro
+    planilha = n.pedir('/relatorios?tipo=contribuicoes&quem=empresa&formato=csv')[2]
+    assert 'Patronal' in planilha and 'Negocial' not in planilha
+    assert 'name="quem"' not in n.pedir('/relatorios?tipo=beneficios')[2]
+    assert 'name="quem"' in n.pedir('/relatorios?tipo=contribuicoes_contrato')[2]

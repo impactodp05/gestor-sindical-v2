@@ -51,8 +51,10 @@ def _beneficios(v, mes):
                com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('clausula', '')]
 
 
-def _contribuicoes(v, mes):
+def _contribuicoes(v, mes, quem=''):
     for x in v['conteudo']['contribuicoes']:
+        if quem and x['devido_por'] != quem:
+            continue
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
         valor, teto = valor_e_teto(x)
@@ -177,7 +179,8 @@ def _reajuste(unioes, convencoes, sindicato):
             'Valor atual', 'Variação (%)'], linhas
 
 
-def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None):
+def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None,
+          quem=''):
     """`convencoes` já traz 'substituida' e 'situacao'; `contratos` já filtrados por situação."""
     unioes = {s['id']: s for s in sindicatos}
     atuais = sorted((v for v in convencoes if not v['substituida'] and (not sindicato or v['sindicato_id'] == sindicato)),
@@ -194,8 +197,14 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     if tipo == 'reajuste':
         return _reajuste(unioes, convencoes, sindicato)
 
+    def detalhe(nome):
+        colunas, linhas_de = DETALHES[nome]
+        if nome == 'contribuicoes' and quem:
+            return colunas, lambda v, mes: _contribuicoes(v, mes, quem)
+        return colunas, linhas_de
+
     if tipo in DETALHES:
-        colunas, linhas_de = DETALHES[tipo]
+        colunas, linhas_de = detalhe(tipo)
         return [*CCT, *colunas], [[*_cct(unioes[v['sindicato_id']], v), *linha]
                                   for v in atuais for linha in linhas_de(v, mes)]
 
@@ -216,7 +225,7 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
                 'Situação da CCT'], linhas
 
     if base in DETALHES:
-        colunas, linhas_de = DETALHES[base]
+        colunas, linhas_de = detalhe(base)
         linhas = []
         for k in escolhidos:
             for x in k['vinculos']:

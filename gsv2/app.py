@@ -1116,18 +1116,20 @@ async def relatorios(request):
     mes = mes if usa_mes and mes <= len(d.MESES_FILTRO) else 0
     if tipo == 'folha' and not mes:
         mes = date.today().month
+    usa_quem = tipo.startswith('contribuicoes')
+    quem = p.get('quem') if usa_quem and p.get('quem') in ('empregado', 'empresa') else ''
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
-                                postos_todos, cobre, indicados)
+                                postos_todos, cobre, indicados, quem)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
-                          'ver': ver, 'mes': mes or ''})
+                          'ver': ver, 'mes': mes or '', 'quem': quem})
     escolhido = next((k['nome'] for k in todos if k['id'] == contrato_id), '')
     cabecalho, corpo = rel.para_tela(colunas, linhas, bool(escolhido))
     return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
                   usa_contrato=usa_contrato, usa_ver=usa_contrato or tipo in ('vencimentos', 'pendencias'),
-                  usa_mes=usa_mes, tipo=tipo, grupos=rel.GRUPOS, empresa=cfg['empresa'],
+                  usa_mes=usa_mes, usa_quem=usa_quem, quem=quem, tipo=tipo, grupos=rel.GRUPOS, empresa=cfg['empresa'],
                   tem_logo=bool(cfg['logo']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
                   ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, nota=rel.NOTAS.get(tipo),
