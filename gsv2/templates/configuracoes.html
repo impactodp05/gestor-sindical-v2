@@ -11,7 +11,7 @@
   </section>
   <section class="cartao"><h2>Relatórios impressos</h2>
     <p><label for="em">Nome da empresa</label><input id="em" name="empresa" value="{{ cfg.empresa }}"></p>
-    <p><label for="lg">Logotipo (PNG ou JPG, até 300 KB)</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg"></p>
+    <p><label for="lg">Logotipo da empresa (PNG ou JPG, até 300 KB; aparece no menu lateral e nos relatórios impressos)</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg"></p>
     {% if cfg.logo %}<p><img src="/logo" alt="Logotipo atual" height="48"></p><label class="marcar"><input type="checkbox" name="tirar_logo" value="sim"> Remover o logotipo</label>{% endif %}
   </section>
   <section class="cartao"><h2>Tipos de benefício</h2>

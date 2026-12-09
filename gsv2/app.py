@@ -93,7 +93,11 @@ def pagina(request, modelo, status=200, **contexto):
     if 'csrf' not in request.session:
         request.session['csrf'] = secrets.token_urlsafe(24)
     logado = getattr(request.state, 'usuario', None)
-    contexto.update(csrf=request.session['csrf'], usuario=logado,
+    tem_logo = False
+    if logado and getattr(request.state, 'banco', None):
+        with request.state.banco.conectar() as c:
+            tem_logo = bool(config.carregar(c)['logo'])
+    contexto.update(tem_logo=tem_logo, csrf=request.session['csrf'], usuario=logado,
                     empresa_atual=getattr(request.state, 'empresa', None),
                     geral=getattr(request.state, 'geral', None),
                     pode_editar=bool(logado) and usr.pode_editar(logado),
