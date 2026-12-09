@@ -533,19 +533,38 @@ def _anterior(c, linha, dados):
     return max(antes, key=lambda v: (d.data_iso(v['vigencia_inicio']), v['id']))['id'] if antes else None
 
 
+def _anotar_aditivo(c, request, cid, dados):
+    """Grava no próprio aditivo o que ele mudou; devolve o resumo para o histórico do sistema."""
+    _, antes = _convencao(c, cid)
+    aditivo = dados['aditivos'][-1]
+    diferencas = cmp.comparar(antes, dados)
+    # As cláusulas vêm da escolha feita ao aplicar, e não de uma nova comparação de textos.
+    ja_existiam = {x['numero'] for x in antes.get('clausulas', [])}
+    mexidas = [x for x in dados['clausulas'] if x['numero'] in aditivo['clausulas']]
+    diferencas['clausulas'] = {'novos': [x for x in mexidas if x['numero'] not in ja_existiam],
+                               'alterados': [x for x in mexidas if x['numero'] in ja_existiam], 'removidos': []}
+    dados['aditivos'] = [*dados['aditivos'][:-1],
+                         {**aditivo, 'quando': agora(), 'usuario': request.state.usuario['usuario'],
+                          'resumo': cmp.para_historico(diferencas)}]
+    return cmp.contagem(diferencas)
+
+
 def _historico_da_cct(c, cid, dados):
-    """Atualizações que levaram até esta CCT, da mais recente para a mais antiga."""
+    """Atualizações e termos aditivos desta CCT e das anteriores, dos mais recentes aos mais antigos."""
     passos, vistas = [], {cid}
-    while dados.get('atualizacao'):
-        passo = dados['atualizacao']
+    while True:
+        vigencia = f"{dados['vigencia_inicio']} a {dados['vigencia_fim']}"
+        for a in reversed(dados.get('aditivos', [])):
+            passos.append({**a, 'tipo': 'aditivo', 'cct_id': cid, 'vigencia': vigencia})
+        passo = dados.get('atualizacao')
+        if not passo:
+            return passos
         linha = c.um('SELECT * FROM convencoes WHERE id = ?', (passo.get('anterior_id') or 0,))
-        passos.append({**passo, 'cct_id': cid, 'vigencia': f"{dados['vigencia_inicio']} a {dados['vigencia_fim']}",
-                       'anterior': linha})
+        passos.append({**passo, 'tipo': 'atualizacao', 'cct_id': cid, 'vigencia': vigencia, 'anterior': linha})
         if not linha or linha['id'] in vistas:
-            break
+            return passos
         cid, dados = linha['id'], json.loads(linha['dados'])
         vistas.add(cid)
-    return passos
 
 
 @protegido
@@ -648,9 +667,12 @@ async def revisao(request):
                         raise ValueError('A CCT anterior foi excluída enquanto você revisava. Descarte esta leitura.')
                     cid = _salvar_atualizacao(c, request, sid, dados)
                 else:
-                    acao = 'Aplicou termo aditivo' if cid else 'Cadastrou CCT'
+                    acao, detalhe = 'Cadastrou CCT', ''
+                    if cid:
+                        acao = 'Aplicou termo aditivo'
+                        detalhe = ': ' + _anotar_aditivo(c, request, cid, dados)
                     cid = _gravar_convencao(c, sid, dados, cid)
-                    registrar(c, request, acao, nome_da_cct(c, sid, dados))
+                    registrar(c, request, acao, nome_da_cct(c, sid, dados) + detalhe)
                 c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
             request.session['ok'] = 'CCT salva. O PDF não foi armazenado.'
             return ir(f'/convencoes/{cid}')
