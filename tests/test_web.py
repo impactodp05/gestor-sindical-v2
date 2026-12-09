@@ -279,7 +279,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     n = logado(base)
     sid = cadastrar(n, '31/01/2020')
     inicio = n.pedir('/')[2]
-    assert '<b>1</b><span>CCTs vencidas' in inicio
+    assert '<b>1</b><span>CCTs vencidas</span>' in inicio and '<span>CCTs a vencer em 60 dias</span>' in inicio
     for campo, termo, esperado in (('busca', 'sao joao', 'SÃO JOÃO'), ('busca', 'ZELA', 'Zelador'),
                                    ('cidade', 'agua pr', 'ÁGUA PRETA'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
         resposta = n.pedir(f'/sugestoes?campo={campo}&q={urllib.parse.quote(termo)}')[2]
@@ -443,11 +443,11 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     editor = Navegador(base)
     entrar_em(editor, 'editor')
     tela = editor.pedir(f'/convencoes/{velha}')[2]
-    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' not in tela
+    assert 'somente para consulta' not in tela and f'/convencoes/{velha}/editar' not in tela
     assert editor.pedir(f'/convencoes/{velha}/editar')[0] == 400
     # o administrador ainda corrige a versão anterior
     tela = n.pedir(f'/convencoes/{velha}')[2]
-    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' in tela
+    assert f'/convencoes/{velha}/editar' in tela
     assert n.pedir(f'/convencoes/{velha}/editar')[0] == 200
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
@@ -1258,7 +1258,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     comparacao = n.pedir(f'/convencoes/{nova}/comparar')[2]
     assert '+10,00%' in comparacao and 'Seguro de vida' in comparacao
     velha = n.pedir(f'/convencoes/{antiga}')[2]
-    assert 'Versão anterior, somente para consulta' in velha and f'/convencoes/{nova}' in velha
+    assert 'Versão anterior' not in velha                               # sem aviso no topo
     for acao in ('atualizar', 'comparar'):                  # nem o administrador atualiza ou compara a anterior
         assert f'/convencoes/{antiga}/{acao}' not in velha
         assert n.pedir(f'/convencoes/{antiga}/{acao}')[0] == 400
@@ -1434,7 +1434,7 @@ def test_cadastra_e_exclui_posto_no_contrato(servidor):
         assert c.um('SELECT COUNT(*) AS n FROM contrato_posto')['n'] == 0
 
 
-def test_item_que_sumiu_na_atualizacao_aguarda_validacao(servidor):
+def test_item_que_sumiu_na_atualizacao_aguarda_validacao(servidor, monkeypatch):
     app, base = servidor
     n = logado(base)
     sid = novo_sindicato(n)
@@ -1451,7 +1451,7 @@ def test_item_que_sumiu_na_atualizacao_aguarda_validacao(servidor):
     antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
     n.pedir(f'/convencoes/{antiga}/atualizar')
     _, revisao, tela = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
-    assert 'Não serão excluídos' in tela
+    assert 'Decidir depois' in tela and 'validar_beneficios:' in tela
     n.pedir(revisao)
     nova_campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
                    ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'),
@@ -1485,6 +1485,25 @@ def test_item_que_sumiu_na_atualizacao_aguarda_validacao(servidor):
     assert [b['beneficio'] for b in dados_['beneficios']] == ['PAF']
     assert dados_['contribuicoes'][0].get('aguardando_exclusao') is None
     assert 'Aguardando exclusão' not in n.pedir(f'/convencoes/{nova}')[2]
+
+    # na atualização seguinte, a validação é feita na própria revisão
+    n.pedir(f'/convencoes/{antiga}/excluir')                 # a primeira cruzaria com a terceira (até 2099)
+    n.pedir(f'/convencoes/{antiga}/excluir', {'confirmacao': 'EXCLUIR'})
+    monkeypatch.setattr(aplicacao, 'ler_cct', lambda *a: {**leitura_falsa(*a), 'registro_mte': 'XX000001/2027'})
+    n.pedir(f'/convencoes/{nova}/atualizar')
+    _, revisao, tela = n.pedir(f'/convencoes/{nova}/atualizar', {}, TEXTO_PDF)
+    radios = dict(re.findall(r'name="(validar_(beneficios|contribuicoes):[0-9a-f]+)"', tela))
+    assert sorted(radios.values()) == ['contribuicoes']        # a contribuição mantida não veio no PDF
+    terceira = [(k, {'registro_mte': 'XX000001/2027', 'vigencia_inicio': '01/01/2027'}.get(k, v))
+                for k, v in nova_campos]
+    n.pedir(revisao)
+    r = n.pedir(revisao, terceira + [(next(iter(radios)), 'excluir')])
+    final = r[1].rsplit('/', 1)[1]
+    with app.state.banco_de_teste.conectar() as c:
+        dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(final),))['dados'])
+        historico = c.um("SELECT alvo FROM historico WHERE acao = 'Atualizou CCT' ORDER BY id DESC")['alvo']
+    assert dados_['contribuicoes'] == [] and 'Aguardando exclusão' not in n.pedir(f'/convencoes/{final}')[2]
+    assert '1 excluído(s)' in historico
 
 def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
     app, base = servidor

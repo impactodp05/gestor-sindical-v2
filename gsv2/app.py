@@ -447,14 +447,27 @@ def _salvar_atualizacao(c, request, sid, dados):
                             'usuario': request.state.usuario['usuario'],
                             'contratos': [k['nome'] for k in contratos],
                             'resumo': cmp.para_historico(diferencas)}
-    for nome in d.SECOES_VALIDAVEIS:    # o que sumiu não é apagado: fica aguardando validação
-        dados[nome] = list(dados[nome]) + [{**x, 'aguardando_exclusao': True} for x in cmp.sobras(antiga, dados, nome)]
+    escolhas, excluidos, mantidos = dados.pop('validacao', None) or {}, 0, 0
+    for nome in d.SECOES_VALIDAVEIS:
+        # O que sumiu só sai se a pessoa escolheu excluir; sem escolha, fica aguardando validação.
+        sobras = cmp.sobras(antiga, dados, nome)
+        dados[nome] = list(dados[nome])
+        for x in sobras:
+            escolha = escolhas.get(f'{nome}:{cmp.marca_do_item(x)}')
+            if escolha == 'excluir':
+                excluidos += 1
+            elif escolha == 'manter':
+                mantidos += 1
+                dados[nome].append({k: v for k, v in x.items() if k != 'aguardando_exclusao'})
+            else:
+                dados[nome].append({**x, 'aguardando_exclusao': True})
     nova = _gravar_convencao(c, sid, dados)
     for k in contratos:
         for tabela in ('contrato_convencao', 'contrato_municipio_cct'):
             c.executar(f'UPDATE {tabela} SET convencao_id = ? WHERE contrato_id = ? AND convencao_id = ?',
                        (nova, k['id'], linha['id']))
-    registrar(c, request, 'Atualizou CCT', f'{nome_da_cct(c, sid, dados)}: {cmp.contagem(diferencas)}')
+    registrar(c, request, 'Atualizou CCT', f'{nome_da_cct(c, sid, dados)}: {cmp.contagem(diferencas)}'
+              + (f'; validados na revisão: {excluidos} excluído(s), {mantidos} mantido(s)' if excluidos or mantidos else ''))
     for k in contratos:
         registrar(c, request, 'Passou contrato para a CCT nova', k['nome'])
     return nova
@@ -711,7 +724,8 @@ def _gravar_convencao(c, sid, dados, cid=None):
             nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem apelido'
             raise ValueError(f"Este sindicato já tem uma CCT {nome} de {outra['vigencia_inicio']} a "
                              f"{outra['vigencia_fim']}. Use em Apelido da CCT um nome diferente para esta.")
-    guardar = {k: v for k, v in dados.items() if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos')}
+    guardar = {k: v for k, v in dados.items()
+               if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos', 'validacao')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
                dados['data_base'], d.data_iso(dados['vigencia_inicio']),
                json.dumps(guardar, ensure_ascii=False), d.busca_da_convencao(dados))
@@ -752,6 +766,8 @@ async def revisao(request):
     if rascunho.get('substitui'):
         dados['identificacao'] = rascunho['identificacao'] or dados['identificacao']
         dados['mover_contratos'] = form.get('mover_contratos') == 'sim'
+        dados['validacao'] = {str(k)[8:]: str(v) for k, v in form.multi_items()
+                              if str(k).startswith('validar_') and v in ('excluir', 'manter')}
     erros = d.erros_da_convencao(dados)
     if not erros:
         try:
