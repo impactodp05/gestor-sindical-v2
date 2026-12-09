@@ -4,6 +4,7 @@
 {% block conteudo %}
 <div class="topo"><div><h1>Postos e municípios</h1><p>Contrato {{ k.nome }}{{ ' (inativo)' if not k.ativo }}</p></div>
   <div class="acoes"><a class="botao secundario" href="/contratos">Voltar aos contratos</a>
+  {% if pode_editar %}<a class="botao" href="/contratos/{{ k.id }}/postos/novo">Cadastrar posto</a>{% endif %}
   {% if lista %}<a class="botao secundario" href="/relatorios?tipo=postos&amp;contrato={{ k.id }}&amp;ver=todos">Relatório de postos</a>{% endif %}</div>
 </div>
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
@@ -62,6 +63,11 @@
 {% endif %}
 <nav class="abas"><a href="/contratos/{{ k.id }}/postos" class="{{ 'ativo' if not so_fora }}">Todos os postos ({{ lista|length }})</a><a href="/contratos/{{ k.id }}/postos?ver=fora" class="{{ 'ativo' if so_fora }}">Só fora das CCTs</a></nav>
 <p><input data-filtra="quadro" placeholder="Filtrar por município ou dependência" aria-label="Filtrar postos"></p>
-{% include "_quadro.html" %}
-{% else %}<div class="cartao vazio">Nenhum posto importado neste contrato.</div>{% endif %}
+{% if pode_editar %}<form class="postos-gerir" method="post" action="/contratos/{{ k.id }}/postos/excluir">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% set gerir = true %}{% include "_quadro.html" %}
+  <p class="acoes"><label class="marcar"><input type="checkbox" data-marca-todos="posto"> Marcar todos</label><button class="perigo">Excluir marcados</button></p>
+</form>
+{% else %}{% include "_quadro.html" %}{% endif %}
+{% else %}<div class="cartao vazio">Nenhum posto neste contrato. {% if pode_editar %}Cadastre um posto ou importe uma planilha.{% endif %}</div>{% endif %}
 {% endblock %}

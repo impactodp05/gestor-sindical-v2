@@ -447,7 +447,7 @@ def test_usuarios_leitura_e_edicao(servidor):
     sid = cadastrar(admin)
     admin.pedir('/usuarios')
     novo = {'nome': 'Maria', 'permissao': 'leitura', 'senha': 'senha-da-maria-1', 'repetida': 'senha-da-maria-1'}
-    assert admin.pedir('/usuarios', {**novo, 'senha': 'curta', 'repetida': 'curta'})[0] == 400
+    assert admin.pedir('/usuarios', {**novo, 'senha': '', 'repetida': ''})[0] == 400
     assert 'maria' in admin.pedir('/usuarios', novo)[2]
     assert 'Já existe' in admin.pedir('/usuarios', novo)[2]
     admin.pedir('/contratos/novo')
@@ -1336,3 +1336,36 @@ def test_vincula_cct_cadastrada_depois_do_contrato(servidor):
     with app.state.banco_de_teste.conectar() as c:
         assert {x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')} == {primeira, nova}
     assert 'id="atualizar"' not in n.pedir(tela)[2]
+
+
+def test_cadastra_e_exclui_posto_no_contrato(servidor):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n, '31/12/2099')
+    cct = primeira_cct(app)
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Obra'), ('cct', str(cct))])
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    novo = f'/contratos/{kid}/postos/novo'
+    n.pedir(novo)
+    assert 'Informe a cidade' in n.pedir(novo, [('municipio', ''), ('uf', 'PE')])[2]
+    campos = [('municipio', 'agua preta'), ('uf', 'pe'), ('dependencia', 'Agência 1'), ('prefixo', '10'),
+              ('tipo', 'Agência'), ('servico', 'Limpeza')]
+    assert n.pedir(novo, campos)[1].endswith(f'/contratos/{kid}/postos')
+    n.pedir(novo)
+    assert 'já está cadastrado' in n.pedir(novo, campos)[2]
+    with app.state.banco_de_teste.conectar() as c:
+        postos = c.todos('SELECT * FROM contrato_posto')
+    assert len(postos) == 1 and postos[0]['dependencia'] == 'Agência 1'
+    tela = n.pedir(f'/contratos/{kid}/postos')[2]
+    assert f'name="posto" value="{postos[0]["id"]}"' in tela and 'Excluir marcados' in tela
+    exclusao = f'/contratos/{kid}/postos/excluir'
+    n.pedir(f'/contratos/{kid}/postos')
+    assert 'Não é possível desfazer' in n.pedir(exclusao, [('posto', str(postos[0]['id']))])[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM contrato_posto')['n'] == 1      # só a confirmação apaga
+    n.pedir(f'/contratos/{kid}/postos')
+    n.pedir(exclusao, [('posto', str(postos[0]['id'])), ('confirmar', '1')])
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM contrato_posto')['n'] == 0

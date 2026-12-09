@@ -3,6 +3,7 @@
 <div class="topo"><h1>Confirmar exclusão</h1></div>
 <form class="cartao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for n, v in ocultos or [] %}<input type="hidden" name="{{ n }}" value="{{ v }}">{% endfor %}
   <p>Você vai excluir <b>{{ alvo }}</b>.</p>
   <p>{{ efeito }}</p>
   <p><b>Não é possível desfazer.</b></p>

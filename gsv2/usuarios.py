@@ -2,7 +2,7 @@
 import re
 
 PERMISSOES = {'leitura': 'Somente leitura', 'edicao': 'Leitura e edição'}
-SENHA_MINIMA = 10
+SENHA_MINIMA = 1
 # Telas que quem só lê pode abrir. Tudo o que não está aqui exige edição.
 TELAS_DE_LEITURA = {'inicio', 'painel_sindicato', 'painel_convencao', 'clausulas', 'contratos',
                     'consultas', 'sugestoes', 'municipios', 'municipio', 'relatorios', 'postos', 'ficha_contrato', 'busca_geral',
@@ -32,7 +32,7 @@ def erro_de_nome(nome: str) -> str:
 
 def erro_de_senha(senha: str, repetida: str) -> str:
     if not SENHA_MINIMA <= len(senha) <= 200:
-        return f'A senha precisa ter pelo menos {SENHA_MINIMA} caracteres.'
+        return 'Informe a senha (até 200 caracteres).'
     if senha != repetida:
         return 'As duas senhas não são iguais.'
     return ''

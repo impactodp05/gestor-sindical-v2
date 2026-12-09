@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block caminho %}<a href="/contratos">Contratos</a><a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a><a href="/contratos/{{ k.id }}/postos">Postos e municípios</a><span>Cadastrar posto</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Cadastrar posto</h1><p>Contrato {{ k.nome }}</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grade">
+    <div><label for="pm">Cidade</label><input id="pm" name="municipio" value="{{ posto.municipio }}" required></div>
+    <div><label for="pu">UF</label><input id="pu" name="uf" value="{{ posto.uf }}" maxlength="2" size="3" required></div>
+    <div><label for="pd">Dependência (opcional)</label><input id="pd" name="dependencia" value="{{ posto.dependencia }}"></div>
+    <div><label for="pp">Prefixo (opcional)</label><input id="pp" name="prefixo" value="{{ posto.prefixo }}"></div>
+    <div><label for="pt">Tipo (opcional)</label><input id="pt" name="tipo" value="{{ posto.tipo }}"></div>
+    <div><label for="ps">Serviço (opcional)</label><input id="ps" name="servico" value="{{ posto.servico }}"></div>
+  </div>
+  <p class="acoes"><button>Salvar posto</button><a class="botao secundario" href="/contratos/{{ k.id }}/postos">Cancelar</a></p>
+</form>
+{% endblock %}
