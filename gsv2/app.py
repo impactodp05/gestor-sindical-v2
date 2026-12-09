@@ -1,5 +1,6 @@
 """Gestor Sindical V2: aplicação web."""
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -103,6 +104,21 @@ def pagina(request, modelo, status=200, **contexto):
                     pode_editar=bool(logado) and usr.pode_editar(logado),
                     aviso_ok=request.session.pop('ok', ''))
     return modelos.TemplateResponse(request, modelo, contexto, status_code=status)
+
+
+def versao_de(*partes) -> str:
+    """Marca do que estava gravado quando a tela foi aberta, para notar se outra pessoa salvou depois."""
+    return hashlib.sha256(json.dumps(partes, default=str, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def conflito(form, versao) -> bool:
+    enviada = str(form.get('versao') or '')
+    return bool(enviada) and enviada != versao
+
+
+def aviso_de_conflito(o_que):
+    return (f'Outra pessoa salvou alterações {o_que} enquanto você editava. Suas mudanças não foram gravadas. '
+            'Abra a tela de novo para ver o que está gravado agora e refaça a alteração.')
 
 
 def ir(url):
@@ -314,12 +330,15 @@ async def cadastro_sindicato(request):
             atual = _sindicato(c, sid)
     campos = ('codigo_dominio', 'apelido', 'cnpj')
     menu = 'sindicatos' if sid else 'novo'
+    versao = versao_de(atual) if atual else ''
     if request.method == 'GET':
-        return pagina(request, 'sindicato_form.html', atual=atual, valores=atual or {}, menu=menu)
+        return pagina(request, 'sindicato_form.html', atual=atual, valores=atual or {}, menu=menu, versao=versao)
     form = await formulario(request)
     valores = {k: d.limpar(form.get(k), 80) for k in campos}
     erro, link = '', None
-    if not (valores['codigo_dominio'] and valores['apelido']):
+    if atual and conflito(form, versao):
+        erro, versao = aviso_de_conflito('neste sindicato'), str(form.get('versao'))
+    elif not (valores['codigo_dominio'] and valores['apelido']):
         erro = 'Preencha o código Domínio e o apelido.'
     elif not d.cnpj_valido(valores['cnpj']):
         erro = 'CNPJ inválido. Confira os números.'
@@ -342,7 +361,7 @@ async def cadastro_sindicato(request):
                 registrar(c, request, 'Editou sindicato' if atual else 'Cadastrou sindicato', valores['apelido'])
     if erro:
         return pagina(request, 'sindicato_form.html', 400, atual=atual, valores=valores, erro=erro,
-                      link=link, menu=menu)
+                      link=link, menu=menu, versao=versao)
     request.session['ok'] = 'Sindicato salvo.' if atual else 'Sindicato cadastrado. Agora adicione as CCTs dele.'
     return ir(f'/sindicatos/{sid}')
 
@@ -371,7 +390,8 @@ async def importar_cct(request):
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
-def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False, manual=False):
+def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, sugestao=False, manual=False,
+                  versao=''):
     atualizacao = None
     with request.state.banco.conectar() as c:
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
@@ -386,7 +406,7 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
                            'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover}
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
                   erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge,
-                  sugestao=sugestao, manual=manual, atualizacao=atualizacao)
+                  sugestao=sugestao, manual=manual, atualizacao=atualizacao, versao=versao)
 
 
 # ---------------------------------------------------------------- atualização de CCT
@@ -512,6 +532,8 @@ async def validar_exclusao(request):
     with banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         _somente_consulta(c, request, linha)
+        if conflito(form, versao_de(linha)):
+            raise HTTPException(409, aviso_de_conflito('nesta CCT'))
         marcados = {}
         for v in form.getlist('item'):
             nome, _, i = str(v).partition(':')
@@ -766,11 +788,14 @@ async def editar(request):
     dados['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     dados.setdefault('identificacao', '')
     acao = f'/convencoes/{cid}/editar'
+    versao = versao_de(linha)
     if request.method == 'GET':
-        return _tela_revisao(request, dados, acao, editando=True, sugestao=d.sugerir_vale(dados))
+        return _tela_revisao(request, dados, acao, editando=True, sugestao=d.sugerir_vale(dados), versao=versao)
     form = await formulario(request)
     novos = d.do_formulario(form, dados)
     erros = d.erros_da_convencao(novos)
+    if conflito(form, versao):
+        erros, versao = [aviso_de_conflito('nesta CCT')], str(form.get('versao'))
     if not erros:
         try:
             with banco.conectar() as c:
@@ -781,7 +806,7 @@ async def editar(request):
             return ir(f'/convencoes/{cid}')
         except ValueError as e:
             erros = [str(e)]
-    return _tela_revisao(request, novos, acao, editando=True, erros=erros, status=400)
+    return _tela_revisao(request, novos, acao, editando=True, erros=erros, status=400, versao=versao)
 
 
 @protegido
@@ -829,7 +854,7 @@ async def painel_convencao(request):
             atual = _sucessora(c, atual, irmas) or atual
     substituida = next(v['substituida'] for v in irmas if v['id'] == linha['id'])
     return pagina(request, 'convencao.html', s=s, cct=linha, dados=dados, ausentes=ausentes, menu='sindicatos',
-                  irmas=irmas, usam=usam, historico_cct=historico, anterior=anterior, nova=nova, atual=atual, versoes=versoes,
+                  irmas=irmas, usam=usam, historico_cct=historico, versao=versao_de(linha), anterior=anterior, nova=nova, atual=atual, versoes=versoes,
                   aguardando=d.aguardando_exclusao(dados),
                   substituida=substituida,
                   situacao=d.situacao(linha['vigencia_inicio'], linha['vigencia_fim'], date.today(),
@@ -923,6 +948,7 @@ async def contrato(request):
             'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (cid or 0,))}
         unidos = {x['sindicato_id'] for x in c.todos(
             'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (cid or 0,))}
+    versao = versao_de(atual, sorted(marcadas), sorted(unidos)) if atual else ''
     com_cct = {v['sindicato_id'] for v in convencoes}
     # Vínculo antigo com sindicato que ainda não tem CCT não pode se perder ao salvar.
     manter = unidos - com_cct
@@ -937,7 +963,9 @@ async def contrato(request):
         extras = {k: d.limpar(form.get(k, v), 120) for k, v in extras.items()}
         datas = [d.data_iso(extras['inicio']), d.data_iso(extras['fim'])]
         marcadas = {int(v) for v in form.getlist('cct') if str(v).isdigit()} & {v['id'] for v in convencoes}
-        if not d.chave(nome):
+        if atual and conflito(form, versao):
+            erro, versao = aviso_de_conflito('neste contrato'), str(form.get('versao'))
+        elif not d.chave(nome):
             erro = 'Dê um nome ao contrato.'
         elif not (marcadas or manter or (not cid and getattr(form.get('planilha'), 'filename', ''))):
             erro = 'Marque pelo menos uma CCT.'
@@ -975,7 +1003,7 @@ async def contrato(request):
                      if not v['substituida'] or v['id'] in marcadas),
                     key=lambda p: (d.chave(p[0]['apelido']), d.chave(p[1]['identificacao'])))
     return pagina(request, 'contrato.html', status, atual=atual, nome=nome, extras=extras, opcoes=opcoes,
-                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos')
+                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos', versao=versao)
 
 
 @protegido

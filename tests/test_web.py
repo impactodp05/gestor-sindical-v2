@@ -1453,3 +1453,50 @@ def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
         aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\n123').decode())
         aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
     assert 'src="/logo"' in n.pedir('/')[2]
+
+
+def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/12/2099')
+    cid = primeira_cct(app)
+    outro = logado(base)
+    versao = lambda html: re.search(r'name="versao" value="([0-9a-f]+)"', html)[1]
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+              ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2099'),
+              ('data_base', '01/01'), ('municipios', 'Água Preta/PE'),
+              ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.000,00'), ('f_clausula', '1')]
+    # as duas pessoas abrem a mesma CCT; a primeira salva, a segunda recebe o aviso
+    v1 = versao(n.pedir(f'/convencoes/{cid}/editar')[2])
+    v2 = versao(outro.pedir(f'/convencoes/{cid}/editar')[2])
+    assert v1 == v2
+    assert n.pedir(f'/convencoes/{cid}/editar', campos + [('versao', v1)])[1] == f'/convencoes/{cid}'
+    tela = outro.pedir(f'/convencoes/{cid}/editar', [(k, 'OUTRO' if k == 'nome_completo' else v)
+                                                       for k, v in campos] + [('versao', v2)])[2]
+    assert 'Outra pessoa salvou alterações nesta CCT' in tela
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT nome_completo FROM convencoes WHERE id = ?', (cid,))['nome_completo'] == 'SINDICATO X'
+    # reaberta, a tela traz a versão nova e salva normalmente
+    v3 = versao(outro.pedir(f'/convencoes/{cid}/editar')[2])
+    assert v3 != v2
+    assert outro.pedir(f'/convencoes/{cid}/editar', campos + [('versao', v3)])[1] == f'/convencoes/{cid}'
+
+    # sindicato
+    s1 = versao(n.pedir(f'/sindicatos/{sid}/editar')[2])
+    s2 = versao(outro.pedir(f'/sindicatos/{sid}/editar')[2])
+    dados_s = {'codigo_dominio': '7', 'apelido': 'SÃO JOÃO', 'cnpj': CNPJ}
+    assert n.pedir(f'/sindicatos/{sid}/editar', {**dados_s, 'apelido': 'NOVO', 'versao': s1})[1] == f'/sindicatos/{sid}'
+    assert 'Outra pessoa salvou' in outro.pedir(f'/sindicatos/{sid}/editar', {**dados_s, 'versao': s2})[2]
+
+    # contrato
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Banco'), ('cct', cid)])
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    k1 = versao(n.pedir(f'/contratos/{kid}')[2])
+    k2 = versao(outro.pedir(f'/contratos/{kid}')[2])
+    assert n.pedir(f'/contratos/{kid}', [('nome', 'Banco 2'), ('cct', cid), ('versao', k1)])[1] == '/contratos'
+    assert 'Outra pessoa salvou' in outro.pedir(f'/contratos/{kid}', [('nome', 'Banco 3'), ('cct', cid),
+                                                                      ('versao', k2)])[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT nome FROM contratos')['nome'] == 'Banco 2'

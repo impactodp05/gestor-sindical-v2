@@ -53,6 +53,7 @@
   <p class="suave">Estavam na CCT anterior e não foram encontrados nesta. Exclua os que realmente saíram e mantenha os que a leitura deixou de encontrar.</p>
   <form method="post" action="/convencoes/{{ cct.id }}/validar-exclusao">
     <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
     <div class="rolagem"><table><thead><tr>{% if pode_editar %}<th>Marcar</th>{% endif %}<th>Item</th><th>Valor</th><th>Cláusula</th></tr></thead><tbody>
     {% for nome, i, x in aguardando %}<tr>{% if pode_editar %}<td><input class="caixa" type="checkbox" name="item" value="{{ nome }}:{{ i }}" aria-label="Marcar {{ x.beneficio or x.tipo }}"></td>{% endif %}
       <td><b>{{ x.beneficio or x.tipo }}</b><br><span class="suave">{{ 'Benefício' if nome == 'beneficios' else 'Contribuição (' ~ ('empregado' if x.devido_por == 'empregado' else 'empresa') ~ ')' }}</span></td>
