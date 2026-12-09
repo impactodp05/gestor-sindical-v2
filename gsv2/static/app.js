@@ -135,3 +135,18 @@ document.addEventListener('change', e => {
   linha.querySelector('.meses input[type=hidden]').value = [...doAno, ...decimo].join(', ');
   linha.querySelector('.meses summary').textContent = doAno.join(', ') || 'Selecionar meses';
 });
+
+// Voltar: usa o histórico do navegador, menos quando a tela anterior era um formulário já concluído.
+// Nesses casos, e em aba nova, vai ao nível de cima mostrado no caminho.
+document.querySelectorAll('a[data-voltar]').forEach(link => {
+  const niveis = document.querySelectorAll('.trilha a');
+  if (niveis.length) link.href = niveis[niveis.length - 1].href;
+  link.addEventListener('click', e => {
+    if (!document.referrer || history.length < 2) return;
+    const antes = new URL(document.referrer);
+    const formulario = /^\/(revisao|aditivos|entrar)|^\/postos\/|\/(editar|atualizar|importar|manual|excluir|novo|aditivo)$/;
+    if (antes.origin !== location.origin || antes.href === location.href || formulario.test(antes.pathname)) return;
+    e.preventDefault();
+    history.back();
+  });
+});

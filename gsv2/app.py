@@ -42,6 +42,7 @@ LIMITE_PDF = 15 * 1024 * 1024
 MultiPartParser.spool_max_size = LIMITE_PDF + 1024 * 1024
 modelos = Jinja2Templates(directory=PASTA / 'templates')
 modelos.env.filters['resumo_jornada'] = d.resumir_jornada
+modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
@@ -854,7 +855,7 @@ async def contrato(request):
         marcadas = {int(v) for v in form.getlist('cct') if str(v).isdigit()} & {v['id'] for v in convencoes}
         if not d.chave(nome):
             erro = 'Dê um nome ao contrato.'
-        elif not (marcadas or manter):
+        elif not (marcadas or manter or (not cid and getattr(form.get('planilha'), 'filename', ''))):
             erro = 'Marque pelo menos uma CCT.'
         elif any(extras[k] and not iso for k, iso in zip(('inicio', 'fim'), datas)):
             erro = 'Use datas no formato dd/mm/aaaa.'
@@ -1603,6 +1604,33 @@ async def postos(request):
                   opcoes=opcoes, menu='contratos')
 
 
+def _ccts_pelas_cidades(c, itens, marcadas, escolhidas=None):
+    """CCTs cuja base territorial alcança as cidades da planilha.
+
+    Já vem marcada a que for a única para alguma cidade ainda descoberta. Quando mais de uma
+    alcança a mesma cidade, a escolha é do usuário: podem ser de categorias diferentes.
+    """
+    cidades = {f"{d.chave(p['municipio'])}/{p['uf']}": f"{p['municipio']}/{p['uf']}" for p in itens}
+    codigos = {m['id']: m['chave'] for m in c.todos('SELECT id, chave FROM municipios')}
+    cobre = pst.cobertura(c)
+    unioes = {s['id']: s['apelido'] for s in c.todos('SELECT id, apelido FROM sindicatos')}
+    todas = {v['id']: v for v in _convencoes(c) if not v['substituida'] or v['id'] in marcadas}
+    alcance = {i: {codigos[m] for m in cobre.get(i, ()) if codigos.get(m) in cidades} for i in todas}
+    ja = {x for i in marcadas for x in alcance.get(i, ())}
+    donas = {x: [i for i in todas if x in alcance[i]] for x in cidades}
+    sugeridas = {lista[0] for x, lista in donas.items() if x not in ja and len(lista) == 1}
+    ativas = (marcadas | sugeridas) if escolhidas is None else escolhidas
+    cobertas = {x for i in ativas for x in alcance.get(i, ())}
+    opcoes = [{'id': i, 'sindicato': unioes[v['sindicato_id']], 'cct': v['identificacao'] or 'Sem apelido',
+               'cidades': sorted(cidades[x] for x in alcance[i]), 'marcada': i in ativas,
+               'sugerida': i in sugeridas}
+              for i, v in todas.items() if alcance[i] or i in marcadas]
+    opcoes.sort(key=lambda o: (not o['marcada'], -len(o['cidades']), d.chave(o['sindicato']), d.chave(o['cct'])))
+    return {'opcoes': opcoes, 'total': len(cidades), 'fora': len(set(cidades) - cobertas),
+            'sem_nenhuma': sorted(cidades[x] for x, lista in donas.items() if not lista),
+            'a_escolher': sorted(cidades[x] for x, lista in donas.items() if x not in cobertas and len(lista) > 1)}
+
+
 @protegido
 async def conferir_postos(request):
     """Mostra o que foi lido; grava somente depois da confirmação."""
@@ -1620,7 +1648,7 @@ async def conferir_postos(request):
             k = _contrato(c, rascunho['contrato_id'])
             atuais = c.um('SELECT COUNT(*) AS n FROM contrato_posto WHERE contrato_id = ?', (k['id'],))['n']
     itens = rascunho['postos']
-    erro, status = '', 200
+    erro, status, escolhidas = '', 200, None
     if request.method == 'POST':
         form = await formulario(request)
         if form.get('acao') == 'descartar':
@@ -1631,6 +1659,8 @@ async def conferir_postos(request):
                 return ir('/contratos/novo')
             request.session['ok'] = 'Importação descartada. Nada foi alterado.'
             return ir(f"/contratos/{k['id']}/postos")
+        if novo and form.get('escolhe_cct'):
+            escolhidas = {int(v) for v in form.getlist('cct') if str(v).isdigit()}
         nomes, ufs = form.getlist('municipio'), form.getlist('uf')
         if len(nomes) != len(itens) or len(ufs) != len(itens):
             raise HTTPException(400, 'Formulário incompleto. Atualize a página.')
@@ -1646,9 +1676,10 @@ async def conferir_postos(request):
                         erro, status = 'Já existe um contrato com este nome. Descarte e cadastre com outro.', 400
                     else:
                         convencoes = _convencoes(c)
-                        marcadas = set(novo['ccts']) & {v['id'] for v in convencoes}
+                        pedidas = set(novo['ccts']) if escolhidas is None else escolhidas
+                        marcadas = pedidas & {v['id'] for v in convencoes}
                         if not marcadas:
-                            erro, status = 'As CCTs escolhidas não existem mais. Descarte e cadastre de novo.', 400
+                            erro, status = 'Marque pelo menos uma CCT para o contrato.', 400
                         else:
                             k['id'] = _criar_ou_atualizar_contrato(c, None, novo['nome'], novo['extras'])
                             _gravar_vinculos(c, k['id'], convencoes, marcadas)
@@ -1664,18 +1695,16 @@ async def conferir_postos(request):
     with banco.conectar() as c:
         fora = set(mun.sem_codigo(c, [f"{p['municipio']}/{p['uf']}" for p in itens]))
         sem_ibge = not c.um("SELECT id FROM municipios WHERE codigo_ibge <> '' LIMIT 1")
-        fora_das_ccts = None
-        if novo:        # prévia da cobertura pelas CCTs marcadas no cadastro
-            cobre = pst.cobertura(c)
-            ids = {m for cct in novo['ccts'] for m in cobre.get(cct, ())}
-            chaves = {m['chave'] for m in c.todos('SELECT id, chave FROM municipios') if m['id'] in ids}
-            fora_das_ccts = len({f"{d.chave(p['municipio'])}/{p['uf']}" for p in itens} - chaves)
+        fora_das_ccts, sugestao_ccts = None, None
+        if novo:        # CCTs sugeridas pelas cidades da planilha e prévia da cobertura
+            sugestao_ccts = _ccts_pelas_cidades(c, itens, set(novo['ccts']), escolhidas)
+            fora_das_ccts = sugestao_ccts['fora']
     for p in itens:
         p['conferir'] = f"{p['municipio']}/{p['uf']}" in fora or not pst.uf_valida(p['uf'])
     return pagina(request, 'postos_conferir.html', status, k=k, lido=rascunho, itens=itens, atuais=atuais,
                   municipios=len({(d.chave(p['municipio']), p['uf']) for p in itens}),
                   a_conferir=sum(p['conferir'] for p in itens), sem_ibge=sem_ibge, erro=erro,
-                  novo=bool(novo), fora_das_ccts=fora_das_ccts, menu='contratos')
+                  novo=bool(novo), fora_das_ccts=fora_das_ccts, sugestao_ccts=sugestao_ccts, menu='contratos')
 
 
 # ---------------------------------------------------------------- histórico e cópia de segurança

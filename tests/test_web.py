@@ -1243,3 +1243,68 @@ def test_atualizar_cct_manualmente_e_somente_quem_edita(servidor):
     assert leitor.pedir(f'/convencoes/{nova}/comparar')[0] == 200
     assert leitor.pedir(f'/convencoes/{nova}/atualizar')[0] == 403
     assert 'Atualizar CCT' not in leitor.pedir(f'/convencoes/{nova}')[2]
+
+
+def test_beneficio_com_percentual_sem_coluna_custeio(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, tela = enviar_cct(n, sid, 'Asseio')
+    assert 'name="b_percentual"' in tela and '<th>Custeio</th>' not in tela
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'Recife/PE'), ('b_beneficio', 'Seguro de vida'), ('b_valor', ''), ('b_percentual', '5 %'),
+              ('b_pago_pela_empresa', 'sim'), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+              ('b_observacao', ''), ('b_clausula', '')]
+    _, caminho, tela = n.pedir(revisao, campos)
+    assert '5%' in tela and 'Sem valor' not in tela and 'Pago pela empresa' not in tela
+    cid = caminho.rsplit('/', 1)[1]
+    with app.state.banco_de_teste.conectar() as c:
+        b = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['beneficios'][0]
+    assert b['percentual'] == '5' and b['pago_pela_empresa'] == 'sim'          # o que já existia não se perde
+    assert '5%' in n.pedir('/consultas?item=seguro')[2]
+    relatorio = n.pedir('/relatorios?tipo=beneficios')[2]
+    assert 'Custeio' not in relatorio and '<th>%</th>' in relatorio
+    assert 'Benefício sem valor' not in n.pedir('/relatorios?tipo=pendencias')[2]
+    assert 'data-voltar' in n.pedir(f'/convencoes/{cid}')[2] and 'data-voltar' not in n.pedir('/')[2]
+
+
+def test_planilha_sugere_a_cct_pelas_cidades(servidor):
+    app, base = servidor
+    n = logado(base)
+    cadastrar(n, '31/12/2099')                         # base: somente Água Preta
+    cct = primeira_cct(app)
+    n.pedir('/contratos/novo')
+    limite = uuid.uuid4().hex
+    partes = [f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+              for k, v in (('csrf', n.csrf), ('nome', 'Obra'))]
+    partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="planilha"; filename="q.xlsx"'
+                  '\r\n\r\n'.encode() + planilha_de_teste() + f'\r\n--{limite}--\r\n'.encode())
+    r = n.abrir(urllib.request.Request(base + '/contratos/novo', b''.join(partes),
+                                       {'Content-Type': f'multipart/form-data; boundary={limite}'}))
+    previa, html = urllib.parse.urlparse(r.url).path, r.read().decode()
+    assert previa.startswith('/postos/')               # sem marcar CCT no primeiro passo
+    assert f'value="{cct}" id="cct{cct}" checked' in html and 'Sugerida' in html
+    assert 'Nenhuma CCT cadastrada alcança' in html
+    n.pedir(previa)
+    linhas = [('acao', 'salvar'), ('escolhe_cct', '1'), ('municipio', 'Água Preta'), ('uf', 'PE'),
+              ('municipio', 'Santa Cruz'), ('uf', 'PE')]
+    assert 'Marque pelo menos uma CCT' in n.pedir(previa, linhas)[2]
+    n.pedir(previa)
+    assert n.pedir(previa, linhas + [('cct', str(cct))])[1].endswith('/postos')
+    with app.state.banco_de_teste.conectar() as c:
+        assert [x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')] == [cct]
+
+
+def test_duas_ccts_na_mesma_cidade_ficam_para_o_usuario(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/12/2099')
+    _, revisao, _ = enviar_cct(n, sid, 'Vigilância')
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Vigilância'), ('nome_completo', 'SINDICATO Y'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Água Preta/PE')])
+    with app.state.banco_de_teste.conectar() as c:
+        r = aplicacao._ccts_pelas_cidades(c, [{'municipio': 'ÁGUA PRETA', 'uf': 'PE'}], set())
+    assert len(r['opcoes']) == 2 and not any(o['marcada'] for o in r['opcoes'])
+    assert r['a_escolher'] == ['ÁGUA PRETA/PE']

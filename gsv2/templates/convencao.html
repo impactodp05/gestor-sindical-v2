@@ -25,14 +25,20 @@
     <p><span>{{ dados.vigencia_inicio }}</span><b>{{ situacao.texto }}</b><span>{{ dados.vigencia_fim }}</span></p>
   </div>
   {% endif %}
-  <div class="acoes">
-    {% if pode_editar and not substituida and not nova %}<a class="botao" href="/convencoes/{{ cct.id }}/atualizar">Atualizar CCT</a>{% endif %}
-    {% if anterior %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/comparar">Comparar com a anterior</a>{% endif %}
-    {% if dados.clausulas %}<a class="botao" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Consultar cláusulas</a>{% endif %}
-    {% if pode_editar %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
-    {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}{% endif %}
-    <a class="botao secundario" href="/sindicatos/{{ s.id }}">Ver todas as CCTs do sindicato</a>
-    {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Comparar reajuste</a>{% endif %}
+  <div class="grupos-acoes sem-impressao">
+    {% if pode_editar %}<div role="group" aria-label="Alterar"><p>Alterar</p><div class="acoes">
+      {% if not substituida and not nova %}<a class="botao" href="/convencoes/{{ cct.id }}/atualizar">Atualizar CCT</a>{% endif %}
+      {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/aditivo">Acrescentar termo aditivo</a>{% endif %}
+      <a class="botao secundario" href="/convencoes/{{ cct.id }}/editar">Editar dados</a>
+    </div></div>{% endif %}
+    <div role="group" aria-label="Consultar"><p>Consultar</p><div class="acoes">
+      {% if dados.clausulas %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/clausulas" target="clausulas">Cláusulas</a>{% endif %}
+      <a class="botao secundario" href="/sindicatos/{{ s.id }}">Todas as CCTs do sindicato</a>
+    </div></div>
+    {% if anterior or irmas|length > 1 %}<div role="group" aria-label="Comparar"><p>Comparar</p><div class="acoes">
+      {% if anterior %}<a class="botao secundario" href="/convencoes/{{ cct.id }}/comparar">Com a anterior</a>{% endif %}
+      {% if irmas|length > 1 %}<a class="botao secundario" href="/relatorios?tipo=reajuste&amp;sindicato={{ s.id }}">Relatório de reajuste</a>{% endif %}
+    </div></div>{% endif %}
   </div>
 </header>
 {% if nova %}<div class="mensagem atencao">Esta CCT foi atualizada. <a href="/convencoes/{{ nova.id }}">Abrir a nova</a> ({{ nova.vigencia_inicio }} a {{ nova.vigencia_fim }}).</div>{% endif %}
@@ -46,8 +52,8 @@
   <table><thead><tr><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
   {% for b in dados.beneficios %}
     <tr><td><b>{{ b.beneficio }}</b><br><span class="suave">{{ b.observacao }}</span></td>
-    <td class="num valor">{{ 'R$ ' ~ b.valor if b.valor else 'Sem valor' }}</td>
-    <td>{% if b.pago_pela_empresa %}<span class="selo">Pago pela empresa</span>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
+    <td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
+    <td>{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
     <td>{{ ref(b.clausula) }}</td></tr>
   {% else %}<tr><td colspan="4" class="suave">Nenhum benefício registrado.</td></tr>{% endfor %}
   </tbody></table>
