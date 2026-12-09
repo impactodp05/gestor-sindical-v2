@@ -1561,3 +1561,38 @@ def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
                                                                       ('versao', k2)])[2]
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT nome FROM contratos')['nome'] == 'Banco 2'
+
+
+def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    fim = (aplicacao.date.today() + aplicacao.timedelta(days=20)).strftime('%d/%m/%Y')
+    inicio_nova = (aplicacao.date.today() + aplicacao.timedelta(days=21)).strftime('%d/%m/%Y')
+    linha = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+             ('registro_mte', ''), ('vigencia_inicio', '01/01/2025'), ('vigencia_fim', fim),
+             ('data_base', '01/01'), ('municipios', 'Recife/PE'), ('f_funcao', 'Zelador'), ('f_cbo', ''),
+             ('f_salario', '2.000,00'), ('f_clausula', '')]
+    antiga = n.pedir(revisao, linha)[1].rsplit('/', 1)[1]
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', antiga)])
+    assert 'CCTs a vencer em 60 dias' in n.pedir('/')[2] and '<b>1</b><span>CCTs a vencer' in n.pedir('/')[2]
+    caminho = f'/convencoes/{antiga}/atualizar/manual'
+    tela = n.pedir(caminho)[2]
+    assert 'value="ao_iniciar" checked' in tela
+    dados_novos = [(k, {'vigencia_inicio': inicio_nova, 'vigencia_fim': '31/12/2099'}.get(k, v)) for k, v in linha[1:]]
+    nova = n.pedir(caminho, dados_novos + [('mover_contratos', 'ao_iniciar')])[1].rsplit('/', 1)[1]
+    with app.state.banco_de_teste.conectar() as c:
+        usada = lambda: c.um('SELECT convencao_id FROM contrato_convencao')['convencao_id']
+        assert usada() == int(antiga)                         # a nova ainda não começou
+    assert '<b>0</b><span>CCTs a vencer' in n.pedir('/')[2]    # já atualizada: sai do alerta
+    with app.state.banco_de_teste.conectar() as c:            # o tempo passa: a nova começa
+        c.executar("UPDATE convencoes SET ordem = '2000-01-01' WHERE id = ?", (int(nova),))
+    n.pedir('/contratos')
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT convencao_id FROM contrato_convencao')['convencao_id'] == int(nova)
+        h = c.um('SELECT usuario, alvo FROM historico WHERE acao LIKE ?', ('%início da vigência',))
+        assert h['usuario'] == 'sistema' and h['alvo'] == 'Contrato A'
+        dados_ = json.loads(c.um('SELECT dados FROM convencoes WHERE id = ?', (int(nova),))['dados'])
+    assert dados_['atualizacao']['mover_ao_iniciar'] is False and dados_['atualizacao']['contratos'] == ['Contrato A']

@@ -123,8 +123,9 @@
   </section>{% endif %}
   {% if atualizacao and atualizacao.contratos %}<section class="cartao"><h2>Contratos que usam a CCT anterior</h2>
     <p>{% for k in atualizacao.contratos %}<span class="selo">{{ k.nome }}{{ ' (inativo)' if not k.ativo }}</span> {% endfor %}</p>
-    <label class="marcar"><input type="checkbox" name="mover_contratos" value="sim" {{ 'checked' if atualizacao.mover }}> Passar estes contratos para a nova CCT ao salvar</label>
-    <p class="suave">Se a nova vigência ainda não começou, deixe desmarcado e passe os contratos depois.</p>
+    <p>Quando passar estes contratos para a nova CCT?</p>
+    {% for valor, rotulo in [('sim', 'Agora, ao salvar'), ('ao_iniciar', 'Quando a nova começar a valer (' ~ dados.vigencia_inicio ~ '), automaticamente'), ('', 'Não passar; faço depois pelo contrato')] %}
+    {% if valor != 'ao_iniciar' or atualizacao.futura %}<label class="marcar"><input type="radio" name="mover_contratos" value="{{ valor }}" {{ 'checked' if atualizacao.mover == valor }}> {{ rotulo }}</label>{% endif %}{% endfor %}
   </section>{% endif %}
   <div class="barra">
     <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar atualização' if atualizacao else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>

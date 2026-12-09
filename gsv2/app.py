@@ -169,6 +169,7 @@ def protegido(funcao):
                                                    'cor_principal', 'cor_destaque', 'letra')}
         if not usr.pode_acessar(u, funcao.__name__, request.method):
             raise HTTPException(403, 'Seu usuário não tem autorização para esta ação. Fale com o administrador.')
+        passar_contratos_agendados(banco)
         return await funcao(request)
     return interna
 
@@ -297,7 +298,10 @@ async def inicio(request):
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
+    ja_atualizadas = {d.anterior_de(v) for v in todas} - {None}       # a nova já está cadastrada
     for v in convencoes:
+        if v['id'] in ja_atualizadas:
+            continue
         if v['situacao'] and v['situacao']['estado'] in alertas:
             alertas[v['situacao']['estado']].append({
                 'id': v['id'], 'apelido': apelidos[v['sindicato_id']], 'identificacao': v['identificacao'],
@@ -402,10 +406,13 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
             linha, antiga = _convencao(c, dados['substitui'])
             inicio = d.data_iso(dados['vigencia_inicio'])
             mover = dados.get('mover_contratos')
-            if mover is None:       # só vem marcado se a nova já começou
-                mover = '' < inicio <= date.today().isoformat()
+            if mover is None:       # já começou: passa agora; ainda não: passa quando começar
+                mover = 'sim' if '' < inicio <= date.today().isoformat() else 'ao_iniciar'
+            mover = 'sim' if mover is True else mover or ''
+            atualizacao_futura = not ('' < inicio <= date.today().isoformat())
             atualizacao = {'id': linha['id'], 'antiga': antiga, 'dif': cmp.comparar(antiga, dados),
-                           'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover}
+                           'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover,
+                           'futura': atualizacao_futura}
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
                   erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge,
                   sugestao=sugestao, manual=manual, atualizacao=atualizacao, versao=versao)
@@ -442,10 +449,14 @@ def _conferir_atualizacao(c, dados):
 def _salvar_atualizacao(c, request, sid, dados):
     linha, antiga = _conferir_atualizacao(c, dados)
     diferencas = cmp.comparar(antiga, dados)
-    contratos = _contratos_da_cct(c, linha['id']) if dados.get('mover_contratos') else []
+    mover = dados.get('mover_contratos')
+    if mover == 'ao_iniciar' and d.data_iso(dados['vigencia_inicio']) <= date.today().isoformat():
+        mover = 'sim'                   # a nova já começou: não há o que esperar
+    contratos = _contratos_da_cct(c, linha['id']) if mover in ('sim', True) else []
     dados['atualizacao'] = {'anterior_id': linha['id'], 'quando': agora(),
                             'usuario': request.state.usuario['usuario'],
                             'contratos': [k['nome'] for k in contratos],
+                            'mover_ao_iniciar': mover == 'ao_iniciar',
                             'resumo': cmp.para_historico(diferencas)}
     escolhas, excluidos, mantidos = dados.pop('validacao', None) or {}, 0, 0
     for nome in d.SECOES_VALIDAVEIS:
@@ -462,15 +473,40 @@ def _salvar_atualizacao(c, request, sid, dados):
             else:
                 dados[nome].append({**x, 'aguardando_exclusao': True})
     nova = _gravar_convencao(c, sid, dados)
-    for k in contratos:
-        for tabela in ('contrato_convencao', 'contrato_municipio_cct'):
-            c.executar(f'UPDATE {tabela} SET convencao_id = ? WHERE contrato_id = ? AND convencao_id = ?',
-                       (nova, k['id'], linha['id']))
+    _passar_contratos(c, contratos, linha['id'], nova)
     registrar(c, request, 'Atualizou CCT', f'{nome_da_cct(c, sid, dados)}: {cmp.contagem(diferencas)}'
               + (f'; validados na revisão: {excluidos} excluído(s), {mantidos} mantido(s)' if excluidos or mantidos else ''))
     for k in contratos:
         registrar(c, request, 'Passou contrato para a CCT nova', k['nome'])
     return nova
+
+
+def _passar_contratos(c, contratos, de, para):
+    for k in contratos:
+        for tabela in ('contrato_convencao', 'contrato_municipio_cct'):
+            c.executar(f'UPDATE {tabela} SET convencao_id = ? WHERE contrato_id = ? AND convencao_id = ?',
+                       (para, k['id'], de))
+
+
+def passar_contratos_agendados(banco):
+    """Passa para a CCT nova os contratos que esperavam a vigência dela começar."""
+    hoje = date.today().isoformat()
+    with banco.conectar() as c:
+        for v in c.todos("SELECT id, dados FROM convencoes WHERE ordem <> '' AND ordem <= ? AND dados LIKE ?",
+                         (hoje, '%"mover_ao_iniciar": true%')):
+            dados = json.loads(v['dados'])
+            passo = dados.get('atualizacao') or {}
+            if not passo.get('mover_ao_iniciar'):
+                continue
+            contratos = _contratos_da_cct(c, passo['anterior_id']) if passo.get('anterior_id') else []
+            _passar_contratos(c, contratos, passo.get('anterior_id'), v['id'])
+            passo['mover_ao_iniciar'] = False
+            passo['contratos'] = [*passo.get('contratos', []), *(k['nome'] for k in contratos)]
+            c.executar('UPDATE convencoes SET dados = ? WHERE id = ?', (json.dumps(dados, ensure_ascii=False), v['id']))
+            for k in contratos:
+                c.executar('INSERT INTO historico (quando, usuario, acao, alvo) VALUES (?, ?, ?, ?)',
+                           (agora(), 'sistema', 'Passou contrato para a CCT nova no início da vigência',
+                            k['nome'][:300]))
 
 
 def _base_da_atualizacao(s, linha, antiga):
@@ -524,7 +560,8 @@ async def atualizar_cct_manual(request):
     form = await formulario(request)
     dados = d.do_formulario(form, base)
     dados['identificacao'] = antiga.get('identificacao') or dados['identificacao']
-    dados['mover_contratos'] = form.get('mover_contratos') == 'sim'
+    escolha = str(form.get('mover_contratos', ''))
+    dados['mover_contratos'] = escolha if escolha in ('sim', 'ao_iniciar') else ''
     erros = d.erros_da_convencao(dados)
     if not erros:
         try:
@@ -765,7 +802,8 @@ async def revisao(request):
     dados = d.do_formulario(form, rascunho)
     if rascunho.get('substitui'):
         dados['identificacao'] = rascunho['identificacao'] or dados['identificacao']
-        dados['mover_contratos'] = form.get('mover_contratos') == 'sim'
+        escolha = str(form.get('mover_contratos', ''))
+        dados['mover_contratos'] = escolha if escolha in ('sim', 'ao_iniciar') else ''
         dados['validacao'] = {str(k)[8:]: str(v) for k, v in form.multi_items()
                               if str(k).startswith('validar_') and v in ('excluir', 'manter')}
     erros = d.erros_da_convencao(dados)
