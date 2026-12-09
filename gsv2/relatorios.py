@@ -6,7 +6,8 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio
+from gsv2.dados import (chave, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
+                        valor_da_contribuicao, valor_e_teto)
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
@@ -53,9 +54,8 @@ def _contribuicoes(v, mes):
     for x in v['conteudo']['contribuicoes']:
         if mes and str(mes) not in {str(m) for m in meses_da_contribuicao(x)}:
             continue
-        # Em percentual, o valor gravado é o teto do desconto, e não o valor a descontar.
-        pct = x.get('percentual', '')
-        yield [x['tipo'], x['devido_por'].capitalize(), '' if pct else x['valor'], pct, x['valor'] if pct else '',
+        valor, teto = valor_e_teto(x)
+        yield [x['tipo'], x['devido_por'].capitalize(), valor, x.get('percentual', ''), teto,
                meses_do_ano(x.get('mes_desconto', '')), decimo_terceiro(x.get('mes_desconto', '')),
                x.get('vencimento', ''), x.get('clausula', '')]
 
@@ -106,10 +106,7 @@ def _folha(escolhidos, sindicato, mes):
                     acao = 'Descontar do empregado' if c['devido_por'] == 'empregado' else 'Pagar pela empresa'
                     if not meses:
                         acao = f'Conferir o mês ({acao.lower()})'
-                    if c.get('percentual'):
-                        valor = f"{c['percentual']}%" + (f" (teto R$ {c['valor']})" if c.get('valor') else '')
-                    else:
-                        valor = f"R$ {c['valor']}" if c.get('valor') else ''
+                    valor = valor_da_contribuicao(c)
                     linhas.append([*inicio, acao, c['tipo'], valor, c.get('vencimento', ''),
                                    c.get('clausula', '')])
                 if mes <= 12:

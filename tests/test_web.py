@@ -1615,3 +1615,34 @@ def test_relatorio_de_contribuicao_em_percentual_mostra_teto(servidor):
     linha = re.search(r'ASSISTENCIAL</td>(.*?)</tr>', tela, re.S)[1]
     celulas = re.findall(r'<td[^>]*>(.*?)</td>', linha, re.S)
     assert celulas[1].strip() == '' and celulas[2].strip().startswith('1') and celulas[3].strip() == '50,96'
+
+
+def test_teto_do_desconto_cadastrado_a_parte(servidor):
+    from gsv2 import comparar
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, html = enviar_cct(n, sid, 'Asseio')
+    assert '<th>Teto (R$)</th>' in html and 'name="c_teto"' in html
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', ''),
+                      ('c_percentual', '40'), ('c_teto', 'R$ 120,00'), ('c_mes_desconto', ''), ('c_vencimento', ''),
+                      ('c_clausula', ''),
+                      ('c_tipo', 'FIXA'), ('c_devido_por', 'empresa'), ('c_valor', '31,00'),
+                      ('c_percentual', ''), ('c_teto', ''), ('c_mes_desconto', ''), ('c_vencimento', ''),
+                      ('c_clausula', '')])
+    with app.state.banco_de_teste.conectar() as c:
+        gravadas = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['contribuicoes']
+    assert gravadas[0]['teto'] == '120,00' and gravadas[0]['valor'] == '' and gravadas[1]['teto'] == ''
+    tela = n.pedir('/relatorios?tipo=contribuicoes')[2]
+    celulas = re.findall(r'<td[^>]*>(.*?)</td>', re.search(r'NEGOCIAL</td>(.*?)</tr>', tela, re.S)[1], re.S)
+    assert celulas[1].strip() == '' and celulas[2].strip().startswith('40') and celulas[3].strip() == '120,00'
+    cct = primeira_cct(app)
+    assert 'teto R$ 120,00' in n.pedir(f'/convencoes/{cct}')[2]
+    assert 'value="120,00"' in n.pedir(f'/convencoes/{cct}/editar')[2]
+    # Gravação antiga (sem o campo) e a mesma contribuição no formato novo não contam como alteração.
+    antiga = {'tipo': 'X', 'devido_por': 'empregado', 'valor': '50,96', 'percentual': '1'}
+    nova = {**antiga, 'valor': '', 'teto': '50,96'}
+    assert not comparar.comparar({'contribuicoes': [antiga]}, {'contribuicoes': [nova]})['contribuicoes']['alterados']

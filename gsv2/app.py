@@ -44,6 +44,8 @@ MultiPartParser.spool_max_size = LIMITE_PDF + 1024 * 1024
 modelos = Jinja2Templates(directory=PASTA / 'templates')
 modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
+modelos.env.filters['valor_da_contribuicao'] = d.valor_da_contribuicao
+modelos.env.filters['valor_e_teto'] = d.valor_e_teto
 modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
