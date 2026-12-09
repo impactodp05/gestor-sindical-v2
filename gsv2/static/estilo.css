@@ -183,3 +183,5 @@ table.resumo{max-width:34rem}
 .grupos-acoes>div{border-top:1px solid #ffffff2e;padding-top:10px}
 .grupos-acoes p{margin:0 0 8px;color:var(--latao-claro);font-size:.85rem;font-weight:600}
 .grupos-acoes .acoes{margin:0}
+
+.postos-gerir{min-width:0;max-width:100%}

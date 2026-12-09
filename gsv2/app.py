@@ -1633,6 +1633,78 @@ async def vincular_ccts(request):
     return ir(volta)
 
 
+def _posto_do_formulario(form):
+    return {'municipio': pst.nome_do_municipio(form.get('municipio')), 'uf': d.limpar(form.get('uf'), 2).upper(),
+            'dependencia': d.limpar(form.get('dependencia'), 200), 'prefixo': d.limpar(form.get('prefixo'), 40),
+            'tipo': d.limpar(form.get('tipo'), 100), 'servico': d.limpar(form.get('servico'), 200)}
+
+
+@protegido
+async def posto_novo(request):
+    """Cadastra um posto de trabalho à mão, sem planilha."""
+    banco, kid = request.state.banco, request.path_params['cid']
+    with banco.conectar() as c:
+        k = _contrato(c, kid)
+    posto, erro, status = {x: '' for x in ('municipio', 'uf', 'dependencia', 'prefixo', 'tipo', 'servico')}, '', 200
+    if request.method == 'POST':
+        posto = _posto_do_formulario(await formulario(request))
+        if not (d.chave(posto['municipio']) and pst.uf_valida(posto['uf'])):
+            erro = 'Informe a cidade e a UF (sigla com 2 letras).'
+        else:
+            with banco.conectar() as c:
+                if mun.sem_codigo(c, [f"{posto['municipio']}/{posto['uf']}"]):
+                    erro = 'Esta cidade não consta na base do IBGE. Confira o nome e a UF.'
+                else:
+                    mid = mun.obter(c, posto['municipio'], posto['uf'])
+                    if c.um('SELECT id FROM contrato_posto WHERE contrato_id = ? AND municipio_id = ? AND '
+                            'prefixo = ? AND dependencia = ? AND tipo = ? AND servico = ?',
+                            (kid, mid, posto['prefixo'], posto['dependencia'], posto['tipo'], posto['servico'])):
+                        erro = 'Este posto já está cadastrado neste contrato.'
+                    else:
+                        c.executar('INSERT INTO contrato_posto (contrato_id, municipio_id, prefixo, dependencia, '
+                                   'tipo, servico, quadro) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                                   (kid, mid, posto['prefixo'], posto['dependencia'], posto['tipo'],
+                                    posto['servico'], '{}'))
+                        registrar(c, request, 'Cadastrou posto do contrato',
+                                  f"{k['nome']}: {posto['dependencia'] or 'sem dependência'}, "
+                                  f"{posto['municipio']}/{posto['uf']}")
+        if not erro:
+            request.session['ok'] = 'Posto cadastrado.'
+            return ir(f'/contratos/{kid}/postos')
+        status = 400
+    return pagina(request, 'posto_novo.html', status, k=k, posto=posto, erro=erro, menu='contratos')
+
+
+@protegido
+async def excluir_postos(request):
+    """Exclui postos marcados do contrato, depois de uma confirmação."""
+    banco, kid = request.state.banco, request.path_params['cid']
+    form = await formulario(request)
+    ids = {int(v) for v in form.getlist('posto') if str(v).isdigit()}
+    volta = f'/contratos/{kid}/postos'
+    with banco.conectar() as c:
+        k = _contrato(c, kid)
+        alvos = [p for p in pst.carregar(c, kid) if p['id'] in ids]
+        if not alvos:
+            request.session['ok'] = 'Nada foi alterado: marque os postos a excluir.'
+            return ir(volta)
+        if form.get('confirmar') != '1':
+            lista = ', '.join(f"{p['dependencia'] or 'sem dependência'} ({p['municipio']}/{p['uf']})"
+                              for p in alvos[:8]) + (f' e mais {len(alvos) - 8}' if len(alvos) > 8 else '')
+            return pagina(request, 'excluir.html', alvo=f'{len(alvos)} posto(s) do contrato {k["nome"]}',
+                          efeito=lista + '. Os municípios, as CCTs e o restante do contrato não mudam.',
+                          volta=volta, ocultos=[('posto', p['id']) for p in alvos] + [('confirmar', '1')],
+                          menu='contratos')
+        for p in alvos:
+            c.executar('DELETE FROM contrato_posto WHERE id = ? AND contrato_id = ?', (p['id'], kid))
+        # Indicação manual de município sem nenhum posto restante não tem mais o que cobrir.
+        c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ? AND municipio_id NOT IN '
+                   '(SELECT municipio_id FROM contrato_posto WHERE contrato_id = ?)', (kid, kid))
+        registrar(c, request, 'Excluiu postos do contrato', f"{k['nome']}: {len(alvos)} posto(s)")
+    request.session['ok'] = f'{len(alvos)} posto(s) excluído(s).'
+    return ir(volta)
+
+
 def _ccts_pelas_cidades(c, itens, marcadas, escolhidas=None):
     """CCTs cuja base territorial alcança as cidades da planilha.
 
@@ -2153,6 +2225,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
         Route('/relatorios', relatorios),
         Route('/contratos/{cid:int}/postos', postos, methods=['GET', 'POST']),
+        Route('/contratos/{cid:int}/postos/novo', posto_novo, methods=['GET', 'POST']),
+        Route('/contratos/{cid:int}/postos/excluir', excluir_postos, methods=['POST']),
         Route('/contratos/{cid:int}/vincular-ccts', vincular_ccts, methods=['POST']),
         Route('/contratos/{cid:int}/municipios-cct', vincular_municipios, methods=['POST']),
         Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
