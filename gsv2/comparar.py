@@ -4,7 +4,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
-from gsv2.dados import chave, meses_do_texto, sem_acento
+from gsv2.dados import chave, meses_do_texto, sem_acento, valor_e_teto
 
 CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro no MTE'),
                  ('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência'),
@@ -16,11 +16,18 @@ SECOES = {
         ('valor', 'Valor'), ('percentual', 'Percentual'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
     'contribuicoes': {'nome': 'tipo', 'chave': ('tipo', 'devido_por'), 'campos': (
-        ('valor', 'Valor'), ('percentual', 'Percentual'), ('mes_desconto', 'Mês do desconto'),
+        ('valor', 'Valor'), ('percentual', 'Percentual'), ('teto', 'Teto do desconto'), ('mes_desconto', 'Mês do desconto'),
         ('vencimento', 'Vencimento'))},
     'funcoes': {'nome': 'funcao', 'chave': ('funcao',), 'campos': (('salario', 'Salário'), ('cbo', 'CBO'))},
 }
 SEMELHANCA_MINIMA = 0.6
+
+
+def _ler(item, campo):
+    """Valor e teto da contribuição pela regra atual, para gravações antigas e novas se compararem."""
+    if campo in ('valor', 'teto') and 'devido_por' in item:
+        return valor_e_teto(item)[campo == 'teto']
+    return item.get(campo)
 
 
 def _texto(valor):
@@ -57,7 +64,7 @@ def _parear(antigos, novos, spec):
         return tuple(chave(item.get(c, '')) for c in spec['chave'])
 
     def identico(a, b):
-        return all(_igual(c, a.get(c), b.get(c)) for c, _ in spec['campos'])
+        return all(_igual(c, _ler(a, c), _ler(b, c)) for c, _ in spec['campos'])
 
     par, usados = [None] * len(novos), set()
     for exigir in (True, False):
@@ -81,9 +88,9 @@ def _secao(antigos, novos, spec):
             marcas.append({'estado': 'novo', 'campos': []})
             incluidos.append(_resumir(item, spec))
             continue
-        campos = [{'rotulo': rotulo, 'antes': _mostrar(c, antigos[j].get(c)), 'depois': _mostrar(c, item.get(c)),
-                   'variacao': _variacao(antigos[j].get(c), item.get(c)) if c in ('valor', 'salario') else ''}
-                  for c, rotulo in spec['campos'] if not _igual(c, antigos[j].get(c), item.get(c))]
+        campos = [{'rotulo': rotulo, 'antes': _mostrar(c, _ler(antigos[j], c)), 'depois': _mostrar(c, _ler(item, c)),
+                   'variacao': _variacao(_ler(antigos[j], c), _ler(item, c)) if c in ('valor', 'salario') else ''}
+                  for c, rotulo in spec['campos'] if not _igual(c, _ler(antigos[j], c), _ler(item, c))]
         marcas.append({'estado': 'alterado' if campos else '', 'campos': campos})
         if campos:
             alterados.append({'nome': nome, 'campos': campos})
@@ -105,7 +112,7 @@ def sobras(antiga, nova, nome):
 
 
 def _resumir(item, spec):
-    detalhes = [f'{rotulo}: {_mostrar(c, item.get(c))}' for c, rotulo in spec['campos'] if item.get(c)]
+    detalhes = [f'{rotulo}: {_mostrar(c, _ler(item, c))}' for c, rotulo in spec['campos'] if _ler(item, c)]
     nome = item.get(spec['nome'], '')
     if spec['nome'] == 'tipo':
         nome += ' (empresa)' if item.get('devido_por') == 'empresa' else ' (empregado)'

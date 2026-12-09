@@ -14,7 +14,7 @@ BENEFICIOS_PADRAO = (
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
 CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
                     'observacao', 'clausula')
-CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'mes_desconto', 'vencimento', 'clausula')
+CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
 
 
 def chave(texto: str) -> str:
@@ -70,6 +70,24 @@ def valor_do_beneficio(b: dict) -> str:
     """'5%', 'R$ 10,00', os dois ou vazio."""
     return ' / '.join(t for t in (f"{b['percentual']}%" if b.get('percentual') else '',
                                   f"R$ {b['valor']}" if b.get('valor') else '') if t)
+
+
+def valor_e_teto(c: dict) -> tuple:
+    """(valor, teto) da contribuição. Gravações antigas não têm o campo teto: nelas, com percentual,
+    o valor gravado era o teto do desconto."""
+    if 'teto' in c:
+        return c.get('valor') or '', c.get('teto') or ''
+    if c.get('percentual') and c.get('valor'):
+        return '', c['valor']
+    return c.get('valor') or '', ''
+
+
+def valor_da_contribuicao(c: dict) -> str:
+    """'1%, teto R$ 50,96', 'R$ 31,00' ou vazio."""
+    valor, teto = valor_e_teto(c)
+    partes = [f"{c['percentual']}%" if c.get('percentual') else '', f'R$ {valor}' if valor else '',
+              f'teto R$ {teto}' if teto else '']
+    return ', '.join(p for p in partes if p)
 
 
 def sugerir_vale(dados: dict) -> bool:
@@ -152,7 +170,12 @@ def do_formulario(form, base: dict) -> dict:
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
     for x in (*dados['beneficios'], *dados['contribuicoes']):
         x['percentual'] = x['percentual'].rstrip(' %')          # o sinal é acrescentado na exibição
+    sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
     for c in dados['contribuicoes']:
+        if sem_teto:
+            del c['teto']
+        else:
+            c['teto'] = c['teto'].replace('R$', '').strip()
         c['devido_por'] = 'empregado' if c['devido_por'] == 'empregado' else 'empresa'
         c['mes_desconto'] = texto_dos_meses(c['mes_desconto'])
     for nome in SECOES_VALIDAVEIS:      # fora do formulário, mas não se perdem ao salvar

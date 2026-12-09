@@ -80,7 +80,7 @@
   <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
-    <td class="num valor">{% if c.percentual %}{{ c.percentual }}%{% if c.valor %}<br><span class="suave">teto R$ {{ c.valor }}</span>{% endif %}{% elif c.valor %}R$ {{ c.valor }}{% else %}Não informado{% endif %}</td>
+    <td class="num valor">{% set vt = c|valor_e_teto %}{% if c.percentual %}{{ c.percentual }}%{% if vt[0] %}<br>R$ {{ vt[0] }}{% endif %}{% elif vt[0] %}R$ {{ vt[0] }}{% endif %}{% if vt[1] %}<br><span class="suave">teto R$ {{ vt[1] }}</span>{% endif %}{% if not (c.percentual or vt[0] or vt[1]) %}Não informado{% endif %}</td>
     {% if quem == 'empregado' %}<td>{{ c.mes_desconto|meses_do_ano or ('Nenhum' if c.mes_desconto else 'Não informado') }}</td><td>{{ c.mes_desconto|decimo_terceiro or 'Não informado' }}</td>{% endif %}
     <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
   {% endfor %}

@@ -252,3 +252,9 @@ fieldset label{font-weight:400}
 }
 @media(max-width:820px){.lateral form.saida{padding:0}.topo a.botao,.topo .acoes>.botao{text-align:center}}
 @media screen and (max-width:640px){table.empilha>tbody>tr>td:has(>input[type=checkbox]:only-child)::before{display:inline;margin-right:10px}}
+#contrib-t [name=c_teto]{min-width:80px}
+#contrib-t .meses{min-width:128px}#contrib-t .decimo{min-width:100px}
+#contrib-t [name=c_tipo]{min-width:120px}#contrib-t [name=c_devido_por]{min-width:108px}
+#contrib-t [name=c_valor],#contrib-t [name=c_teto]{min-width:72px}#contrib-t [name=c_percentual]{min-width:48px}
+#contrib-t [name=c_vencimento]{min-width:78px}#contrib-t [name=c_clausula]{min-width:44px}
+#contrib-t [name=c_devido_por]{min-width:118px}
