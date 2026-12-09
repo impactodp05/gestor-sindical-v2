@@ -525,7 +525,7 @@ async def validar_exclusao(request):
     volta = f'/convencoes/{cid}'
     with banco.conectar() as c:
         linha, dados = _convencao(c, cid)
-        _somente_consulta(c, linha)
+        _somente_consulta(c, request, linha)
         marcados = {}
         for v in form.getlist('item'):
             nome, _, i = str(v).partition(':')
@@ -588,10 +588,11 @@ def _sucessora(c, linha, irmas=None):
     return min(depois, key=lambda v: (d.data_iso(v['vigencia_inicio']), v['id'])) if depois else None
 
 
-def _somente_consulta(c, linha):
-    if _sucessora(c, linha):
+def _somente_consulta(c, request, linha):
+    """Versão anterior: só o administrador ainda altera, para corrigir algum erro."""
+    if not request.state.usuario['admin'] and _sucessora(c, linha):
         raise HTTPException(400, 'Esta é uma versão anterior da CCT e fica somente para consulta. '
-                                 'Abra a CCT atual para alterar.')
+                                 'Abra a CCT atual para alterar. Só o administrador corrige versões anteriores.')
 
 
 def _versoes_anteriores(c, linha, dados):
@@ -775,7 +776,7 @@ async def editar(request):
     with banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
-        _somente_consulta(c, linha)
+        _somente_consulta(c, request, linha)
     dados['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     dados.setdefault('identificacao', '')
     acao = f'/convencoes/{cid}/editar'
@@ -1363,7 +1364,7 @@ async def novo_aditivo(request):
     with request.state.banco.conectar() as c:
         linha, dados = _convencao(c, cid)
         s = _sindicato(c, linha['sindicato_id'])
-        _somente_consulta(c, linha)
+        _somente_consulta(c, request, linha)
     if not dados['clausulas']:
         raise HTTPException(400, 'Esta CCT foi cadastrada sem PDF, então não há cláusulas para o aditivo alterar. '
                                  'Use “Editar dados” para atualizar os valores.')

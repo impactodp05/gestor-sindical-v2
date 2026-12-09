@@ -438,9 +438,17 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     velha, atual = ids['Interior'], ids['INTERIOR']
     tela = n.pedir(f'/convencoes/{atual}')[2]
     assert 'Versões anteriores (1)' in tela and f'/convencoes/{velha}' in tela
-    tela = n.pedir(f'/convencoes/{velha}')[2]
+    n.pedir('/usuarios')
+    n.pedir('/usuarios', {'nome': 'editor', 'permissao': 'edicao', 'senha': SENHA, 'repetida': SENHA})
+    editor = Navegador(base)
+    entrar_em(editor, 'editor')
+    tela = editor.pedir(f'/convencoes/{velha}')[2]
     assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' not in tela
-    assert n.pedir(f'/convencoes/{velha}/editar')[0] == 400
+    assert editor.pedir(f'/convencoes/{velha}/editar')[0] == 400
+    # o administrador ainda corrige a versão anterior
+    tela = n.pedir(f'/convencoes/{velha}')[2]
+    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' in tela
+    assert n.pedir(f'/convencoes/{velha}/editar')[0] == 200
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
 
@@ -1213,9 +1221,13 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     assert '+10,00%' in comparacao and 'Seguro de vida' in comparacao
     velha = n.pedir(f'/convencoes/{antiga}')[2]
     assert 'Versão anterior, somente para consulta' in velha and f'/convencoes/{nova}' in velha
-    for acao in ('atualizar', 'editar', 'aditivo', 'comparar'):         # a anterior só se consulta
+    for acao in ('atualizar', 'comparar'):                  # nem o administrador atualiza ou compara a anterior
         assert f'/convencoes/{antiga}/{acao}' not in velha
         assert n.pedir(f'/convencoes/{antiga}/{acao}')[0] == 400
+    assert f'/convencoes/{antiga}/editar' in velha                     # mas pode corrigi-la
+    # editar a anterior não esbarra no cruzamento de períodos
+    n.pedir(f'/convencoes/{antiga}/editar')
+    assert n.pedir(f'/convencoes/{antiga}/editar', campos[1:])[1] == f'/convencoes/{antiga}'
     assert 'Seguro de vida' in velha and 'PAF' in velha                  # benefícios continuam à vista
     painel = n.pedir(f'/sindicatos/{sid}')[2]
     assert 'CCTs anteriores (1)' in painel and f'/convencoes/{antiga}' in painel
