@@ -443,11 +443,11 @@ def test_sindicato_com_varias_ccts(servidor, monkeypatch):
     editor = Navegador(base)
     entrar_em(editor, 'editor')
     tela = editor.pedir(f'/convencoes/{velha}')[2]
-    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' not in tela
+    assert 'somente para consulta' not in tela and f'/convencoes/{velha}/editar' not in tela
     assert editor.pedir(f'/convencoes/{velha}/editar')[0] == 400
     # o administrador ainda corrige a versão anterior
     tela = n.pedir(f'/convencoes/{velha}')[2]
-    assert 'somente para consulta' in tela and f'/convencoes/{velha}/editar' in tela
+    assert f'/convencoes/{velha}/editar' in tela
     assert n.pedir(f'/convencoes/{velha}/editar')[0] == 200
     consulta = n.pedir('/consultas?item=cesta')[2]
     assert '200,00' in consulta and '300,00' in consulta and '100,00' not in consulta
@@ -1258,7 +1258,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     comparacao = n.pedir(f'/convencoes/{nova}/comparar')[2]
     assert '+10,00%' in comparacao and 'Seguro de vida' in comparacao
     velha = n.pedir(f'/convencoes/{antiga}')[2]
-    assert 'Versão anterior, somente para consulta' in velha and f'/convencoes/{nova}' in velha
+    assert 'Versão anterior' not in velha                               # sem aviso no topo
     for acao in ('atualizar', 'comparar'):                  # nem o administrador atualiza ou compara a anterior
         assert f'/convencoes/{antiga}/{acao}' not in velha
         assert n.pedir(f'/convencoes/{antiga}/{acao}')[0] == 400

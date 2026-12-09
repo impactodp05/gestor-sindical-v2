@@ -41,7 +41,6 @@
     </div></div>{% endif %}
   </div>
 </header>
-{% if nova %}<div class="mensagem atencao">Versão anterior, somente para consulta{{ " (como administrador, você ainda pode corrigir)" if usuario.admin }}. <a href="/convencoes/{{ atual.id }}">Abrir a CCT atual</a> ({{ atual.vigencia_inicio }} a {{ atual.vigencia_fim }}).</div>{% endif %}
 {% if not dados.clausulas %}<p class="suave">CCT cadastrada sem PDF: não há texto de cláusulas.</p>{% endif %}
 {% if dados.aditivos %}
 <p class="suave">Termos aditivos aplicados: {% for a in dados.aditivos %}<span class="selo">{{ a.registro or 'sem registro' }}</span> {% endfor %}</p>
