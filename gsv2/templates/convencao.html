@@ -67,7 +67,7 @@
   {% for b in dados.beneficios if not b.aguardando_exclusao %}
     <tr><td><b>{{ b.beneficio }}</b><br><span class="suave">{{ b.observacao }}</span></td>
     <td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
-    <td>{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
+    <td>{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
     <td>{{ ref(b.clausula) }}</td></tr>
   {% else %}<tr><td colspan="4" class="suave">Nenhum benefício registrado.</td></tr>{% endfor %}
   </tbody></table>

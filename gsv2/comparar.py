@@ -13,7 +13,8 @@ CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro 
 # O número da cláusula fica de fora, porque costuma mudar de um ano para o outro.
 SECOES = {
     'beneficios': {'nome': 'beneficio', 'chave': ('beneficio',), 'campos': (
-        ('valor', 'Valor'), ('percentual', 'Percentual'), ('parcela_empregado', 'Desconto do empregado'),
+        ('valor', 'Valor'), ('percentual', 'Percentual'), ('periodicidade', 'Valor por'),
+        ('data_limite', 'Pagamento até'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
     'contribuicoes': {'nome': 'tipo', 'chave': ('tipo', 'devido_por'), 'campos': (
         ('valor', 'Valor'), ('percentual', 'Percentual'), ('teto', 'Teto do desconto'), ('mes_desconto', 'Mês do desconto'),
@@ -45,6 +46,8 @@ def _igual(campo, a, b):
 def _mostrar(campo, valor):
     if campo == 'percentual' and valor:
         return com_pct(valor)
+    if campo == 'periodicidade':
+        return {'dia': 'Dia', 'mes': 'Mês'}.get(valor, 'Não informado')
     return str(valor or '') or 'Não informado'
 
 
