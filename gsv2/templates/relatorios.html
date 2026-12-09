@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block conteudo %}
 {% if empresa or tem_logo %}<div class="timbre">{% if tem_logo %}<img src="/logo" alt="">{% endif %}<span>{{ empresa }}</span></div>{% endif %}
-<div class="topo"><div><h1>{{ tipos[tipo][0] }}</h1><p>{{ 'Contrato ' ~ escolhido ~ '. ' if escolhido }}{{ linhas|length }} linha(s), emitido em {{ hoje }}</p></div>
+<div class="topo"><div><h1>{{ tipos[tipo][0] }}</h1><p>{{ 'Contrato ' ~ escolhido ~ '. ' if escolhido }}{{ 'Devidas pelo ' ~ quem ~ '. ' if quem }}{{ linhas|length }} linha(s), emitido em {{ hoje }}</p></div>
   <div class="acoes sem-impressao">
     <button type="button" data-imprimir>Imprimir ou salvar em PDF</button>
     <a class="botao secundario" href="?{{ consulta }}&amp;formato=csv">Baixar planilha (Excel)</a>
@@ -13,6 +13,7 @@
   {% if usa_contrato %}<div><label for="ct">Contrato</label><select id="ct" name="contrato"><option value="">Todos</option>{% for k in lista_contratos %}<option value="{{ k.id }}" {{ 'selected' if k.id == contrato }}>{{ k.nome }}</option>{% endfor %}</select></div>{% endif %}
   {% if usa_ver %}<div><label for="ve">Situação dos contratos</label><select id="ve" name="ver">{% for v, r in [('ativos', 'Somente ativos'), ('inativos', 'Somente inativos'), ('todos', 'Todos')] %}<option value="{{ v }}" {{ 'selected' if v == ver }}>{{ r }}</option>{% endfor %}</select></div>{% endif %}
   {% if usa_mes %}<div><label for="ms">Mês</label><select id="ms" name="mes">{% if tipo != 'folha' %}<option value="">Todos</option>{% endif %}{% for m in meses %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index }}>{{ m }}</option>{% endfor %}</select></div>{% endif %}
+  {% if usa_quem %}<div><label for="qm">Devida por</label><select id="qm" name="quem"><option value="">Todos</option>{% for v, r in [('empregado', 'Empregado'), ('empresa', 'Empresa')] %}<option value="{{ v }}" {{ 'selected' if v == quem }}>{{ r }}</option>{% endfor %}</select></div>{% endif %}
   <div><label>&nbsp;</label><button>Gerar relatório</button></div>
 </form>
 {% if nota %}<p class="suave">{{ nota }}</p>{% endif %}
