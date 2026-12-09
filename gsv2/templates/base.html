@@ -12,7 +12,7 @@
 {% block corpo %}
 <div class="casca">
   <nav class="lateral">
-    {% if tem_logo %}<div class="logo-empresa"><img src="/logo" alt="Logotipo da empresa"></div>{% endif %}
+    {% if tem_logo %}<div class="logo-empresa {{ tamanho_logo }}"><img src="/logo" alt="Logotipo da empresa"></div>{% endif %}
     <div class="marca">Gestor Sindical</div>
     <p class="empresa-atual"><b>{{ empresa_atual.nome }}</b><span>{{ empresa_atual.cnpj }}</span></p>
     <form class="busca-geral" action="/busca" role="search"><input name="q" placeholder="Buscar em tudo" aria-label="Buscar em tudo" value="{{ q if menu == 'busca' else '' }}"></form>

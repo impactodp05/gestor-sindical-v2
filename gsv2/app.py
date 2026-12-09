@@ -94,11 +94,13 @@ def pagina(request, modelo, status=200, **contexto):
     if 'csrf' not in request.session:
         request.session['csrf'] = secrets.token_urlsafe(24)
     logado = getattr(request.state, 'usuario', None)
-    tem_logo = False
+    tem_logo, tamanho_logo = False, 'medio'
     if logado and getattr(request.state, 'banco', None):
         with request.state.banco.conectar() as c:
-            tem_logo = bool(config.carregar(c)['logo'])
-    contexto.update(tem_logo=tem_logo, csrf=request.session['csrf'], usuario=logado,
+            cfg = config.carregar(c)
+        tem_logo, tamanho_logo = bool(cfg['logo']), cfg['logo_tamanho']
+    contexto.setdefault('tem_logo', tem_logo)
+    contexto.update(tamanho_logo=tamanho_logo, csrf=request.session['csrf'], usuario=logado,
                     empresa_atual=getattr(request.state, 'empresa', None),
                     geral=getattr(request.state, 'geral', None),
                     pode_editar=bool(logado) and usr.pode_editar(logado),
@@ -2021,10 +2023,15 @@ async def configuracoes(request):
                     raise ValueError(config.erro_de_pasta(pasta))
                 novos['pasta_copias'] = pasta
             arquivo = form.get('logo')
+            tamanho = str(form.get('logo_tamanho', ''))
+            novos['logo_tamanho'] = tamanho if tamanho in config.TAMANHOS_LOGO else cfg['logo_tamanho']
             if form.get('tirar_logo') == 'sim':
                 novos['logo'] = novos['logo_tipo'] = ''
             elif getattr(arquivo, 'filename', ''):
-                novos['logo_tipo'], novos['logo'] = config.ler_logo(await arquivo.read(config.LIMITE_LOGO + 1))
+                novos['logo_tipo'], novos['logo'] = config.ler_logo(
+                    await arquivo.read(config.LIMITE_ENVIO_LOGO + 1), cortar=form.get('cortar_margens') == 'sim')
+            elif form.get('cortar_atual') == 'sim' and cfg['logo']:
+                novos['logo_tipo'], novos['logo'] = config.ler_logo(base64.b64decode(cfg['logo']))
         except ValueError as e:
             erro, status = str(e), 400
         if not erro:
@@ -2035,7 +2042,7 @@ async def configuracoes(request):
                           f"alerta {novos['alerta_dias']} dias")
             request.session['ok'] = 'Configurações salvas.'
             return ir('/configuracoes')
-    return pagina(request, 'configuracoes.html', status, cfg=cfg, erro=erro, postgres=banco.postgres,
+    return pagina(request, 'configuracoes.html', status, cfg=cfg, erro=erro, postgres=banco.postgres, tamanhos=config.TAMANHOS_LOGO,
                   menu='configuracoes')
 
 

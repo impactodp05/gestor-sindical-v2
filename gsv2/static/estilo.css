@@ -188,4 +188,6 @@ table.resumo{max-width:34rem}
 
 .logo-empresa{background:#fff;border-radius:8px;padding:8px 10px;margin:0 10px 12px;text-align:center}
 .logo-empresa img{display:block;margin:0 auto;max-width:100%;max-height:56px}
+.logo-empresa.pequeno img{max-height:40px}.logo-empresa.medio img{max-height:72px}.logo-empresa.grande img{max-height:120px}
+.previa-menu{background:#18233a;border-radius:10px;padding:14px 0 4px;width:240px;max-width:100%}.previa-menu .logo-empresa{display:block}
 @media(max-width:820px){.logo-empresa{display:none}}
