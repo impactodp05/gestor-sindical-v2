@@ -259,3 +259,13 @@ fieldset label{font-weight:400}
 #contrib-t [name=c_vencimento]{min-width:78px}#contrib-t [name=c_clausula]{min-width:44px}
 #contrib-t [name=c_devido_por]{min-width:118px}
 .filtros-comuns{margin-bottom:14px}
+
+/* Benefícios: colunas Valor por e Pagamento até. */
+.editor #beneficios-t{min-width:1080px}
+#beneficios-t th:nth-child(1){width:15%}#beneficios-t th:nth-child(2){width:9%}#beneficios-t th:nth-child(3){width:6%}
+#beneficios-t th:nth-child(4){width:9%}#beneficios-t th:nth-child(5){width:11%}#beneficios-t th:nth-child(6){width:11%}
+#beneficios-t th:nth-child(7){width:15%}#beneficios-t th:nth-child(8){width:8%}#beneficios-t th:nth-child(9){width:6%}
+#beneficios-t th:nth-child(10){width:10%}
+.editor #beneficios-t{min-width:960px}
+#beneficios-t th:nth-child(1){width:14%}#beneficios-t th:nth-child(4){width:8%}#beneficios-t th:nth-child(7){width:13%}
+#beneficios-t th:nth-child(8){width:9%}#beneficios-t th:nth-child(10){width:10%}

@@ -1724,3 +1724,32 @@ def test_consulta_mantem_sindicato_uf_e_municipio_ao_trocar_de_aba(servidor):
     tela = n.pedir('/consultas?tipo=beneficios&sindicato=EXEMPLO&uf=PE&municipio=Recife&item=PAF')[2]
     assert 'href="?tipo=contribuicoes&amp;sindicato=EXEMPLO&amp;uf=PE&amp;municipio=Recife"' in tela
     assert tela.index('name="sindicato"') < tela.index('class="abas"') < tela.index('name="item"')
+
+
+def test_beneficio_por_dia_ou_mes_e_data_limite(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, html = enviar_cct(n, sid, 'Asseio')
+    assert '<th>Valor por</th><th>Pagamento até</th>' in html and 'name="b_periodicidade"' in html
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('b_beneficio', 'Vale-alimentação'), ('b_valor', '25'), ('b_percentual', ''),
+                      ('b_periodicidade', 'dia'), ('b_data_limite', 'até o 5º dia útil'),
+                      ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+                      ('b_observacao', ''), ('b_clausula', ''),
+                      ('b_beneficio', 'Cesta básica'), ('b_valor', '180'), ('b_percentual', ''),
+                      ('b_periodicidade', 'qualquer'), ('b_data_limite', ''),
+                      ('b_pago_pela_empresa', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''),
+                      ('b_observacao', ''), ('b_clausula', '')])
+    with app.state.banco_de_teste.conectar() as c:
+        b = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['beneficios']
+    assert (b[0]['periodicidade'], b[0]['data_limite']) == ('dia', 'Até o 5º dia útil') and b[1]['periodicidade'] == ''
+    cct = primeira_cct(app)
+    tela = n.pedir(f'/convencoes/{cct}')[2]
+    assert 'R$ 25,00 por dia' in tela and 'Pagamento até: <b>Até o 5º dia útil</b>' in tela
+    assert '<option value="dia" selected>' in n.pedir(f'/convencoes/{cct}/editar')[2]
+    rel = n.pedir('/relatorios?tipo=beneficios')[2]
+    assert '<th>Valor por</th>' in rel and '<td>Dia</td>' in rel
+    assert dados.periodicidade_lida('25,00 por dia trabalhado') == 'dia' and dados.periodicidade_lida('valor mensal') == 'mes'

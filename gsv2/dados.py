@@ -13,8 +13,9 @@ BENEFICIOS_PADRAO = (
     'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
-CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'pago_pela_empresa', 'parcela_empregado', 'carga_horaria',
-                    'observacao', 'clausula')
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'data_limite', 'pago_pela_empresa',
+                    'parcela_empregado', 'carga_horaria', 'observacao', 'clausula')
+PERIODICIDADES = {'dia': 'por dia', 'mes': 'por mês'}
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
 
 
@@ -104,7 +105,8 @@ def padronizar_conteudo(dados: dict) -> dict:
     regras = {
         'funcoes': {'funcao': frase, 'salario': dinheiro},
         'beneficios': {'beneficio': frase, 'valor': dinheiro, 'percentual': percentual,
-                       'parcela_empregado': dinheiro, 'carga_horaria': frase, 'observacao': frase},
+                       'parcela_empregado': dinheiro, 'carga_horaria': frase, 'observacao': frase,
+                       'data_limite': frase},
         'contribuicoes': {'tipo': frase, 'valor': dinheiro, 'teto': dinheiro, 'percentual': percentual,
                           'vencimento': frase},
         'clausulas': {'titulo': frase},
@@ -159,10 +161,22 @@ def municipios(texto: str):
     return saida
 
 
+def periodicidade_lida(texto) -> str:
+    """'dia' ou 'mes' quando o próprio valor já diz; vazio quando não diz."""
+    limpo = sem_acento(texto or '')
+    if re.search(r'POR DIA|DIARI|AO DIA', limpo):
+        return 'dia'
+    if re.search(r'POR MES|MENSA|AO MES', limpo):
+        return 'mes'
+    return ''
+
+
 def valor_do_beneficio(b: dict) -> str:
-    """'5%', 'R$ 10,00', os dois ou vazio."""
-    return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '',
-                                  f"R$ {b['valor']}" if b.get('valor') else '') if t)
+    """'5%', 'R$ 10,00 por dia', os dois ou vazio."""
+    valor = f"R$ {b['valor']}" if b.get('valor') else ''
+    if valor and b.get('periodicidade') in PERIODICIDADES and not periodicidade_lida(b['valor']):
+        valor += ' ' + PERIODICIDADES[b['periodicidade']]
+    return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', valor) if t)
 
 
 def valor_e_teto(c: dict) -> tuple:
@@ -225,6 +239,7 @@ def _da_leitura(lido: dict) -> dict:
             texto = texto or i.get('desconto_vale', '')
             beneficios.append({
                 'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': '',
+                'periodicidade': periodicidade_lida(i['valor']), 'data_limite': '',
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
                 'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
                 'observacao': i['titulo'],
@@ -268,6 +283,8 @@ def do_formulario(form, base: dict) -> dict:
     for x in (*dados['beneficios'], *dados['contribuicoes']):
         x['percentual'] = percentual(x['percentual'])          # o sinal é acrescentado na exibição
     sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
+    for b in dados['beneficios']:
+        b['periodicidade'] = b['periodicidade'] if b['periodicidade'] in PERIODICIDADES else ''
     for c in dados['contribuicoes']:
         if sem_teto:
             del c['teto']
