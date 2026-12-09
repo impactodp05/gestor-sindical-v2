@@ -150,3 +150,9 @@ document.querySelectorAll('a[data-voltar]').forEach(link => {
     history.back();
   });
 });
+
+// Configurações: a prévia do logotipo acompanha o tamanho escolhido.
+document.querySelectorAll('input[data-tamanho-logo]').forEach(opcao => opcao.addEventListener('change', () => {
+  const previa = document.getElementById('previa-logo');
+  if (previa) previa.className = 'logo-empresa ' + opcao.value;
+}));

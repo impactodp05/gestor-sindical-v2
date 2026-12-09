@@ -13,7 +13,7 @@ TIPOS = {
     'beneficios': ('Benefícios por sindicato', False, False),
     'contribuicoes': ('Contribuições por sindicato', False, True),
     'pisos': ('Funções e salários por sindicato', False, False),
-    'folha': ('Conferência da folha do mês', True, True),
+    'folha': ('Folha do mês', True, True),
     'sindicatos_contrato': ('Sindicatos e CCTs por contrato', True, False),
     'beneficios_contrato': ('Benefícios por contrato', True, False),
     'contribuicoes_contrato': ('Contribuições por contrato', True, True),

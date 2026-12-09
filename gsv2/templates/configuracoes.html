@@ -11,8 +11,15 @@
   </section>
   <section class="cartao"><h2>Relatórios impressos</h2>
     <p><label for="em">Nome da empresa</label><input id="em" name="empresa" value="{{ cfg.empresa }}"></p>
-    <p><label for="lg">Logotipo da empresa (PNG ou JPG, até 300 KB; aparece no menu lateral e nos relatórios impressos)</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg"></p>
-    {% if cfg.logo %}<p><img src="/logo" alt="Logotipo atual" height="48"></p><label class="marcar"><input type="checkbox" name="tirar_logo" value="sim"> Remover o logotipo</label>{% endif %}
+    <p><label for="lg">Logotipo da empresa (PNG ou JPG, até 5 MB; aparece no menu lateral e nos relatórios impressos)</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg"></p>
+    <label class="marcar"><input type="checkbox" name="cortar_margens" value="sim" checked> Recortar as margens em branco da imagem enviada</label>
+    <fieldset class="tamanho-logo"><legend>Tamanho do logotipo no menu</legend>
+      {% for valor, rotulo in tamanhos.items() %}<label class="marcar"><input type="radio" name="logo_tamanho" value="{{ valor }}" {{ 'checked' if cfg.logo_tamanho == valor }} data-tamanho-logo> {{ rotulo }}</label> {% endfor %}
+    </fieldset>
+    {% if cfg.logo %}<p class="suave">Prévia no menu (muda ao escolher o tamanho; salve para aplicar):</p>
+    <div class="previa-menu"><div class="logo-empresa {{ cfg.logo_tamanho }}" id="previa-logo"><img src="/logo" alt="Logotipo atual"></div></div>
+    <label class="marcar"><input type="checkbox" name="cortar_atual" value="sim"> Recortar as margens em branco do logotipo atual</label>
+    <label class="marcar"><input type="checkbox" name="tirar_logo" value="sim"> Remover o logotipo</label>{% endif %}
   </section>
   <section class="cartao"><h2>Tipos de benefício</h2>
     <p><label for="bn">Um por linha. Aparecem nas sugestões, nos filtros e no aviso de benefício sem registro.</label><textarea id="bn" name="beneficios" rows="10">{{ cfg.beneficios|join('\n') }}</textarea></p>

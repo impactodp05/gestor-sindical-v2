@@ -8,6 +8,7 @@
 {% if erro %}<div class="mensagem erro" role="alert">{{ erro }} {% if link %}<a href="{{ link }}">Abrir cadastro</a>{% endif %}</div>{% endif %}
 <form class="cartao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
   <div class="grade">
     <div><label for="cod">Código Domínio</label><input id="cod" name="codigo_dominio" value="{{ valores.codigo_dominio }}" required></div>
     <div><label for="ape">Apelido do sindicato</label><input id="ape" name="apelido" value="{{ valores.apelido }}" required></div>

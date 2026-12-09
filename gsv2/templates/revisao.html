@@ -75,6 +75,7 @@
 {% endif %}
 <form class="revisao" method="post" action="{{ acao }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
   <section class="cartao"><h2>Identificação</h2>
     <div class="grade">
       <div class="larga"><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ dados.identificacao }}" maxlength="80" {{ 'readonly' if atualizacao and atualizacao.antiga.identificacao }} placeholder="Exemplo: Asseio, Interior, Montadoras"></div>

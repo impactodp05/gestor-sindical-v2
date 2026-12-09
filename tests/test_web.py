@@ -837,15 +837,12 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     assert 'FÉRIAS' in n.pedir('/busca?q=ferias')[2]
     assert 'Digite ao menos' in n.pedir('/busca?q=a')[2]
 
-    n.pedir(ficha)
-    assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'}, csrf=False)[0] == 403
-    n.pedir(ficha)
-    html = n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[2]
-    assert 'conferida por admin' in n.pedir(ficha + '?mes=3&ano=2026')[2]
-    assert 'conferida por admin' not in n.pedir(ficha + '?mes=3&ano=2025')[2]
-    with app.state.banco_de_teste.conectar() as c:
-        c.executar("UPDATE folha_conferida SET assinatura = 'outra'")
-    assert 'Os itens mudaram' in n.pedir(ficha + '?mes=3&ano=2026')[2]
+    # a conferência da folha saiu: a ficha mostra a folha do mês sem marcar como conferida
+    html = n.pedir(ficha + '?mes=3&ano=2026')[2]
+    assert 'Folha do mês' in html and 'Marcar como conferida' not in html
+    assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[0] in (404, 405)
+    inicio = n.pedir('/')[2]
+    assert 'Itens na folha' not in inicio and 'Contratos com pendência' in inicio
 
     n.pedir('/configuracoes')
     pasta = tmp_path / 'copias'
@@ -877,7 +874,6 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     leitor = Navegador(base)
     entrar_em(leitor, 'leitor')
     assert leitor.pedir(ficha)[0] == 200 and leitor.pedir('/busca?q=banco')[0] == 200
-    assert leitor.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026'})[0] == 403
     assert leitor.pedir('/configuracoes')[0] == 403
 
     n.pedir(f'/contratos/{kid}/excluir')
@@ -886,12 +882,54 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
         assert not c.um('SELECT contrato_id FROM folha_conferida')
 
 
-def test_logotipo_aceita_so_imagem_pequena():
+def imagem_com_margem(tamanho=1254, formato='PNG'):
+    """Quadrado branco com um desenho pequeno no meio, como um logotipo com muita margem."""
+    import io
+    from PIL import Image, ImageDraw
+    img = Image.new('RGB', (tamanho, tamanho), 'white')
+    f = tamanho / 1254
+    ImageDraw.Draw(img).rectangle((500 * f, 560 * f, 760 * f, 690 * f), fill=(20, 80, 160))
+    saida = io.BytesIO()
+    img.save(saida, formato)
+    return saida.getvalue()
+
+
+def test_logotipo_aceita_imagem_e_recorta_margens():
+    import base64
+    import io
+    from PIL import Image
     from gsv2 import config
-    assert config.ler_logo(b'\x89PNG\r\n\x1a\n123')[0] == 'image/png'
-    for ruim in (b'<svg></svg>', b'\x89PNG\r\n\x1a\n' + b'0' * config.LIMITE_LOGO):
+    for ruim in (b'<svg></svg>', b'\x89PNG\r\n\x1a\n123', b'\x89PNG\r\n\x1a\n' + b'0' * config.LIMITE_ENVIO_LOGO):
         with pytest.raises(ValueError):
             config.ler_logo(ruim)
+    tipo, dados = config.ler_logo(imagem_com_margem())
+    img = Image.open(io.BytesIO(base64.b64decode(dados)))
+    assert tipo == 'image/png' and img.width < 320 and img.height < 160     # sobrou só o desenho e uma folga
+    inteira = Image.open(io.BytesIO(base64.b64decode(config.ler_logo(imagem_com_margem(), cortar=False)[1])))
+    assert inteira.size == (config.LADO_MAXIMO_LOGO, config.LADO_MAXIMO_LOGO)  # sem recorte, só reduzida
+    assert config.ler_logo(imagem_com_margem(formato='JPEG'))[0] == 'image/png'
+
+
+def test_logotipo_tamanho_no_menu_e_recorte_do_atual(servidor):
+    app, base = servidor
+    n = logado(base)
+    n.pedir('/configuracoes')
+    with app.state.banco_de_teste.conectar() as c:
+        aplicacao.config.gravar(c, 'logo', __import__('base64').b64encode(imagem_com_margem(400)).decode())
+        aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
+    tela = n.pedir('/configuracoes')[2]
+    assert 'previa-menu' in tela and 'logo-empresa medio' in tela
+    valores = {'alerta_dias': '60', 'empresa': '', 'beneficios': 'PAF', 'logo_tamanho': 'grande', 'cortar_atual': 'sim'}
+    if not app.state.banco_de_teste.postgres:
+        valores['pasta_copias'] = ''
+    assert 'Configurações salvas' in n.pedir('/configuracoes', valores)[2]
+    assert 'logo-empresa grande' in n.pedir('/')[2]
+    with app.state.banco_de_teste.conectar() as c:
+        cfg = aplicacao.config.carregar(c)
+    from PIL import Image
+    import io
+    assert cfg['logo_tamanho'] == 'grande'
+    assert Image.open(io.BytesIO(__import__('base64').b64decode(cfg['logo']))).width < 400
 
 
 OUTRA = '45.723.174/0001-10'
@@ -1457,3 +1495,50 @@ def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
         aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\n123').decode())
         aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
     assert 'src="/logo"' in n.pedir('/')[2]
+
+
+def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/12/2099')
+    cid = primeira_cct(app)
+    outro = logado(base)
+    versao = lambda html: re.search(r'name="versao" value="([0-9a-f]+)"', html)[1]
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+              ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2099'),
+              ('data_base', '01/01'), ('municipios', 'Água Preta/PE'),
+              ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.000,00'), ('f_clausula', '1')]
+    # as duas pessoas abrem a mesma CCT; a primeira salva, a segunda recebe o aviso
+    v1 = versao(n.pedir(f'/convencoes/{cid}/editar')[2])
+    v2 = versao(outro.pedir(f'/convencoes/{cid}/editar')[2])
+    assert v1 == v2
+    assert n.pedir(f'/convencoes/{cid}/editar', campos + [('versao', v1)])[1] == f'/convencoes/{cid}'
+    tela = outro.pedir(f'/convencoes/{cid}/editar', [(k, 'OUTRO' if k == 'nome_completo' else v)
+                                                       for k, v in campos] + [('versao', v2)])[2]
+    assert 'Outra pessoa salvou alterações nesta CCT' in tela
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT nome_completo FROM convencoes WHERE id = ?', (cid,))['nome_completo'] == 'SINDICATO X'
+    # reaberta, a tela traz a versão nova e salva normalmente
+    v3 = versao(outro.pedir(f'/convencoes/{cid}/editar')[2])
+    assert v3 != v2
+    assert outro.pedir(f'/convencoes/{cid}/editar', campos + [('versao', v3)])[1] == f'/convencoes/{cid}'
+
+    # sindicato
+    s1 = versao(n.pedir(f'/sindicatos/{sid}/editar')[2])
+    s2 = versao(outro.pedir(f'/sindicatos/{sid}/editar')[2])
+    dados_s = {'codigo_dominio': '7', 'apelido': 'SÃO JOÃO', 'cnpj': CNPJ}
+    assert n.pedir(f'/sindicatos/{sid}/editar', {**dados_s, 'apelido': 'NOVO', 'versao': s1})[1] == f'/sindicatos/{sid}'
+    assert 'Outra pessoa salvou' in outro.pedir(f'/sindicatos/{sid}/editar', {**dados_s, 'versao': s2})[2]
+
+    # contrato
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Banco'), ('cct', cid)])
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    k1 = versao(n.pedir(f'/contratos/{kid}')[2])
+    k2 = versao(outro.pedir(f'/contratos/{kid}')[2])
+    assert n.pedir(f'/contratos/{kid}', [('nome', 'Banco 2'), ('cct', cid), ('versao', k1)])[1] == '/contratos'
+    assert 'Outra pessoa salvou' in outro.pedir(f'/contratos/{kid}', [('nome', 'Banco 3'), ('cct', cid),
+                                                                      ('versao', k2)])[2]
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT nome FROM contratos')['nome'] == 'Banco 2'

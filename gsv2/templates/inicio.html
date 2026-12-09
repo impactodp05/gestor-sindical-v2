@@ -19,12 +19,6 @@
     <summary><b>{{ painel.sem_cct }}</b><span>Municípios com posto fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
     <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.n }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_postos else 'Nenhum posto importado.' }}</li>{% endfor %}</ul>
   </details>
-  <details class="cartao indicador {{ 'atencao' if painel.conferir }}">
-    <summary><b>{{ painel.folha }}</b><span>Itens na folha de {{ painel.mes }}</span><small>Ver detalhe</small></summary>
-    {% if painel.folhas %}<p>{{ painel.conferidas }} de {{ painel.folhas|length }} contrato(s) com a folha conferida.</p>
-    <ul>{% for f in painel.folhas %}<li><a href="/contratos/{{ f.id }}/ficha#folha">{{ f.nome }}</a>: {{ 'conferida' if f.ok else 'a conferir' }}</li>{% endfor %}</ul>{% endif %}
-    <p>{% if painel.conferir %}{{ painel.conferir }} item(ns) sem mês identificado. {% endif %}<a href="/relatorios?tipo=folha">Abrir a conferência da folha</a></p>
-  </details>
 </section>
 {% endif %}
 <form class="pesquisa" role="search">
