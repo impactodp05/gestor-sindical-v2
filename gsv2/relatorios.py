@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import (FILIADOS, PERIODICIDADES, chave, com_pct, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
+from gsv2.dados import (FILIADOS, PERIODICIDADES, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
                         valor_da_contribuicao, valor_e_teto)
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
@@ -48,7 +48,7 @@ def _beneficios(v, mes):
     for b in v['conteudo']['beneficios']:
         yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
                PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(), b.get('data_limite', ''),
-               b.get('parcela_empregado', ''), b.get('carga_horaria', ''), b.get('clausula', '')]
+               com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('clausula', '')]
 
 
 def _contribuicoes(v, mes):
@@ -114,7 +114,7 @@ def _folha(escolhidos, sindicato, mes):
                     for b in v['conteudo']['beneficios']:
                         if b.get('parcela_empregado'):
                             linhas.append([*inicio, 'Desconto de benefício', b['beneficio'],
-                                           b['parcela_empregado'], '', b.get('clausula', '')])
+                                           com_reais(b['parcela_empregado']), '', b.get('clausula', '')])
     return ['Contrato', 'Sindicato', 'CCT', 'Situação da CCT', 'O que fazer', 'Item', 'Valor', 'Vencimento',
             'Cláusula'], linhas
 

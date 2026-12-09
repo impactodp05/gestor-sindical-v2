@@ -56,7 +56,7 @@
     <div class="rolagem"><table><thead><tr>{% if pode_editar %}<th>Marcar</th>{% endif %}<th>Item</th><th>Valor</th><th>Cláusula</th></tr></thead><tbody>
     {% for nome, i, x in aguardando %}<tr>{% if pode_editar %}<td><input class="caixa" type="checkbox" name="item" value="{{ nome }}:{{ i }}" aria-label="Marcar {{ x.beneficio or x.tipo }}"></td>{% endif %}
       <td><b>{{ x.beneficio or x.tipo }}</b><br><span class="suave">{{ 'Benefício' if nome == 'beneficios' else 'Contribuição (' ~ ('empregado' if x.devido_por == 'empregado' else 'empresa') ~ ')' }}</span></td>
-      <td>{% if nome == 'beneficios' %}{{ x|valor_do_beneficio or 'Sem valor' }}{% elif x.percentual %}{{ x.percentual|pct }}{% elif x.valor %}R$ {{ x.valor }}{% else %}Não informado{% endif %}</td>
+      <td>{% if nome == 'beneficios' %}{{ x|valor_do_beneficio or 'Sem valor' }}{% else %}{{ x|valor_da_contribuicao or 'Não informado' }}{% endif %}</td>
       <td>{{ ref(x.clausula) }}</td></tr>{% endfor %}
     </tbody></table></div>
     {% if pode_editar %}<p class="acoes"><button name="acao" value="excluir" class="perigo">Excluir marcados</button><button name="acao" value="manter" class="secundario">Manter marcados</button></p>{% endif %}
@@ -67,7 +67,7 @@
   {% for b in dados.beneficios if not b.aguardando_exclusao %}
     <tr><td><b>{{ b.beneficio }}</b><br><span class="suave">{{ b.observacao }}</span></td>
     <td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
-    <td>{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
+    <td>{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado|reais }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
     <td>{{ ref(b.clausula) }}</td></tr>
   {% else %}<tr><td colspan="4" class="suave">Nenhum benefício registrado.</td></tr>{% endfor %}
   </tbody></table>
@@ -80,7 +80,7 @@
   <table><thead><tr><th>Tipo</th><th>Valor</th>{% if quem == 'empregado' %}<th>Desconta de filiados</th><th>Mês do desconto</th><th>13º salário</th>{% endif %}<th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>
   {% for c in itens %}
     <tr><td><b>{{ c.tipo }}</b></td>
-    <td class="num valor">{% set vt = c|valor_e_teto %}{% if c.percentual %}{{ c.percentual|pct }}{% if vt[0] %}<br>R$ {{ vt[0] }}{% endif %}{% elif vt[0] %}R$ {{ vt[0] }}{% endif %}{% if vt[1] %}<br><span class="suave">teto R$ {{ vt[1] }}</span>{% endif %}{% if not (c.percentual or vt[0] or vt[1]) %}Não informado{% endif %}</td>
+    <td class="num valor">{% set vt = c|valor_e_teto %}{% if c.percentual %}{{ c.percentual|pct }}{% if vt[0] %}<br>{{ vt[0]|reais }}{% endif %}{% elif vt[0] %}{{ vt[0]|reais }}{% endif %}{% if vt[1] %}<br><span class="suave">teto {{ vt[1]|reais }}</span>{% endif %}{% if not (c.percentual or vt[0] or vt[1]) %}Não informado{% endif %}</td>
     {% if quem == 'empregado' %}<td>{{ FILIADOS.get(c.filiados, 'Não informado') }}</td><td>{{ c.mes_desconto|meses_do_ano or ('Nenhum' if c.mes_desconto else 'Não informado') }}</td><td>{{ c.mes_desconto|decimo_terceiro or 'Não informado' }}</td>{% endif %}
     <td>{{ c.vencimento or 'Não informado' }}</td><td>{{ ref(c.clausula) }}</td></tr>
   {% endfor %}
@@ -91,7 +91,7 @@
 <section class="cartao" data-aba="Funções e salários"><h2>Funções e salários ({{ dados.funcoes|length }})</h2>
   <p><input data-filtra="salarios" placeholder="Filtrar por função ou CBO" aria-label="Filtrar funções"></p>
   <div class="rolagem"><table id="salarios"><thead><tr><th>Função</th><th>CBO</th><th>Salário</th><th>Cláusula</th></tr></thead><tbody>
-  {% for f in dados.funcoes %}<tr><td>{{ f.funcao }}</td><td>{{ f.cbo }}</td><td class="num valor">R$ {{ f.salario }}</td><td>{{ ref(f.clausula) }}</td></tr>{% endfor %}
+  {% for f in dados.funcoes %}<tr><td>{{ f.funcao }}</td><td>{{ f.cbo }}</td><td class="num valor">{{ f.salario|reais or 'Não informado' }}</td><td>{{ ref(f.clausula) }}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% if historico_cct %}

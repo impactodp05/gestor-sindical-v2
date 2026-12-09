@@ -75,16 +75,23 @@ def _reais(numero: str) -> str:
 
 
 def dinheiro(texto) -> str:
-    """'25' -> '25,00'; 'R$ 1612,4' -> 'R$ 1.612,40'; '30 / 40' -> '30,00 / 40,00';
-    '25 por dia' -> '25,00 por dia'. Texto sem número no início fica como está."""
+    """'25' -> '25,00'; 'R$ 1612,4' -> '1.612,40'; '30 / R$ 40' -> '30,00 / 40,00';
+    '25 por dia' -> '25,00 por dia'. O 'R$' sai do número e é posto na exibição.
+    Texto sem número no início fica como está."""
     texto = limpar(texto)
     partes = re.split(r'\s+/\s+', texto)
     if all(re.fullmatch(rf'(?:R\$\s*)?{_NUMERO}', p) for p in partes):
-        return ' / '.join(re.sub(_NUMERO, lambda m: _reais(m[0]), p, count=1) for p in partes)
-    achado = re.match(rf'((?:R\$\s*)?)({_NUMERO})(?=\s|$)', texto)
+        return ' / '.join(_reais(re.search(_NUMERO, p)[0]) for p in partes)
+    achado = re.match(rf'(?:R\$\s*)?({_NUMERO})(?=\s|$)', texto)
     if achado:
-        return achado[1] + _reais(achado[2]) + texto[achado.end():]
+        return _reais(achado[1]) + texto[achado.end():]
     return texto
+
+
+def com_reais(texto) -> str:
+    """Para exibir um valor que pode vir com texto: '1,00 (opcional)' -> 'R$ 1,00 (opcional)'."""
+    partes = re.split(r'\s+/\s+', limpar(texto))
+    return ' / '.join(f'R$ {p}' if p[:1].isdigit() else p for p in partes if p)
 
 
 def percentual(texto) -> str:
@@ -175,7 +182,7 @@ def periodicidade_lida(texto) -> str:
 
 def valor_do_beneficio(b: dict) -> str:
     """'5%', 'R$ 10,00 por dia', os dois ou vazio."""
-    valor = f"R$ {b['valor']}" if b.get('valor') else ''
+    valor = com_reais(b.get('valor'))
     if valor and b.get('periodicidade') in PERIODICIDADES and not periodicidade_lida(b['valor']):
         valor += ' ' + PERIODICIDADES[b['periodicidade']]
     return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', valor) if t)
@@ -194,8 +201,8 @@ def valor_e_teto(c: dict) -> tuple:
 def valor_da_contribuicao(c: dict) -> str:
     """'1%, teto R$ 50,96', 'R$ 31,00' ou vazio."""
     valor, teto = valor_e_teto(c)
-    partes = [com_pct(c['percentual']) if c.get('percentual') else '', f'R$ {valor}' if valor else '',
-              f'teto R$ {teto}' if teto else '']
+    partes = [com_pct(c['percentual']) if c.get('percentual') else '', com_reais(valor),
+              f'teto {com_reais(teto)}' if teto else '']
     return ', '.join(p for p in partes if p)
 
 

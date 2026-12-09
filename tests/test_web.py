@@ -1653,7 +1653,9 @@ def test_padrao_de_escrita():
     assert dados.frase('CONTRIBUIÇÃO NEGOCIAL') == 'Contribuição negocial'
     assert dados.frase('PLANO DE ASSISTÊNCIA FAMILIAR (PAF)') == 'Plano de assistência familiar (PAF)'
     assert dados.frase('vale-alimentação') == 'Vale-alimentação' and dados.frase('FGTS sobre 13º') == 'FGTS sobre 13º'
-    assert dados.dinheiro('25') == '25,00' and dados.dinheiro('R$ 1612,4') == 'R$ 1.612,40'
+    assert dados.dinheiro('25') == '25,00' and dados.dinheiro('R$ 1612,4') == '1.612,40'   # o R$ vem na exibição
+    assert dados.com_reais('1,00 (opcional)') == 'R$ 1,00 (opcional)' and dados.com_reais('30,00 / 40,00') == 'R$ 30,00 / R$ 40,00'
+    assert dados.com_reais('conforme tabela') == 'conforme tabela'
     assert dados.dinheiro('30 / 40,5') == '30,00 / 40,50' and dados.dinheiro('25 por dia') == '25,00 por dia'
     assert dados.dinheiro('conforme tabela') == 'conforme tabela'
     assert dados.percentual('1,5 %') == '1,5' and dados.com_pct('1 / 2') == '1% / 2%'
@@ -1779,3 +1781,25 @@ def test_contribuicao_informa_desconto_de_filiados(servidor):
     rel = n.pedir('/relatorios?tipo=contribuicoes')[2]
     assert '<th>Desconta de filiados</th>' in rel
     assert '<th>Desconta de filiados</th>' in n.pedir('/consultas?tipo=contribuicoes')[2]
+
+
+
+def test_valores_aparecem_com_rs_uma_vez_so(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
+                      ('data_base', '01/01'), ('municipios', 'Recife/PE'),
+                      ('f_funcao', 'Porteiro'), ('f_cbo', ''), ('f_salario', ''), ('f_clausula', ''),
+                      ('b_beneficio', 'Cesta básica'), ('b_valor', 'R$ 180'), ('b_percentual', ''),
+                      ('b_pago_pela_empresa', ''), ('b_parcela_empregado', '12'), ('b_carga_horaria', ''),
+                      ('b_observacao', ''), ('b_clausula', ''),
+                      ('c_tipo', 'Negocial'), ('c_devido_por', 'empregado'), ('c_valor', 'R$ 30'),
+                      ('c_percentual', ''), ('c_teto', ''), ('c_mes_desconto', 'maio'), ('c_vencimento', ''),
+                      ('c_clausula', '')])
+    tela = n.pedir(f'/convencoes/{primeira_cct(app)}')[2]
+    assert 'R$ R$' not in tela and 'R$ 180,00' in tela and 'R$ 30,00' in tela
+    assert 'Desconto do empregado: <b>R$ 12,00</b>' in tela and 'Não informado</td>' in tela   # salário vazio
+    assert 'R$ 12,00' in n.pedir('/relatorios?tipo=beneficios')[2]
