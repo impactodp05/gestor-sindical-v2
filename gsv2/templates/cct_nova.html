@@ -6,7 +6,7 @@
 <form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo a CCT...">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ apelido }}" maxlength="80" list="usados" required placeholder="Exemplo: Asseio, Interior, Montadoras"><datalist id="usados">{% for u in usados %}<option value="{{ u }}">{% endfor %}</datalist></p>
-  <p class="suave">Na renovação anual, repita o mesmo nome: a nova CCT substitui a vencida nos alertas e consultas.</p>
+  <p class="suave">Para renovar uma CCT já cadastrada, abra-a e use “Atualizar CCT”: assim há comparação e histórico.</p>
   <p><label for="pdf">CCT em PDF (com texto selecionável, até 15 MB)</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></p>
   <p class="suave">O PDF é lido e descartado. Ficam guardados os dados confirmados e o texto das cláusulas.</p>
   <p class="acoes"><button type="submit">Ler a CCT</button><a class="botao secundario" href="/sindicatos/{{ s.id }}">Cancelar</a></p>

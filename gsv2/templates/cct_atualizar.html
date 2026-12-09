@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block caminho %}<a href="/">Sindicatos</a><a href="/sindicatos/{{ s.id }}">{{ s.apelido }}</a><a href="/convencoes/{{ cct.id }}">CCT {{ antiga.identificacao or 'sem apelido' }}</a><span>Atualizar</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Atualizar CCT</h1><p>{{ s.apelido }}, {{ antiga.identificacao or 'sem apelido' }}, vigência atual {{ cct.vigencia_inicio }} a {{ cct.vigencia_fim }}</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form class="cartao" method="post" enctype="multipart/form-data" data-espera="Lendo a CCT...">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if not antiga.identificacao %}<p><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ apelido }}" maxlength="80" required placeholder="Exemplo: Asseio, Interior, Montadoras"></p>{% endif %}
+  <p><label for="pdf">Nova CCT em PDF (com texto selecionável, até 15 MB)</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></p>
+  <p class="suave">Na tela seguinte você confere a leitura, com destaque do que é novo ou mudou. Nada é gravado antes da confirmação, e o PDF é descartado.</p>
+  <p class="acoes"><button type="submit">Ler a nova CCT</button><a class="botao secundario" href="/convencoes/{{ cct.id }}">Cancelar</a></p>
+</form>
+<p>Não tem o PDF? <a href="/convencoes/{{ cct.id }}/atualizar/manual">Atualizar manualmente</a>, partindo dos dados atuais.</p>
+{% endblock %}
