@@ -76,12 +76,20 @@
 </section>
 {% if historico_cct %}
 {% from "_alteracoes.html" import alteracoes %}
-<section class="cartao" data-aba="Histórico de atualizações"><h2>Histórico de atualizações</h2>
+<section class="cartao" data-aba="Histórico de alterações"><h2>Histórico de alterações</h2>
   {% for p in historico_cct %}
-  <details {{ 'open' if loop.first }}><summary>Vigência {{ p.vigencia }}, atualizada em {{ p.quando|data_hora }} por {{ p.usuario }}</summary>
+  <details {{ 'open' if loop.first }}>
+  {% if p.tipo == 'aditivo' %}
+    <summary>Termo aditivo {{ p.registro or 'sem registro' }}{% if p.quando %}, incluído em {{ p.quando|data_hora }} por {{ p.usuario }}{% endif %}</summary>
+    <p>CCT de vigência {{ p.vigencia }}{% if p.cct_id != cct.id %} (<a href="/convencoes/{{ p.cct_id }}">abrir</a>){% endif %}. <a href="/convencoes/{{ p.cct_id }}/clausulas" target="clausulas">Ver cláusulas e redações anteriores</a></p>
+    {% if p.resumo %}{{ alteracoes(p.resumo) }}
+    {% else %}<p class="suave">Incluído antes deste histórico existir. Cláusulas alteradas ou incluídas: {{ p.clausulas|join(', ') }}.</p>{% endif %}
+  {% else %}
+    <summary>Atualização para a vigência {{ p.vigencia }}, em {{ p.quando|data_hora }} por {{ p.usuario }}</summary>
     <p>{% if p.anterior %}<a href="/convencoes/{{ p.anterior.id }}">Abrir a anterior</a> ({{ p.anterior.vigencia_inicio }} a {{ p.anterior.vigencia_fim }}). <a href="/convencoes/{{ p.cct_id }}/comparar">Comparar as duas</a>{% else %}A CCT anterior foi excluída.{% endif %}</p>
     {% if p.contratos %}<p>Contratos passados para a nova: {{ p.contratos|join(', ') }}.</p>{% endif %}
     {{ alteracoes(p.resumo) }}
+  {% endif %}
   </details>
   {% endfor %}
 </section>

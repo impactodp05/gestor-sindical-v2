@@ -337,7 +337,8 @@ def test_termo_aditivo(servidor, monkeypatch):
 
     campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', 'XX000001/2026'),
               ('vigencia_inicio', '01/01/2020'), ('vigencia_fim', '31/12/2026'), ('data_base', '01/01'),
-              ('municipios', 'Água Preta/PE')]
+              ('municipios', 'Água Preta/PE'), ('f_funcao', 'Zelador'), ('f_cbo', ''), ('f_salario', '2.100,00'),
+              ('f_clausula', '1')]
     assert n.pedir(revisao, campos)[1] == f'/convencoes/{cid}'
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT COUNT(*) AS n FROM convencoes')['n'] == 1
@@ -347,6 +348,26 @@ def test_termo_aditivo(servidor, monkeypatch):
     assert segunda['numero'] == 2 and segunda['incluida']
     html = n.pedir(f'/convencoes/{cid}/clausulas')[2]
     assert 'Redação anterior' in html and 'Incluída por termo aditivo' in html
+
+    # o aditivo entra no histórico da CCT, com o que mudou
+    aditivo = dados_salvos['aditivos'][0]
+    assert aditivo['usuario'] == 'admin' and aditivo['quando']
+    assert aditivo['resumo']['clausulas']['novos'] == ['2. UNIFORMES']
+    assert aditivo['resumo']['clausulas']['alterados'] == ['1. FÉRIAS']
+    html = n.pedir(f'/convencoes/{cid}')[2]
+    for trecho in ('Histórico de alterações', 'Termo aditivo XX000002/2026', 'de 2.000,00 para 2.100,00'):
+        assert trecho in html, trecho
+    # editar depois não apaga o histórico
+    n.pedir(f'/convencoes/{cid}/editar')
+    n.pedir(f'/convencoes/{cid}/editar', campos[1:])
+    assert 'Termo aditivo XX000002/2026' in n.pedir(f'/convencoes/{cid}')[2]
+    # aditivo aplicado antes desta função continua listado
+    del aditivo['quando'], aditivo['usuario'], aditivo['resumo']
+    with app.state.banco_de_teste.conectar() as c:
+        atual = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+        atual['aditivos'] = [aditivo]
+        c.executar('UPDATE convencoes SET dados = ?', (json.dumps(atual),))
+    assert 'Incluído antes deste histórico existir' in n.pedir(f'/convencoes/{cid}')[2]
     n.pedir(f'/convencoes/{cid}/aditivo')
     assert 'já foi importado' in n.pedir(f'/convencoes/{cid}/aditivo', {}, TEXTO_PDF)[2]
 
@@ -1171,7 +1192,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     _, caminho, tela = confirmar('01/01/2026')          # períodos se cruzam, mas é uma atualização
     nova = caminho.rsplit('/', 1)[1]
     assert caminho.startswith('/convencoes/') and nova != antiga
-    assert 'Histórico de atualizações' in tela and 'Seguro de vida' in tela and 'de 50,00 para 55,00' in tela
+    assert 'Histórico de alterações' in tela and 'Seguro de vida' in tela and 'de 50,00 para 55,00' in tela
     assert 'CCT Asseio' in tela                                          # o apelido não muda
     with app.state.banco_de_teste.conectar() as c:
         usadas = c.todos('SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?',
@@ -1193,7 +1214,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
     n.pedir(f'/convencoes/{antiga}/excluir')
     n.pedir(f'/convencoes/{antiga}/excluir', {'confirmacao': 'EXCLUIR'})
     depois = n.pedir(f'/convencoes/{nova}')[2]
-    assert 'Histórico de atualizações' in depois and 'A CCT anterior foi excluída' in depois
+    assert 'Histórico de alterações' in depois and 'A CCT anterior foi excluída' in depois
 
 
 def test_atualizar_cct_manualmente_e_somente_quem_edita(servidor):
