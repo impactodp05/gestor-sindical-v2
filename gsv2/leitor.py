@@ -14,6 +14,9 @@ import pdfplumber
 DINHEIRO = re.compile(r'R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})|(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?=\s*\([^)]*?rea(?:l|is))')
 PERCENTUAL = re.compile(r'(\d{1,3}(?:,\d+)?)\s*%')
 CNPJ = re.compile(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}')
+# O mesmo CNPJ quando a linha do PDF quebra no meio dele ("00.000.000/0000-" e "00" na linha de baixo):
+# aceita espaço entre qualquer dígito ou sinal. Depois de achado, os espaços são retirados.
+CNPJ_QUEBRADO = r'\s*'.join(re.escape(ch) if not ch.isdigit() else r'\d' for ch in '00.000.000/0000-00')
 MESES = ('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
          'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
 _MES = '|'.join(MESES)
@@ -127,9 +130,9 @@ def partes_do_preambulo(preambulo):
     texto = re.split(r'mediador/\.?', texto)[-1]
     partes = []
     for trecho in re.split(r';\s*(?:E\s+)?', texto):
-        m = re.search(r'^\s*(?:E\s+)?(.+?),?\s*CNPJ\s*n\.?\s*(' + CNPJ.pattern + ')', trecho)
+        m = re.search(r'^\s*(?:E\s+)?(.+?),?\s*CNPJ\s*n\.?\s*(' + CNPJ_QUEBRADO + ')', trecho)
         if m:
-            partes.append({'nome': m.group(1).strip(' ,'), 'cnpj': m.group(2)})
+            partes.append({'nome': m.group(1).strip(' ,'), 'cnpj': re.sub(r'\s', '', m.group(2))})
     return partes
 
 

@@ -127,3 +127,14 @@ def test_meses_da_contribuicao():
     assert de('', 'empregado', 'até o dia 10 de maio') == set()     # vencimento não é o desconto
     texto = 'Descontar de cada mês, a partir de janeiro de 2026, inclusive sobre o 13º salário.'
     assert _meses_de_desconto(texto).endswith('inclusive 13º salário')
+
+
+def test_cnpj_quebrado_entre_linhas_do_preambulo():
+    preambulo = [linha('SIND DOS EMPREGADOS EM ASSEIO, CNPJ n. 11.222.333/0001-', 10),
+                 linha('81, neste ato representado; E SIND DAS EMPRESAS, CNPJ n. 45.723.', 20),
+                 linha('174/0001-10, neste ato representado; E SIND TERCEIRO, CNPJ n. 04.252.011/0001-10;', 30),
+                 linha('celebram a presente', 40)]
+    partes = leitor.partes_do_preambulo(preambulo)
+    assert [p['cnpj'] for p in partes] == ['11.222.333/0001-81', '45.723.174/0001-10', '04.252.011/0001-10']
+    assert partes[0]['nome'] == 'SIND DOS EMPREGADOS EM ASSEIO'
+    assert leitor.identificacao(preambulo, [], '11222333000181')['nome_completo'] == 'SIND DOS EMPREGADOS EM ASSEIO'
