@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import secrets
+import tempfile
+import threading
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -23,6 +25,7 @@ from starlette.templating import Jinja2Templates
 
 from gsv2 import aditivo as adt
 from gsv2 import aparencia as apa
+from gsv2 import base_aberta as ba
 from gsv2 import backup as bkp
 from gsv2 import busca
 from gsv2 import comparar as cmp
@@ -56,6 +59,7 @@ modelos.env.globals['FILIADOS'] = d.FILIADOS
 # a página no navegador de quem usa, com o CNPJ do sindicato já copiado.
 modelos.env.globals['MEDIADOR_URL'] = 'https://mediador.trabalho.gov.br/sistemas/mediador/ConsultarInstColetivo'
 modelos.env.filters['meses_do_ano'] = d.meses_do_ano
+modelos.env.filters['data_br'] = lambda iso: '/'.join(reversed(str(iso)[:10].split('-')))
 modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
 
@@ -798,7 +802,7 @@ async def revisao(request):
         linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
                      (token, request.state.usuario['id']))
     rascunho = json.loads(linha['dados']) if linha else {}
-    if not rascunho or rascunho.get('tipo') in ('aditivo', 'postos'):
+    if not rascunho or rascunho.get('tipo') in ('aditivo', 'postos', 'busca_mediador'):
         raise HTTPException(404, 'Esta revisão já foi salva, descartada ou expirou.')
     if request.method == 'GET':
         return _tela_revisao(request, rascunho, f'/revisao/{token}')
@@ -1504,6 +1508,173 @@ async def conferir_aditivo(request):
             erro, status = str(e), 400
     return pagina(request, 'aditivo.html', status, s=s, cct=cct, lido=lido, atuais=dados['clausulas'],
                   destinos=destinos, erro=erro, fora=fora, cct_dados=dados, menu='sindicatos')
+
+
+# ---------------------------------------------------------------- base aberta do Mediador
+BUSCA_MEDIADOR = 'busca-mediador'          # um resultado por empresa, guardado em rascunhos
+BUSCA_PARADA = timedelta(minutes=30)       # 'rodando' há mais tempo que isso: o processo caiu
+MESES_DE_BUSCA = (1, 2, 3, 6, 12)
+
+
+def _ler_busca(c):
+    linha = c.um('SELECT dados, criado_em FROM rascunhos WHERE token = ?', (BUSCA_MEDIADOR,))
+    busca = json.loads(linha['dados']) if linha else None
+    if busca and busca.get('estado') == 'rodando' and \
+            datetime.fromisoformat(busca['atualizado']) < datetime.now(timezone.utc) - BUSCA_PARADA:
+        busca.update(estado='erro', erro='A busca foi interrompida (o sistema reiniciou). Busque de novo.')
+    return busca
+
+
+def _gravar_busca(banco, busca, usuario_id=None):
+    busca['atualizado'] = agora()
+    with banco.conectar() as c:
+        if usuario_id is not None:
+            c.executar('DELETE FROM rascunhos WHERE token = ?', (BUSCA_MEDIADOR,))
+            c.executar('INSERT INTO rascunhos (token, usuario_id, dados, criado_em) VALUES (?, ?, ?, ?)',
+                       (BUSCA_MEDIADOR, usuario_id, json.dumps(busca, ensure_ascii=False), agora()))
+        else:
+            c.executar('UPDATE rascunhos SET dados = ?, criado_em = ? WHERE token = ?',
+                       (json.dumps(busca, ensure_ascii=False), agora(), BUSCA_MEDIADOR))
+
+
+def _rodar_busca(banco, busca, cnpjs, registros):
+    """Baixa um mês por vez, guarda só o que é dos sindicatos cadastrados e apaga o arquivo."""
+    try:
+        abridor = ba._abridor()
+        arquivos = ba.listar_arquivos(abridor, ba.meses_para_buscar(date.today(), busca['meses']))
+        if not arquivos:
+            raise ValueError('Nenhum arquivo da base aberta encontrado para esses meses.')
+        achados, partes = {}, {}
+        for n, arquivo in enumerate(arquivos, start=1):
+            busca['progresso'] = f'Lendo {arquivo["nome"]} ({n} de {len(arquivos)})...'
+            _gravar_busca(banco, busca)
+            with tempfile.TemporaryFile() as temporario:
+                ba.baixar(abridor, arquivo, temporario)
+                temporario.seek(0)
+                for registro, i in ba.procurar(temporario, cnpjs, partes).items():
+                    achados.setdefault(registro, i)        # o mais recente primeiro
+            busca['arquivos'].append({'nome': arquivo['nome'], 'alterado': arquivo['alterado'][:10]})
+        busca.update(estado='pronto', progresso='', achados=achados,
+                     partes={r: sorted(p) for r, p in partes.items() if r in registros or r in achados})
+    except Exception as e:      # o erro aparece na tela; nada foi gravado nas CCTs
+        busca.update(estado='erro', erro=f'Não consegui ler a base aberta: {e}'[:400])
+    _gravar_busca(banco, busca)
+
+
+def _registros_conhecidos(convencoes):
+    conhecidos = set()
+    for v in convencoes:
+        conhecidos.add(v['registro_mte'])
+        conhecidos |= {a.get('registro') for a in v['conteudo'].get('aditivos', [])}
+    return conhecidos - {'', None}
+
+
+def _resultado_da_busca(c, busca):
+    """Cada achado com o que fazer, a partir do que está cadastrado agora."""
+    sindicatos = {d.so_digitos(s['cnpj']): s for s in c.todos('SELECT * FROM sindicatos ORDER BY apelido')}
+    convencoes = _convencoes(c)
+    conhecidos = _registros_conhecidos(convencoes)
+    ja_atualizadas = {d.anterior_de(v) for v in convencoes} - {None}
+    atuais = [v for v in convencoes if not v['substituida'] and v['id'] not in ja_atualizadas]
+    partes = ba.partes_por_registro(busca.get('partes', {}))
+    hoje, principais, outras = date.today(), [], []
+    for i in busca.get('achados', {}).values():
+        for cnpj in i['partes']:
+            s = sindicatos.get(cnpj)
+            if not s:
+                continue
+            ccts = [v for v in atuais if v['sindicato_id'] == s['id']]
+            sugestao = ba.classificar(i, s, ccts, conhecidos, hoje, partes)
+            if not sugestao:
+                continue
+            outros = [nome for k, nome in i['partes'].items() if k != cnpj]
+            item = {'registro': i['registro'], 'sindicato': s, 'tipo': sugestao['tipo'], 'acao': sugestao['acao'],
+                    'cct_id': sugestao['cct_id'], 'inicio': i['inicio'], 'fim': i['fim'],
+                    'data_registro': i['data_registro'], 'outros': outros, 'ccts': ccts}
+            (principais if sugestao['ligada'] else outras).append(item)
+    ordem = lambda x: (x['sindicato']['apelido'], d.data_iso(x['data_registro']))
+    return sorted(principais, key=ordem), sorted(outras, key=ordem)
+
+
+@protegido
+async def mediador(request):
+    banco = request.state.banco
+    with banco.conectar() as c:
+        busca = _ler_busca(c)
+        principais, outras = _resultado_da_busca(c, busca) if busca and busca['estado'] == 'pronto' else ([], [])
+        tem_sindicatos = bool(c.um('SELECT id FROM sindicatos'))
+    return pagina(request, 'mediador.html', busca=busca, principais=principais, outras=outras,
+                  meses_de_busca=MESES_DE_BUSCA, tem_sindicatos=tem_sindicatos, pagina_base=ba.PAGINA,
+                  menu='sindicatos')
+
+
+@protegido
+async def mediador_buscar(request):
+    form = await formulario(request)
+    meses = int(form.get('meses')) if str(form.get('meses', '')).isdigit() else 2
+    meses = meses if meses in MESES_DE_BUSCA else 2
+    banco = request.state.banco
+    with banco.conectar() as c:
+        atual = _ler_busca(c)
+        if atual and atual['estado'] == 'rodando':
+            request.session['ok'] = 'Já há uma busca em andamento.'
+            return ir('/mediador')
+        cnpjs = [s['cnpj'] for s in c.todos('SELECT cnpj FROM sindicatos')]
+        registros = {v['registro_mte'] for v in c.todos('SELECT registro_mte FROM convencoes')}
+        registrar(c, request, 'Buscou CCTs na base aberta do Mediador', f'{meses} mês(es)')
+    if not cnpjs:
+        request.session['ok'] = 'Cadastre os sindicatos antes de buscar.'
+        return ir('/mediador')
+    busca = {'tipo': 'busca_mediador', 'estado': 'rodando', 'meses': meses, 'inicio': agora(),
+             'usuario': request.state.usuario['usuario'], 'progresso': 'Procurando os arquivos...',
+             'arquivos': [], 'achados': {}, 'partes': {}, 'erro': ''}
+    _gravar_busca(banco, busca, request.state.usuario['id'])
+    INICIAR_BUSCA(banco, busca, cnpjs, registros)
+    return ir('/mediador')
+
+
+def _iniciar_em_segundo_plano(banco, busca, cnpjs, registros):
+    threading.Thread(target=_rodar_busca, args=(banco, busca, cnpjs, registros), daemon=True).start()
+
+
+INICIAR_BUSCA = _iniciar_em_segundo_plano      # os testes trocam por uma chamada direta
+
+
+@protegido
+async def mediador_revisar(request):
+    """Leva um achado da base aberta para a revisão de sempre (nada é gravado antes dela)."""
+    form = await formulario(request)
+    registro, destino = d.limpar(form.get('registro'), 20), str(form.get('destino', ''))
+    banco = request.state.banco
+    with banco.conectar() as c:
+        busca = _ler_busca(c)
+        instrumento = (busca or {}).get('achados', {}).get(registro)
+        s = c.um('SELECT * FROM sindicatos WHERE id = ?', (form.get('sindicato'),)) \
+            if str(form.get('sindicato', '')).isdigit() else None
+        if not instrumento or not s or d.so_digitos(s['cnpj']) not in instrumento['partes']:
+            raise HTTPException(404, 'Este resultado não está mais disponível. Busque de novo.')
+        if registro in _registros_conhecidos(_convencoes(c)):
+            raise HTTPException(400, f'O registro {registro} já está cadastrado.')
+        lido = ba.para_leitura(instrumento, s['cnpj'])
+        acao, _, cid = destino.partition(':')
+        if acao in ('atualizar', 'aditivo'):
+            linha, antiga = _pode_atualizar(c, cid) if acao == 'atualizar' else _convencao(c, cid)
+            if linha['sindicato_id'] != s['id']:
+                raise HTTPException(400, 'Escolha uma CCT deste sindicato.')
+    if acao == 'aditivo':
+        if not antiga['clausulas']:
+            raise HTTPException(400, 'Esta CCT foi cadastrada sem cláusulas, então o aditivo não tem onde '
+                                     'ser aplicado. Use “Editar dados” na CCT.')
+        token = _guardar_rascunho(request, {'tipo': 'aditivo', 'convencao_id': linha['id'],
+                                            'lido': d.da_leitura(lido)})
+        return ir(f'/aditivos/{token}')
+    if acao == 'atualizar':
+        rascunho = {**d.da_leitura(lido), **_base_da_atualizacao(s, linha, antiga),
+                    'identificacao': antiga.get('identificacao', '')}
+    else:
+        rascunho = {**d.da_leitura(lido), 'identificacao': '', 'sindicato_id': s['id'],
+                    'sindicato': {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}}
+    return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
 # ---------------------------------------------------------------- usuários
@@ -2439,6 +2610,9 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/copia', copia_seguranca, methods=['GET', 'POST']),
         Route('/convencoes/{cid:int}/aditivo', novo_aditivo, methods=['GET', 'POST']),
         Route('/aditivos/{token}', conferir_aditivo, methods=['GET', 'POST']),
+        Route('/mediador', mediador),
+        Route('/mediador/buscar', mediador_buscar, methods=['POST']),
+        Route('/mediador/revisar', mediador_revisar, methods=['POST']),
         Mount('/static', StaticFiles(directory=PASTA / 'static'), name='static'),
     ]
     app = Starlette(

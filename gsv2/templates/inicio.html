@@ -2,7 +2,7 @@
 {% block conteudo %}
 <div class="topo">
   <div><h1>Sindicatos</h1><p>{{ sindicatos|length }} cadastro(s){% if q %} para “{{ q }}”{% endif %}</p></div>
-  {% if pode_editar %}<a class="botao" href="/sindicatos/novo">Novo sindicato</a>{% endif %}
+  {% if pode_editar %}<div class="acoes"><a class="botao secundario" href="/mediador">Buscar CCTs novas</a><a class="botao" href="/sindicatos/novo">Novo sindicato</a></div>{% endif %}
 </div>
 {% if not q %}
 <section class="painel" aria-label="Resumo">

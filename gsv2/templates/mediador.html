@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Buscar CCTs novas | Gestor Sindical{% endblock %}
+{% block cabeca %}{% if busca and busca.estado == 'rodando' %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block caminho %}<a href="/">Sindicatos</a><span>Buscar CCTs novas</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Buscar CCTs novas</h1>
+  <p>Procura CCTs e termos aditivos dos sindicatos cadastrados na <a href="{{ pagina_base }}" target="_blank" rel="noopener noreferrer">base aberta do Mediador</a>, publicada pelo Ministério do Trabalho.</p></div></div>
+<form class="cartao" method="post" action="/mediador/buscar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><label for="meses">Registros dos últimos</label>
+    <select id="meses" name="meses">{% for m in meses_de_busca %}<option value="{{ m }}"{{ ' selected' if m == (busca.meses if busca else 2) }}>{{ m }} {{ 'mês' if m == 1 else 'meses' }}</option>{% endfor %}</select></p>
+  <p class="suave">Cada mês é um arquivo grande do Ministério, então a busca leva alguns minutos por mês. Você pode sair desta tela: o resultado fica guardado por um dia. Nada é gravado nas CCTs sem a sua revisão.</p>
+  <p class="acoes"><button type="submit"{{ ' disabled' if (busca and busca.estado == 'rodando') or not tem_sindicatos }}>Buscar agora</button></p>
+</form>
+{% if busca %}
+<section class="cartao">
+  {% if busca.estado == 'rodando' %}
+  <h2>Buscando...</h2><p role="status">{{ busca.progresso }}</p><p class="suave">Esta tela se atualiza sozinha.</p>
+  {% elif busca.estado == 'erro' %}
+  <div class="mensagem erro" role="alert">{{ busca.erro }}</div>
+  {% else %}
+  <h2>{{ principais|length }} novidade(s) para as CCTs cadastradas</h2>
+  <p class="suave">Busca de {{ busca.meses }} {{ 'mês' if busca.meses == 1 else 'meses' }} feita por {{ busca.usuario }}, em {{ busca.arquivos|length }} arquivo(s) da base aberta{% if busca.arquivos %}, o mais recente atualizado pelo Ministério em {{ busca.arquivos|map(attribute='alterado')|max|data_br }}{% endif %}.</p>
+  {% if principais %}{% with itens=principais %}{% include "mediador_itens.html" %}{% endwith %}
+  {% else %}<p>Nenhuma CCT nova ou termo aditivo para as CCTs cadastradas nesse período.</p>{% endif %}
+  {% endif %}
+</section>
+{% if outras %}
+<details class="cartao"><summary><b>{{ outras|length }}</b> outra(s) CCT(s) vigente(s) destes sindicatos, com outros sindicatos patronais</summary>
+  <p class="suave">O mesmo sindicato costuma assinar uma CCT para cada sindicato patronal ou categoria. Estas não correspondem a nenhuma CCT cadastrada. Cadastre só as que se aplicam aos seus contratos.</p>
+  {% with itens=outras %}{% include "mediador_itens.html" %}{% endwith %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

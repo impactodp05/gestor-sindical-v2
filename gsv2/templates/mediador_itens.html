@@ -1,0 +1,16 @@
+<div class="rolagem"><table><thead><tr><th>Sindicato</th><th>Documento</th><th>Vigência</th><th>Outras partes</th><th>O que fazer</th></tr></thead><tbody>
+{% for x in itens %}<tr>
+  <td><a href="/sindicatos/{{ x.sindicato.id }}"><b>{{ x.sindicato.apelido }}</b></a></td>
+  <td>{{ 'Termo aditivo' if x.tipo == 'aditivo' else 'CCT' }} <span class="num">{{ x.registro }}</span><br><span class="suave">registrado em {{ x.data_registro }}</span></td>
+  <td>{{ x.inicio }} a {{ x.fim }}</td>
+  <td>{% for o in x.outros[:3] %}<div>{{ o }}</div>{% endfor %}{% if x.outros|length > 3 %}<span class="suave">e mais {{ x.outros|length - 3 }}</span>{% endif %}</td>
+  <td><form method="post" action="/mediador/revisar" class="em-linha">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="registro" value="{{ x.registro }}"><input type="hidden" name="sindicato" value="{{ x.sindicato.id }}">
+    <select name="destino" aria-label="O que fazer com {{ x.registro }}">
+      {% for v in x.ccts %}{% if x.tipo == 'aditivo' %}<option value="aditivo:{{ v.id }}"{{ ' selected' if x.acao == 'aditivo' and x.cct_id == v.id }}>Aplicar na CCT {{ v.identificacao or 'sem apelido' }}, {{ v.vigencia_inicio[-4:] }}</option>
+      {% else %}<option value="atualizar:{{ v.id }}"{{ ' selected' if x.acao == 'atualizar' and x.cct_id == v.id }}>Atualizar a CCT {{ v.identificacao or 'sem apelido' }}, {{ v.vigencia_inicio[-4:] }}</option>{% endif %}{% endfor %}
+      {% if x.tipo == 'cct' %}<option value="nova"{{ ' selected' if x.acao == 'nova' }}>Cadastrar como CCT nova</option>{% endif %}
+    </select>
+    <button type="submit" class="pequeno">Revisar</button></form></td>
+</tr>{% endfor %}
+</tbody></table></div>
