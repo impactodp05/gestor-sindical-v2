@@ -1834,6 +1834,17 @@ def test_relatorio_de_contribuicoes_filtra_quem_deve(servidor):
     assert 'name="quem"' in n.pedir('/relatorios?tipo=contribuicoes_contrato')[2]
 
 
+def test_procurar_no_mediador_abre_a_consulta_com_o_cnpj(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = cadastrar(n, '31/01/2020')
+    url = 'https://mediador.trabalho.gov.br/sistemas/mediador/ConsultarInstColetivo'
+    tela = n.pedir(f'/sindicatos/{sid}')[2]
+    assert f'href="{url}" target="_blank" rel="noopener noreferrer" data-copiar="{CNPJ}">Procurar no Mediador' in tela
+    inicio = n.pedir('/')[2]                              # CCT vencida: o alerta leva ao Mediador
+    assert f'data-copiar="{CNPJ}"' in inicio and 'Procurar no Mediador' in inicio
+
+
 def test_reuso_de_conexao_no_postgres():
     """A conexão é reaproveitada e, se o servidor a derrubar, outra é aberta sem erro para a tela."""
     url = os.environ.get('TEST_DATABASE_URL')

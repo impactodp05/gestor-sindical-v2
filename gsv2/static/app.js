@@ -7,6 +7,14 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-imprimir]')) window.print();
   const tirar = e.target.closest('[data-remover]');
   if (tirar) tirar.closest('tr').remove();
+  const copiar = e.target.closest('[data-copiar]');
+  if (copiar && navigator.clipboard) {
+    navigator.clipboard.writeText(copiar.dataset.copiar).then(() => {
+      const aviso = copiar.parentElement.querySelector('[data-copiado]');
+      if (aviso) aviso.textContent = `CNPJ ${copiar.dataset.copiar} copiado. Cole no campo CNPJ da consulta do Mediador.`;
+      else copiar.title = `CNPJ ${copiar.dataset.copiar} copiado`;
+    }).catch(() => {});
+  }
 });
 const sem = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 document.querySelectorAll('[data-filtra]').forEach(campo => campo.addEventListener('input', () => {

@@ -52,6 +52,9 @@ modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
 modelos.env.globals['FILIADOS'] = d.FILIADOS
+# Consulta pública do Mediador (MTE). Fica atrás de proteção anti-robô, então o sistema só abre
+# a página no navegador de quem usa, com o CNPJ do sindicato já copiado.
+modelos.env.globals['MEDIADOR_URL'] = 'https://mediador.trabalho.gov.br/sistemas/mediador/ConsultarInstColetivo'
 modelos.env.filters['meses_do_ano'] = d.meses_do_ano
 modelos.env.filters['decimo_terceiro'] = d.decimo_terceiro
 
@@ -302,6 +305,7 @@ async def inicio(request):
         postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
+        cnpjs = {x['id']: x['cnpj'] for x in c.todos('SELECT id, cnpj FROM sindicatos')}
     alertas = {'vencida': [], 'proxima': []}
     ja_atualizadas = {d.anterior_de(v) for v in todas} - {None}       # a nova já está cadastrada
     for v in convencoes:
@@ -310,7 +314,7 @@ async def inicio(request):
         if v['situacao'] and v['situacao']['estado'] in alertas:
             alertas[v['situacao']['estado']].append({
                 'id': v['id'], 'apelido': apelidos[v['sindicato_id']], 'identificacao': v['identificacao'],
-                'registro': v['registro_mte'],
+                'registro': v['registro_mte'], 'cnpj': cnpjs[v['sindicato_id']],
                 'fim': v['vigencia_fim'], 'texto': v['situacao']['texto']})
     for lista in alertas.values():
         lista.sort(key=lambda x: (d.data_iso(x['fim']), x['apelido']))
