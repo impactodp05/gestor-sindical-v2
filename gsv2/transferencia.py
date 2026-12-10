@@ -5,6 +5,7 @@ benefícios, contribuições, base territorial, termos aditivos e o histórico d
 Contratos e postos são da empresa e não vão. O PDF original nunca foi guardado, então também não vai.
 """
 import json
+import re
 from datetime import datetime, timezone
 
 from gsv2 import dados as d
@@ -158,25 +159,49 @@ def _existentes(c, sid):
     return linhas
 
 
+def duplicidades(c, cad, ignorar=0) -> list:
+    """Sindicatos já cadastrados que repetem o código Domínio, o apelido ou o CNPJ de cad.
+    O apelido é comparado sem acento, caixa, pontuação e espaços. Devolve uma frase por campo repetido."""
+    achados = []
+    linhas = c.todos('SELECT id, codigo_dominio, apelido, cnpj FROM sindicatos WHERE id <> ?', (ignorar or 0,))
+    testes = (('codigo_dominio', 'o código Domínio', lambda x: d.chave(x)),
+              ('apelido', 'o apelido', lambda x: d.chave(x)),
+              ('cnpj', 'o CNPJ', lambda x: re.sub(r'\D', '', x or '')))
+    for campo, nome, norma in testes:
+        valor = norma(cad.get(campo))
+        if not valor:
+            continue
+        outro = next((s for s in linhas if norma(s[campo]) == valor), None)
+        if outro:
+            achados.append({'campo': campo, 'id': outro['id'], 'apelido': outro['apelido'],
+                            'texto': f"{nome[0].upper()}{nome[1:]} {cad.get(campo)} já é usado por "
+                                     f"{outro['apelido']} (código {outro['codigo_dominio']}, CNPJ {outro['cnpj']})."})
+    return achados
+
+
 def planejar(c, pacote) -> list:
     """Para cada sindicato do arquivo: novo, já cadastrado (só as CCTs que faltam entram) ou impedido."""
-    plano, vistos = [], set()
+    plano, vistos = [], {'cnpj': set(), 'codigo_dominio': set(), 'apelido': set()}
     for i, s in enumerate(pacote['sindicatos']):
         item = {'indice': i, 'apelido': s['apelido'], 'cnpj': s['cnpj'], 'codigo_dominio': s['codigo_dominio'],
                 'ccts': [], 'novas': 0, 'iguais': 0, 'situacao': 'novo', 'motivo': '', 'destino': None}
         atual = c.um('SELECT id, apelido FROM sindicatos WHERE cnpj = ?', (s['cnpj'],))
         existentes = []
-        if s['cnpj'] in vistos:
-            item.update(situacao='impedido', motivo='CNPJ repetido no próprio arquivo.')
+        chaves = {'cnpj': s['cnpj'], 'codigo_dominio': d.chave(s['codigo_dominio']), 'apelido': d.chave(s['apelido'])}
+        nomes = {'cnpj': 'CNPJ', 'codigo_dominio': 'Código Domínio', 'apelido': 'Apelido'}
+        repetidos = [f"{nomes[k]} {s[k]} repetido no próprio arquivo." for k in ('codigo_dominio', 'apelido', 'cnpj')
+                     if chaves[k] in vistos[k]]
+        if repetidos:
+            item.update(situacao='impedido', motivo=' '.join(repetidos))
         elif atual:
             item.update(situacao='existente', destino={'id': atual['id'], 'apelido': atual['apelido']})
             existentes = _existentes(c, atual['id'])
         else:
-            outro = c.um('SELECT id, apelido FROM sindicatos WHERE codigo_dominio = ?', (s['codigo_dominio'],))
-            if outro:
-                item.update(situacao='impedido', motivo=f"O código Domínio {s['codigo_dominio']} já é usado por "
-                                                        f"{outro['apelido']}, com outro CNPJ.")
-        vistos.add(s['cnpj'])
+            outros = duplicidades(c, s)
+            if outros:
+                item.update(situacao='impedido', motivo=' '.join(x['texto'] for x in outros))
+        for k, v in chaves.items():
+            vistos[k].add(v)
         for v in s['ccts']:
             ja = _mesma_cct(v, existentes)
             item['iguais' if ja else 'novas'] += 1

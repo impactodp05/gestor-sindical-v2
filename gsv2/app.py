@@ -366,11 +366,10 @@ async def cadastro_sindicato(request):
     else:
         valores['cnpj'] = d.formatar_cnpj(valores['cnpj'])
         with banco.conectar() as c:
-            repetido = c.um('SELECT id, apelido FROM sindicatos WHERE (cnpj = ? OR codigo_dominio = ?) AND id <> ?',
-                            (valores['cnpj'], valores['codigo_dominio'], sid or 0))
-            if repetido:
-                erro = f"Já existe cadastro com este CNPJ ou código: {repetido['apelido']}."
-                link = f"/sindicatos/{repetido['id']}"
+            repetidos = trf.duplicidades(c, valores, sid)
+            if repetidos:
+                erro = 'Não foi salvo: ' + ' '.join(x['texto'] for x in repetidos)
+                link = [{'id': i, 'apelido': a} for i, a in dict.fromkeys((x['id'], x['apelido']) for x in repetidos)]
             else:
                 linha = (*(valores[k] for k in campos), _busca_sindicato(valores))
                 if sid:

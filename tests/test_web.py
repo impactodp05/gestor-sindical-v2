@@ -204,6 +204,49 @@ def test_percurso_completo(servidor):
     assert 'EXEMPLO NOVO' in n.pedir(f'/sindicatos/{sid}/editar', novos)[2]
 
 
+def test_duplicidade_de_sindicato_diz_o_campo_e_o_sindicato(servidor):
+    from gsv2 import transferencia
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n, codigo='77', apelido='ASSEIO RECIFE', cnpj=CNPJ)
+    outro = '45.723.174/0001-10'
+
+    status, _, html = n.pedir('/sindicatos/novo', {'codigo_dominio': '77', 'apelido': 'OUTRO', 'cnpj': outro})
+    assert status == 400 and 'O código Domínio 77 já é usado por ASSEIO RECIFE' in html
+    assert 'value="OUTRO"' in html and f'value="{outro}"' in html            # o que foi digitado continua
+    assert f'href="/sindicatos/{sid}">Abrir ASSEIO RECIFE' in html
+
+    html = n.pedir('/sindicatos/novo', {'codigo_dominio': '78', 'apelido': 'asseio  recife', 'cnpj': outro})[2]
+    assert 'O apelido ASSEIO RECIFE já é usado por ASSEIO RECIFE' in html
+
+    html = n.pedir('/sindicatos/novo', {'codigo_dominio': '78', 'apelido': 'OUTRO', 'cnpj': CNPJ})[2]
+    assert f'O CNPJ {CNPJ} já é usado por ASSEIO RECIFE' in html
+
+    html = n.pedir('/sindicatos/novo', {'codigo_dominio': '77', 'apelido': 'Asseio Recife', 'cnpj': CNPJ})[2]
+    assert all(x in html for x in ('código Domínio 77', 'apelido ASSEIO RECIFE', f'CNPJ {CNPJ}'))
+    assert html.count('>Abrir ASSEIO RECIFE<') == 1
+
+    sid2 = novo_sindicato(n, codigo='78', apelido='OUTRO', cnpj=outro)
+    n.pedir(f'/sindicatos/{sid2}/editar')
+    html = n.pedir(f'/sindicatos/{sid2}/editar', {'codigo_dominio': '78', 'apelido': 'ASSEIO RECIFE', 'cnpj': outro})[2]
+    assert 'O apelido ASSEIO RECIFE já é usado por ASSEIO RECIFE' in html
+    n.pedir(f'/sindicatos/{sid}/editar')
+    assert 'Sindicato salvo' in n.pedir(f'/sindicatos/{sid}/editar',
+                                         {'codigo_dominio': '77', 'apelido': 'ASSEIO RECIFE', 'cnpj': CNPJ})[2]
+
+    terceiro = '04.252.011/0001-10'
+    pacote = {'sindicatos': [
+        {'codigo_dominio': '90', 'apelido': 'ASSEIO RECIFE', 'cnpj': terceiro, 'ccts': []},
+        {'codigo_dominio': '91', 'apelido': 'NOVO', 'cnpj': '33.000.167/0001-01', 'ccts': []},
+        {'codigo_dominio': '91', 'apelido': 'NOVO', 'cnpj': '60.746.948/0001-12', 'ccts': []}]}
+    with app.state.banco_de_teste.conectar() as c:
+        plano = transferencia.planejar(c, pacote)
+    assert plano[0]['situacao'] == 'impedido' and 'O apelido ASSEIO RECIFE já é usado por ASSEIO RECIFE' in plano[0]['motivo']
+    assert plano[1]['situacao'] == 'novo'
+    assert plano[2]['situacao'] == 'impedido'
+    assert 'Código Domínio 91 repetido' in plano[2]['motivo'] and 'Apelido NOVO repetido' in plano[2]['motivo']
+
+
 def test_regras_de_dados():
     assert dados.cnpj_valido('62.653.233/0001-40') and not dados.cnpj_valido('62.653.233/0001-41')
     assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [
