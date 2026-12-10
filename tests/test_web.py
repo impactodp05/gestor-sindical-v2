@@ -648,13 +648,14 @@ def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
     assert '111,00' in relatorio and '222,00' not in relatorio     # só a CCT escolhida
 
     nova = salvar('Interior', '01/01/2021', '31/12/2099', '333,00')
-    assert '<b>1</b><span>Contratos com pendência' in n.pedir('/')[2]
+    assert 'Contratos com pendência' not in n.pedir('/')[2]          # cartão retirado do painel
+    assert '<b>Pendências</b>' in n.pedir(f'/contratos/{kid}/ficha')[2]     # a pendência segue na ficha
     assert 'Usar a CCT nova' in n.pedir('/contratos')[2]
     assert '111,00' in n.pedir('/relatorios?tipo=beneficios_contrato')[2]     # nada muda sozinho
     n.pedir(f'/contratos/{kid}/atualizar', {})
     with app.state.banco_de_teste.conectar() as c:
         assert [x['convencao_id'] for x in c.todos('SELECT convencao_id FROM contrato_convencao')] == [int(nova)]
-    assert '<b>0</b><span>Contratos com pendência' in n.pedir('/')[2]
+    assert '<b>Pendências</b>' not in n.pedir(f'/contratos/{kid}/ficha')[2]
 
     for tipo in aplicacao.rel.TIPOS:
         assert n.pedir(f'/relatorios?tipo={tipo}')[0] == 200, tipo
@@ -886,7 +887,7 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     assert 'Folha do mês' in html and 'Marcar como conferida' not in html
     assert n.pedir(f'/contratos/{kid}/folha', {'mes': '3', 'ano': '2026', 'acao': 'marcar'})[0] in (404, 405)
     inicio = n.pedir('/')[2]
-    assert 'Itens na folha' not in inicio and 'Contratos com pendência' in inicio
+    assert 'Itens na folha' not in inicio and 'Contratos com pendência' not in inicio
 
     n.pedir('/configuracoes')
     pasta = tmp_path / 'copias'
