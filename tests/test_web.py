@@ -1943,7 +1943,7 @@ def test_exportar_e_importar_sindicatos_entre_empresas(servidor):
         assert c.um('SELECT COUNT(*) AS n FROM sindicatos')['n'] == 2            # VIGILANTES não duplicou
         assert c.um('SELECT COUNT(*) AS n FROM convencoes WHERE sindicato_id = ?', (int(vig_seg),))['n'] == 1
         assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 0
-        assert c.um("SELECT COUNT(*) AS n FROM historico WHERE acao LIKE 'Importou%'")['n'] == 2
+        assert c.um('SELECT COUNT(*) AS n FROM historico WHERE acao LIKE ?', ('Importou%',))['n'] == 2
     painel = seg.pedir(f"/convencoes/{ccts[1]['id']}")[2]
     assert 'Versões anteriores (1)' in painel and 'PAF' in painel
     assert seg.pedir(conferir)[0] == 404                     # já concluída
