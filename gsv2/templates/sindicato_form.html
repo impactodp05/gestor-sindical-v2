@@ -5,7 +5,7 @@
   <h1>{{ 'Editar sindicato' if atual else 'Novo sindicato' }}</h1>
   <p>{{ atual.apelido if atual else 'Cadastre o sindicato uma vez. Depois adicione as CCTs dele.' }}</p>
 </div></div>
-{% if erro %}<div class="mensagem erro" role="alert">{{ erro }} {% if link %}<a href="{{ link }}">Abrir cadastro</a>{% endif %}</div>{% endif %}
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}{% for r in link or [] %} <a href="/sindicatos/{{ r.id }}">Abrir {{ r.apelido }}</a>{% endfor %}</div>{% endif %}
 <form class="cartao" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
