@@ -275,3 +275,4 @@ fieldset label{font-weight:400}
 #contrib-t [name=c_devido_por]{min-width:110px}#contrib-t [name=c_vencimento]{min-width:70px}#contrib-t .meses{min-width:100px}
 #contrib-t [name=c_devido_por]{min-width:116px}#contrib-t [name=c_valor],#contrib-t [name=c_teto]{min-width:66px}
 .mediador{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:12px 0 0}
+.em-linha{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}.em-linha select{min-width:16rem;max-width:100%}

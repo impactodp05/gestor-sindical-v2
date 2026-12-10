@@ -304,7 +304,10 @@ def do_formulario(form, base: dict) -> dict:
         c['mes_desconto'] = texto_dos_meses(c['mes_desconto'])
     for nome in SECOES_VALIDAVEIS:      # fora do formulário, mas não se perdem ao salvar
         dados[nome] += [x for x in base.get(nome, []) if x.get('aguardando_exclusao')]
-    dados['avisos'], dados['partes'] = [], []
+    # As partes (CNPJ e nome) ficam: é por elas que a busca na base aberta reconhece esta CCT.
+    dados['avisos'] = []
+    dados['partes'] = [{'nome': limpar(p.get('nome'), 300), 'cnpj': limpar(p.get('cnpj'), 20)}
+                       for p in base.get('partes') or [] if isinstance(p, dict) and p.get('cnpj')]
     return padronizar_conteudo(dados)
 
 

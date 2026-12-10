@@ -81,6 +81,15 @@ Cada usuário escolhe tema claro ou escuro, letra normal ou grande e duas cores;
 Cada CCT tem um apelido obrigatório, mostrado junto do número de registro. Na renovação, repita o nome: a CCT vencida passa a "Substituída"
 e sai dos alertas e consultas.
 
+## Buscar CCTs novas (base aberta do Mediador)
+Em Sindicatos, "Buscar CCTs novas" baixa os arquivos mensais da base aberta do Mediador publicada pelo
+Ministério (dados.gov.br, conjunto "Sistema Mediador"), um mês por vez, e guarda só o que é dos CNPJs dos
+sindicatos cadastrados. A busca roda em segundo plano e o resultado fica por um dia. Cada achado é ligado à
+CCT cadastrada pelo par de sindicatos (laboral e patronal); sem as partes guardadas, por municípios e
+categoria. "Revisar" abre a mesma revisão do PDF (Atualizar CCT, termo aditivo ou CCT nova). Limites: os
+arquivos ficam numa pasta OneDrive do Ministério, que pode mudar de endereço; as cláusulas vêm sem número
+(a ordem segue os grupos do Mediador); há meses sem a coluna do tipo do documento.
+
 ## Limites atuais
 - Relatórios são exportados em CSV (abre no Excel) ou impressos em PDF pelo navegador.
 - Leitor calibrado com 4 CCTs de asseio e conservação (SP, MG, RS). Sempre revisar.

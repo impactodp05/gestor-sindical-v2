@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titulo %}Gestor Sindical{% endblock %}</title>
-<link rel="stylesheet" href="/static/estilo.css?v=19">
+<link rel="stylesheet" href="/static/estilo.css?v=20">
 {% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
-<script src="/static/app.js?v=18" defer></script>
+<script src="/static/app.js?v=19" defer></script>
+{% block cabeca %}{% endblock %}
 </head>
 <body>
 {% if false %}{% block caminho %}{% endblock %}{% endif %}

@@ -452,7 +452,11 @@ def ler_cct(conteudo: bytes, cnpj_informado: str) -> dict:
     preambulo, clausulas = separar_clausulas(linhas)
     if not clausulas:
         raise ValueError('Não encontrei cláusulas no formato "CLÁUSULA PRIMEIRA - ...".')
-    resultado = identificacao(preambulo, clausulas, cnpj_informado)
+    return analisar(identificacao(preambulo, clausulas, cnpj_informado), clausulas, tabelas)
+
+
+def analisar(resultado: dict, clausulas, tabelas) -> dict:
+    """Completa a identificação com o que se extrai das cláusulas (PDF ou base aberta)."""
     resultado['base_territorial'] = base_territorial(clausulas)
     resultado['funcoes'] = funcoes_salarios(clausulas, tabelas)
     resultado['beneficios'] = beneficios(clausulas)
