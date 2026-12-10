@@ -1,6 +1,62 @@
 """Banco de dados: PostgreSQL em produção, SQLite para uso local e testes."""
 import sqlite3
+import threading
+import time
 from contextlib import contextmanager
+
+# Conexões PostgreSQL guardadas para reuso dentro do mesmo processo. Abrir uma conexão nova custa
+# várias idas e voltas até o servidor (TLS e senha); reusar custa uma só (o SELECT 1 de conferência).
+REUSO_MAXIMO = 4            # conexões paradas guardadas por banco
+REUSO_SEGUNDOS = 240        # parada há mais tempo que isso é fechada (o Neon desliga após 5 min)
+_paradas = {}               # url -> [(conexão, quando foi devolvida)]
+_trava = threading.Lock()
+
+
+def _pegar_parada(url):
+    agora = time.monotonic()
+    while True:
+        with _trava:
+            lista = _paradas.get(url)
+            if not lista:
+                return None
+            con, quando = lista.pop()
+        if agora - quando > REUSO_SEGUNDOS or con.closed:
+            _fechar(con)
+            continue
+        try:
+            con.execute('SELECT 1')     # confere se o servidor ainda aceita esta conexão
+            return con
+        except Exception:
+            _fechar(con)
+
+
+def _devolver(url, con):
+    from psycopg import pq
+    if con.closed or con.info.transaction_status != pq.TransactionStatus.IDLE:
+        _fechar(con)
+        return
+    with _trava:
+        lista = _paradas.setdefault(url, [])
+        if len(lista) < REUSO_MAXIMO:
+            lista.append((con, time.monotonic()))
+            return
+    _fechar(con)
+
+
+def _fechar(con):
+    try:
+        con.close()
+    except Exception:
+        pass
+
+
+def fechar_paradas():
+    """Fecha as conexões guardadas (usado nos testes e ao apagar um banco)."""
+    with _trava:
+        todas = [con for lista in _paradas.values() for con, _ in lista]
+        _paradas.clear()
+    for con in todas:
+        _fechar(con)
 
 TABELAS = (
     '''CREATE TABLE IF NOT EXISTS usuarios (
@@ -105,7 +161,7 @@ class Banco:
         if self.postgres:
             import psycopg
             from psycopg.rows import dict_row
-            con = psycopg.connect(self.url, row_factory=dict_row)
+            con = _pegar_parada(self.url) or psycopg.connect(self.url, row_factory=dict_row)
         else:
             con = sqlite3.connect(self.url, timeout=15)
             con.row_factory = sqlite3.Row
@@ -114,10 +170,16 @@ class Banco:
             yield _Conexao(con, self.postgres)
             con.commit()
         except BaseException:
-            con.rollback()
+            try:
+                con.rollback()
+            except Exception:
+                _fechar(con)
             raise
         finally:
-            con.close()
+            if self.postgres:
+                _devolver(self.url, con)
+            else:
+                con.close()
 
     def criar_tabelas(self):
         """Só cria o que falta; nunca apaga nem altera dados existentes."""

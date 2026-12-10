@@ -99,3 +99,11 @@ bancos. `ADMIN_USUARIO` e `ADMIN_SENHA` são do administrador geral, usados só 
 Não publicar nem criar banco sem aprovação do titular
 e sem conferir os limites dos planos gratuitos.
 Não versionar PDFs, senhas ou o arquivo do banco.
+
+## Vários acessos ao mesmo tempo
+Cada processo guarda até 4 conexões abertas por banco para reaproveitar (conferidas com `SELECT 1`
+antes do uso e fechadas após 4 minutos paradas). Para atender mais pessoas, defina no Render a
+variável `WEB_CONCURRENCY` com o número de processos (o uvicorn lê sozinho; sem ela, roda 1). Cada
+processo usa cerca de 60 MB parado, mais a leitura de PDF; no plano gratuito (512 MB) use no máximo 2.
+Ao abrir, um processo prepara os bancos por vez (trava do PostgreSQL), para não haver erro de tabela
+criada em dobro. O limite de tentativas de login vale por processo.

@@ -1832,3 +1832,29 @@ def test_relatorio_de_contribuicoes_filtra_quem_deve(servidor):
     assert 'Patronal' in planilha and 'Negocial' not in planilha
     assert 'name="quem"' not in n.pedir('/relatorios?tipo=beneficios')[2]
     assert 'name="quem"' in n.pedir('/relatorios?tipo=contribuicoes_contrato')[2]
+
+
+def test_reuso_de_conexao_no_postgres():
+    """A conexão é reaproveitada e, se o servidor a derrubar, outra é aberta sem erro para a tela."""
+    url = os.environ.get('TEST_DATABASE_URL')
+    if not url:
+        pytest.skip('Só com PostgreSQL (TEST_DATABASE_URL).')
+    import psycopg
+    from gsv2 import db
+    db.fechar_paradas()
+    banco = db.Banco(url)
+    with banco.conectar() as c:
+        primeira = c.um('SELECT pg_backend_pid() AS pid')['pid']
+    with banco.conectar() as c:
+        assert c.um('SELECT pg_backend_pid() AS pid')['pid'] == primeira
+    with psycopg.connect(url, autocommit=True) as outra:
+        outra.execute('SELECT pg_terminate_backend(%s)', (primeira,))
+    with banco.conectar() as c:
+        assert c.um('SELECT pg_backend_pid() AS pid')['pid'] != primeira
+    with pytest.raises(RuntimeError):
+        with banco.conectar() as c:
+            c.executar('SELECT 1')
+            raise RuntimeError('desfaz')
+    with banco.conectar() as c:      # a conexão devolvida após o erro está limpa
+        assert c.um('SELECT 1 AS um')['um'] == 1
+    db.fechar_paradas()
