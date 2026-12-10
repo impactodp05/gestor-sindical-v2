@@ -1843,3 +1843,29 @@ def test_procurar_no_mediador_abre_a_consulta_com_o_cnpj(servidor):
     assert f'href="{url}" target="_blank" rel="noopener noreferrer" data-copiar="{CNPJ}">Procurar no Mediador' in tela
     inicio = n.pedir('/')[2]                              # CCT vencida: o alerta leva ao Mediador
     assert f'data-copiar="{CNPJ}"' in inicio and 'Procurar no Mediador' in inicio
+
+
+def test_reuso_de_conexao_no_postgres():
+    """A conexão é reaproveitada e, se o servidor a derrubar, outra é aberta sem erro para a tela."""
+    url = os.environ.get('TEST_DATABASE_URL')
+    if not url:
+        pytest.skip('Só com PostgreSQL (TEST_DATABASE_URL).')
+    import psycopg
+    from gsv2 import db
+    db.fechar_paradas()
+    banco = db.Banco(url)
+    with banco.conectar() as c:
+        primeira = c.um('SELECT pg_backend_pid() AS pid')['pid']
+    with banco.conectar() as c:
+        assert c.um('SELECT pg_backend_pid() AS pid')['pid'] == primeira
+    with psycopg.connect(url, autocommit=True) as outra:
+        outra.execute('SELECT pg_terminate_backend(%s)', (primeira,))
+    with banco.conectar() as c:
+        assert c.um('SELECT pg_backend_pid() AS pid')['pid'] != primeira
+    with pytest.raises(RuntimeError):
+        with banco.conectar() as c:
+            c.executar('SELECT 1')
+            raise RuntimeError('desfaz')
+    with banco.conectar() as c:      # a conexão devolvida após o erro está limpa
+        assert c.um('SELECT 1 AS um')['um'] == 1
+    db.fechar_paradas()

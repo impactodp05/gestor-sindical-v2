@@ -2363,24 +2363,25 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
     if len(chave) < 32:
         raise RuntimeError('Defina SECRET_KEY com pelo menos 32 caracteres.')
     central = Central(url)
-    central.preparar()
-    usuario, senha = admin or (os.environ.get('ADMIN_USUARIO', ''), os.environ.get('ADMIN_SENHA', ''))
-    with central.banco.conectar() as c:
-        if not c.um('SELECT id FROM gerais'):
-            if not usuario or len(senha) < 10:
-                raise RuntimeError('Primeiro acesso: defina ADMIN_USUARIO e ADMIN_SENHA (10+ caracteres) '
-                                   'do administrador geral.')
-            c.executar('INSERT INTO gerais (usuario, senha) VALUES (?, ?)',
-                       (usuario.strip().lower(), gerar_hash(senha)))
-    if not central.lista():
-        if primeira:
-            central.cadastrar(primeira['nome'], primeira['cnpj'], primeira.get('usuario', ''),
-                              primeira.get('senha', ''), 'instalação', principal=True)
-        elif central.principal_tem_usuarios():
-            raise RuntimeError('Há dados sem empresa cadastrada. Abra com "python -m scripts.rodar_local" '
-                               'e informe o nome e o CNPJ da empresa deles.')
-    for nome, motivo in central.atualizar_bancos():
-        print(f'ATENÇÃO: o banco da empresa {nome} não pôde ser aberto ({motivo}).')
+    with central.abertura_exclusiva():
+        central.preparar()
+        usuario, senha = admin or (os.environ.get('ADMIN_USUARIO', ''), os.environ.get('ADMIN_SENHA', ''))
+        with central.banco.conectar() as c:
+            if not c.um('SELECT id FROM gerais'):
+                if not usuario or len(senha) < 10:
+                    raise RuntimeError('Primeiro acesso: defina ADMIN_USUARIO e ADMIN_SENHA (10+ caracteres) '
+                                       'do administrador geral.')
+                c.executar('INSERT INTO gerais (usuario, senha) VALUES (?, ?)',
+                           (usuario.strip().lower(), gerar_hash(senha)))
+        if not central.lista():
+            if primeira:
+                central.cadastrar(primeira['nome'], primeira['cnpj'], primeira.get('usuario', ''),
+                                  primeira.get('senha', ''), 'instalação', principal=True)
+            elif central.principal_tem_usuarios():
+                raise RuntimeError('Há dados sem empresa cadastrada. Abra com "python -m scripts.rodar_local" '
+                                   'e informe o nome e o CNPJ da empresa deles.')
+        for nome, motivo in central.atualizar_bancos():
+            print(f'ATENÇÃO: o banco da empresa {nome} não pôde ser aberto ({motivo}).')
 
     rotas = [
         Route('/', inicio), Route('/entrar', entrar, methods=['GET', 'POST']),

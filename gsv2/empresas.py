@@ -8,6 +8,7 @@ principal em tempo de execução.
 - PostgreSQL: o banco do DATABASE_URL é o central; cada empresa ganha um banco gsv2_emp_<cnpj>.
 """
 import json
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -43,6 +44,10 @@ def erro_de_empresa(nome, cnpj):
     return ''
 
 
+# Número fixo e arbitrário da trava do PostgreSQL usada na abertura do sistema.
+TRAVA_DE_ABERTURA = 72_001_2026
+
+
 class Central:
     def __init__(self, url):
         self.principal = Banco(url)
@@ -55,6 +60,21 @@ class Central:
             if self.arquivo_principal.lower() == 'central.db':
                 raise ValueError('O banco principal não pode se chamar central.db.')
             self.banco = Banco(f"sqlite:///{self.pasta / 'central.db'}")
+
+    @contextmanager
+    def abertura_exclusiva(self):
+        """Com vários processos (WEB_CONCURRENCY), um prepara os bancos por vez: CREATE TABLE e
+        ALTER TABLE simultâneos no PostgreSQL podem falhar com chave duplicada no catálogo."""
+        if not self.postgres:
+            yield
+            return
+        import psycopg
+        with psycopg.connect(self.principal.url, autocommit=True) as con:
+            con.execute('SELECT pg_advisory_lock(%s)', (TRAVA_DE_ABERTURA,))
+            try:
+                yield
+            finally:
+                con.execute('SELECT pg_advisory_unlock(%s)', (TRAVA_DE_ABERTURA,))
 
     def preparar(self):
         pk = 'SERIAL PRIMARY KEY' if self.postgres else 'INTEGER PRIMARY KEY AUTOINCREMENT'
