@@ -33,6 +33,7 @@ from gsv2 import comparar as cmp
 from gsv2 import config
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
+from gsv2 import transferencia as trf
 from gsv2 import dados as d
 from gsv2 import municipios as mun
 from gsv2 import postos as pst
@@ -803,7 +804,7 @@ async def revisao(request):
         linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
                      (token, request.state.usuario['id']))
     rascunho = json.loads(linha['dados']) if linha else {}
-    if not rascunho or rascunho.get('tipo') in ('aditivo', 'postos', 'busca_mediador'):
+    if not rascunho or rascunho.get('tipo') in ('aditivo', 'postos', 'busca_mediador', 'transferencia'):
         raise HTTPException(404, 'Esta revisão já foi salva, descartada ou expirou.')
     if request.method == 'GET':
         return _tela_revisao(request, rascunho, f'/revisao/{token}')
@@ -2198,6 +2199,99 @@ async def conferir_postos(request):
                   novo=bool(novo), fora_das_ccts=fora_das_ccts, sugestao_ccts=sugestao_ccts, menu='contratos')
 
 
+# ---------------------------------------------------------------- exportar e importar sindicatos
+def _sindicatos_para_exportar(c):
+    lista = c.todos('SELECT s.id, s.codigo_dominio, s.apelido, s.cnpj, COUNT(v.id) AS ccts FROM sindicatos s '
+                    'LEFT JOIN convencoes v ON v.sindicato_id = s.id '
+                    'GROUP BY s.id, s.codigo_dominio, s.apelido, s.cnpj ORDER BY s.apelido')
+    return lista
+
+
+@protegido
+async def transferir_sindicatos(request):
+    """Tela única: marca os sindicatos a exportar ou envia um arquivo exportado por outra empresa."""
+    with request.state.banco.conectar() as c:
+        lista = _sindicatos_para_exportar(c)
+    if request.method == 'GET':
+        return pagina(request, 'transferir.html', lista=lista, menu='sindicatos')
+    form = await formulario(request)
+    if form.get('acao') == 'exportar':
+        ids = {int(x) for x in form.getlist('sindicato') if str(x).isdigit()}
+        if not ids:
+            return pagina(request, 'transferir.html', 400, lista=lista, menu='sindicatos',
+                          erro_exportar='Marque pelo menos um sindicato para exportar.')
+        with request.state.banco.conectar() as c:
+            pacote = trf.exportar(c, ids, request.state.empresa['nome'])
+            registrar(c, request, 'Exportou sindicatos',
+                      ', '.join(s['apelido'] for s in pacote['sindicatos']))
+        conteudo = json.dumps(pacote, ensure_ascii=False, indent=1).encode()
+        return Response(conteudo, media_type='application/json', headers={
+            'content-disposition': f'attachment; filename="{trf.nome_do_arquivo(pacote)}"'})
+    arquivo = form.get('arquivo')
+    try:
+        if not getattr(arquivo, 'filename', ''):
+            raise ValueError('Escolha o arquivo exportado (.json).')
+        conteudo = await arquivo.read(trf.LIMITE + 1)
+        await arquivo.close()
+        pacote = await run_in_threadpool(trf.ler, conteudo)
+    except ValueError as e:
+        return pagina(request, 'transferir.html', 400, lista=lista, menu='sindicatos', erro_importar=str(e))
+    token = _guardar_rascunho(request, {'tipo': 'transferencia', **pacote})
+    return ir(f'/sindicatos/transferir/{token}')
+
+
+def _gravar_sindicato_importado(c, cad):
+    return c.inserir('INSERT INTO sindicatos (codigo_dominio, apelido, cnpj, busca) VALUES (?, ?, ?, ?)',
+                     (cad['codigo_dominio'], cad['apelido'], cad['cnpj'], _busca_sindicato(cad)))
+
+
+@protegido
+async def conferir_transferencia(request):
+    """Revisão do arquivo: o que entra como novo, o que completa um sindicato já cadastrado e o que não pode entrar."""
+    banco, token = request.state.banco, request.path_params['token']
+    with banco.conectar() as c:
+        linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
+                     (token, request.state.usuario['id']))
+    pacote = json.loads(linha['dados']) if linha else {}
+    if pacote.get('tipo') != 'transferencia':
+        raise HTTPException(404, 'Esta importação já foi concluída, descartada ou expirou.')
+    if request.method == 'GET':
+        with banco.conectar() as c:
+            plano = trf.planejar(c, pacote)
+        return pagina(request, 'transferir_conferir.html', plano=plano, origem=pacote.get('origem', ''),
+                      menu='sindicatos')
+    form = await formulario(request)
+    if form.get('acao') == 'descartar':
+        with banco.conectar() as c:
+            c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+        request.session['ok'] = 'Importação descartada. Nada foi gravado.'
+        return ir('/sindicatos/transferir')
+    indices = [int(x) for x in form.getlist('sindicato') if str(x).isdigit()]
+    if not indices:
+        with banco.conectar() as c:
+            plano = trf.planejar(c, pacote)
+        return pagina(request, 'transferir_conferir.html', 400, plano=plano, origem=pacote.get('origem', ''),
+                      menu='sindicatos', erro='Marque pelo menos um sindicato para importar.')
+    with banco.conectar() as c:
+        resumo = trf.importar(c, pacote, indices, _gravar_sindicato_importado, _gravar_convencao)
+        origem = f" (arquivo de {pacote['origem']})" if pacote.get('origem') else ''
+        for r in resumo:
+            acao = 'Importou sindicato' if r['novo'] else 'Importou CCTs para sindicato já cadastrado'
+            texto = f"{r['apelido']}{origem}: {len(r['incluidas'])} CCT(s) incluída(s)"
+            if r['puladas']:
+                texto += f", {len(r['puladas'])} não incluída(s)"
+            registrar(c, request, acao, texto)
+        c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+    novos = sum(r['novo'] for r in resumo)
+    ccts = sum(len(r['incluidas']) for r in resumo)
+    puladas = [p for r in resumo for p in r['puladas']]
+    aviso = f'Importação concluída: {novos} sindicato(s) novo(s) e {ccts} CCT(s) incluída(s).'
+    if puladas:
+        aviso += ' Não incluídas: ' + '; '.join(puladas[:5]) + (' e outras.' if len(puladas) > 5 else '.')
+    request.session['ok'] = aviso
+    return ir('/')
+
+
 # ---------------------------------------------------------------- histórico e cópia de segurança
 @somente_admin
 async def historico(request):
@@ -2604,6 +2698,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/geral/copia', geral_copia, methods=['POST']),
         Route('/sair', sair, methods=['POST']), Route('/saude', saude),
         Route('/sindicatos/novo', cadastro_sindicato, methods=['GET', 'POST']),
+        Route('/sindicatos/transferir', transferir_sindicatos, methods=['GET', 'POST']),
+        Route('/sindicatos/transferir/{token}', conferir_transferencia, methods=['GET', 'POST']),
         Route('/sindicatos/{sid:int}', painel_sindicato),
         Route('/sindicatos/{sid:int}/editar', cadastro_sindicato, methods=['GET', 'POST']),
         Route('/sindicatos/{sid:int}/importar', importar_cct, methods=['GET', 'POST']),

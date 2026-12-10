@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block caminho %}<a href="/">Sindicatos</a><a href="/sindicatos/transferir">Exportar e importar</a><span>Conferir importação</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Conferir importação</h1><p>{{ plano|length }} sindicato(s) no arquivo{% if origem %}, exportado(s) de {{ origem }}{% endif %}. Nada foi gravado ainda.</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><label class="marcar"><input type="checkbox" data-marca-todos="sindicato"> Marcar todos</label></p>
+  <div class="cartao rolagem">
+  <table>
+    <thead><tr><th></th><th>Sindicato</th><th>CCTs no arquivo</th><th>O que acontece</th></tr></thead>
+    <tbody>
+    {% for p in plano %}{% set pode = p.situacao in ('novo', 'existente') %}<tr>
+      <td>{% if pode %}<input class="caixa" type="checkbox" name="sindicato" value="{{ p.indice }}" id="imp{{ p.indice }}" checked>{% endif %}</td>
+      <td><label for="imp{{ p.indice }}"><b>{{ p.apelido }}</b></label><br><span class="suave">{{ p.cnpj }} · código {{ p.codigo_dominio }}</span></td>
+      <td>{% for v in p.ccts %}{{ v.apelido or 'sem apelido' }} ({{ v.vigencia }}){% if v.ja_existe %} <span class="suave">já cadastrada</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="suave">Nenhuma</span>{% endfor %}</td>
+      <td>{% if p.situacao == 'novo' %}Novo cadastro com {{ p.novas }} CCT(s).
+          {% elif p.situacao == 'existente' %}Já cadastrado aqui como <a href="/sindicatos/{{ p.destino.id }}">{{ p.destino.apelido }}</a>: entram {{ p.novas }} CCT(s){% if p.iguais %}; as {{ p.iguais }} já cadastradas não mudam{% endif %}.
+          {% elif p.situacao == 'sem_novidade' %}<span class="suave">Nada a importar. {{ p.motivo }}</span>
+          {% else %}<b>Não pode ser importado.</b> {{ p.motivo }}{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="suave">Contratos e postos não fazem parte do arquivo. Se uma CCT não couber (por exemplo, mesmo apelido e período de outra já cadastrada), ela não entra e o motivo aparece ao final.</p>
+  <p class="acoes"><button name="acao" value="importar">Importar marcados</button><button class="secundario" name="acao" value="descartar" formnovalidate>Descartar</button></p>
+</form>
+{% endblock %}

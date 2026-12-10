@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block caminho %}<a href="/">Sindicatos</a><span>Exportar e importar</span>{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Exportar e importar sindicatos</h1><p>Leve sindicatos com as CCTs de uma empresa para outra.</p></div></div>
+
+<section class="cartao">
+  <h2>Exportar</h2>
+  <p class="suave">O arquivo leva o cadastro do sindicato e todas as CCTs dele, inclusive as anteriores: cláusulas, funções e salários, benefícios, contribuições, base territorial, termos aditivos e histórico. Contratos e postos são desta empresa e não vão no arquivo.</p>
+  {% if erro_exportar %}<div class="mensagem erro" role="alert">{{ erro_exportar }}</div>{% endif %}
+  {% if lista %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="exportar">
+    <p><label class="marcar"><input type="checkbox" data-marca-todos="sindicato"> Marcar todos</label></p>
+    <div class="rolagem">
+    <table>
+      <thead><tr><th></th><th>Código</th><th>Sindicato</th><th>CNPJ</th><th class="num">CCTs</th></tr></thead>
+      <tbody>
+      {% for s in lista %}<tr>
+        <td><input class="caixa" type="checkbox" name="sindicato" value="{{ s.id }}" id="exp{{ s.id }}"></td>
+        <td class="num">{{ s.codigo_dominio }}</td>
+        <td><label for="exp{{ s.id }}"><b>{{ s.apelido }}</b></label></td>
+        <td class="num">{{ s.cnpj }}</td>
+        <td class="num">{{ s.ccts }}</td>
+      </tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="acoes"><button>Baixar arquivo dos marcados</button></p>
+  </form>
+  {% else %}<p>Nenhum sindicato cadastrado.</p>{% endif %}
+</section>
+
+<section class="cartao">
+  <h2>Importar</h2>
+  <p class="suave">Entre na empresa que vai receber os cadastros e envie o arquivo baixado acima. Antes de gravar, o sistema mostra o que será incluído e você marca quais sindicatos importar. Sindicato que já existe aqui (mesmo CNPJ) não é duplicado: entram só as CCTs que faltam.</p>
+  {% if erro_importar %}<div class="mensagem erro" role="alert">{{ erro_importar }}</div>{% endif %}
+  <form method="post" enctype="multipart/form-data" data-espera="Lendo o arquivo...">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="importar">
+    <p><label for="arq">Arquivo exportado (.json)</label><input id="arq" type="file" name="arquivo" accept=".json,application/json" required></p>
+    <p class="acoes"><button>Ler o arquivo</button></p>
+  </form>
+</section>
+{% endblock %}
