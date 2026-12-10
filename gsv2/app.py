@@ -303,6 +303,16 @@ async def inicio(request):
             'SELECT * FROM sindicatos s WHERE s.busca LIKE ? OR EXISTS '
             '(SELECT 1 FROM convencoes v WHERE v.sindicato_id = s.id AND v.busca LIKE ?) '
             'ORDER BY s.apelido', (termo, termo))
+        ordem = request.query_params.get('ordem')
+        ordem = ordem if ordem in ('codigo', 'codigo_desc') else 'nome'
+        if ordem != 'nome':
+            # Código só com números segue a ordem numérica (2 antes de 10); os demais vêm depois.
+            sindicatos.sort(key=lambda s: (not s['codigo_dominio'].isdigit(),
+                                           int(s['codigo_dominio']) if s['codigo_dominio'].isdigit() else 0,
+                                           d.chave(s['codigo_dominio']), d.chave(s['apelido'])),
+                            reverse=ordem == 'codigo_desc')
+        else:
+            sindicatos.sort(key=lambda s: (d.chave(s['apelido']), s['id']))
         todas = _convencoes(c)
         cfg = config.carregar(c)
         contratos_todos = vinc.montar(c, todas, cfg['alerta_dias'])
@@ -334,7 +344,7 @@ async def inicio(request):
             descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': len(fora)})
     painel = {'prazo': cfg['alerta_dias'], 'descobertos': descobertos, 'sem_cct': sum(x['n'] for x in descobertos),
               'tem_postos': bool(postos_todos)}
-    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, painel=painel,
+    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, ordem=ordem, alertas=alertas, painel=painel,
                   menu='sindicatos')
 
 
