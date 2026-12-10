@@ -122,38 +122,70 @@ def baixar(abridor, arquivo, destino):
 
 
 # ---------------------------------------------------------------- leitura do arquivo
-_FIM_DO_REGISTRO = re.compile(rb';([A-Z]{2}\d{6}/\d{4});(?:\d{4}/\d{2}/\d{2})?\s*$')
-_INICIO_DO_REGISTRO = re.compile(rb'^(\d{14});([^;]*)')
+_FIM_DO_REGISTRO = re.compile(rb';([A-Z]{2,4}\d{4,8}/\d{4});(?:\d{4}/\d{2}/\d{2})?\s*$')
+_INICIO_DO_REGISTRO = re.compile(rb'\n(\d{14});([^;\r\n]*);')
+# Fim de um registro (número do instrumento) e, se vier logo depois, o começo do próximo (CNPJ e nome).
+_VIRADA = re.compile(rb';([A-Z]{2,4}\d{4,8}/\d{4});[\d/]*(?:\r?\n(?:(\d{14});([^;\r\n]*);)?|$)')
+BLOCO = 16 * 1024 * 1024
+
+
+def _blocos(binario):
+    """O CSV em blocos grandes, cada um terminando no fim de um registro."""
+    resto = b''
+    while True:
+        lido = binario.read(BLOCO)
+        resto += lido
+        if not lido:
+            if resto:
+                yield resto
+            return
+        corte = None
+        for m in _INICIO_DO_REGISTRO.finditer(resto, max(0, len(resto) - 1024 * 1024)):
+            corte = m.start() + 1
+        if corte is None:
+            continue                # registro maior que o pedaço olhado: lê mais
+        yield resto[:corte]
+        resto = resto[corte:]
 
 
 def _linhas_dos_cnpjs(binario, cnpjs, partes):
-    """Só as linhas (registros do CSV) cujo primeiro campo é um dos CNPJs. Um registro pode
-    ocupar várias linhas quando o texto da cláusula tem quebras dentro das aspas.
+    """Só os registros do CSV cujo primeiro campo é um dos CNPJs. Um registro pode ocupar
+    várias linhas quando o texto da cláusula tem quebras dentro das aspas.
 
-    De todas as outras linhas, guarda em 'partes' só o CNPJ e o nome de quem assina cada
-    instrumento (registro -> {cnpj: nome}), sem ler o texto das cláusulas."""
-    alvos = {c.encode() for c in cnpjs}
-    cabecalho = binario.readline()
-    yield cabecalho
-    atual, quem = None, None
-    for linha in binario:
-        inicio = _INICIO_DO_REGISTRO.match(linha)
-        if inicio and atual is None:
-            quem = inicio.groups()
-        fim = _FIM_DO_REGISTRO.search(linha[-80:])
-        if fim and quem:
-            nomes = partes.setdefault(fim[1].decode(), {})
-            if quem[0].decode() not in nomes:
-                nomes[quem[0].decode()] = quem[1].decode('utf-8', errors='replace').strip()
-        if atual is not None:
-            atual.append(linha)
-        elif linha[:14] in alvos and linha[14:15] == b';':
-            atual = [linha]
+    De todos os registros, guarda em 'partes' só o CNPJ e o nome de quem assina cada
+    instrumento (registro -> {cnpj: nome}). Tudo é procurado com expressões regulares em
+    blocos grandes: no plano gratuito o processador é o gargalo, e ler linha por linha
+    em Python custava o dobro."""
+    alvo = re.compile(rb'\n(?:' + b'|'.join(re.escape(c.encode()) for c in sorted(cnpjs)) + rb');') if cnpjs else None
+    primeiro = True
+    for bloco in _blocos(binario):
+        if primeiro:
+            fim_cabecalho = bloco.find(b'\n')
+            yield bloco[:fim_cabecalho + 1]
+            bloco, primeiro = bloco[fim_cabecalho:], False      # mantém o '\n' antes do 1º registro
         else:
-            continue
-        if sum(x.count(b'"') for x in atual) % 2 == 0:
-            yield b''.join(atual)
-            atual = None
+            bloco = b'\n' + bloco
+        if alvo:
+            for m in alvo.finditer(bloco):
+                proximo = _INICIO_DO_REGISTRO.search(bloco, m.end())
+                yield bloco[m.start() + 1:proximo.start() + 1 if proximo else len(bloco)]
+        atual = _INICIO_DO_REGISTRO.match(bloco)
+        cnpj, nome = (atual.group(1), atual.group(2)) if atual else (None, None)
+        for registro, prox_cnpj, prox_nome in _VIRADA.findall(bloco):
+            if cnpj:
+                nomes = partes.setdefault(registro, {})
+                if cnpj not in nomes:
+                    nomes[cnpj] = nome
+            # sem o começo do próximo logo em seguida, ele não é atribuído (melhor faltar que errar)
+            cnpj, nome = prox_cnpj or None, prox_nome
+
+
+def _decodificar_partes(partes):
+    for registro in [r for r in partes if isinstance(r, bytes)]:
+        nomes = partes.pop(registro)
+        destino = partes.setdefault(registro.decode(), {})
+        for cnpj, nome in nomes.items():
+            destino.setdefault(cnpj.decode(), nome.decode('utf-8', errors='replace').strip())
 
 
 def procurar(arquivo_zip, cnpjs, partes=None) -> dict:
@@ -171,6 +203,7 @@ def procurar(arquivo_zip, cnpjs, partes=None) -> dict:
                 texto = b''.join(_linhas_dos_cnpjs(binario, cnpjs, partes)).decode('utf-8-sig', errors='replace')
             for r in csv.DictReader(io.StringIO(texto, newline=''), delimiter=';'):
                 _acrescentar(achados, r)
+    _decodificar_partes(partes)
     for registro, i in list(achados.items()):
         if 'ACORDO' in sem_acento(i['tipo']):
             del achados[registro]
