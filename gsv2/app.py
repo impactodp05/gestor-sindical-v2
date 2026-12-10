@@ -307,7 +307,6 @@ async def inicio(request):
         cfg = config.carregar(c)
         contratos_todos = vinc.montar(c, todas, cfg['alerta_dias'])
         ativos = [k for k in contratos_todos if k['ativo']]
-        atencao = [k for k in ativos if k['pendencias']]
         postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
         convencoes = [v for v in todas if not v['substituida']]
         apelidos = {x['id']: x['apelido'] for x in c.todos('SELECT id, apelido FROM sindicatos')}
@@ -335,8 +334,7 @@ async def inicio(request):
             descobertos.append({'id': k['id'], 'nome': k['nome'], 'n': len(fora)})
     painel = {'prazo': cfg['alerta_dias'], 'descobertos': descobertos, 'sem_cct': sum(x['n'] for x in descobertos),
               'tem_postos': bool(postos_todos)}
-    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, atencao=atencao,
-                  painel=painel,
+    return pagina(request, 'inicio.html', sindicatos=sindicatos, q=q, alertas=alertas, painel=painel,
                   menu='sindicatos')
 
 

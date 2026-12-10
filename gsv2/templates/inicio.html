@@ -14,10 +14,6 @@
     <summary><b>{{ alertas.proxima|length }}</b><span>CCTs a vencer em {{ painel.prazo }} dias</span>{% if alertas.proxima %}<small>Ver quais</small>{% endif %}</summary>
     <ul>{% for a in alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }}) <a class="suave" href="{{ MEDIADOR_URL }}" target="_blank" rel="noopener noreferrer" data-copiar="{{ a.cnpj }}" title="Abre o Mediador e copia o CNPJ do sindicato">Procurar no Mediador</a></li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
   </details>
-  <details class="cartao indicador {{ 'atencao' if atencao }}">
-    <summary><b>{{ atencao|length }}</b><span>Contratos com pendência</span>{% if atencao %}<small>Ver quais</small>{% endif %}</summary>
-    <ul>{% for k in atencao %}<li>{% if pode_editar %}<a href="/contratos/{{ k.id }}">{{ k.nome }}</a>{% else %}<b>{{ k.nome }}</b>{% endif %}: {{ k.pendencias|join('; ') }}</li>{% else %}<li>Nenhum.</li>{% endfor %}</ul>
-  </details>
   <details class="cartao indicador {{ 'atencao' if painel.descobertos }}">
     <summary><b>{{ painel.sem_cct }}</b><span>Municípios com posto fora das CCTs do contrato</span>{% if painel.descobertos %}<small>Ver contratos</small>{% endif %}</summary>
     <ul>{% for x in painel.descobertos %}<li><a href="/contratos/{{ x.id }}/postos?ver=fora">{{ x.nome }}</a>: {{ x.n }}</li>{% else %}<li>{{ 'Todos cobertos.' if painel.tem_postos else 'Nenhum posto importado.' }}</li>{% endfor %}</ul>
