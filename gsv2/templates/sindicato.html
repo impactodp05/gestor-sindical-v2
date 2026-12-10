@@ -14,6 +14,8 @@
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/manual">Cadastrar manualmente</a>
     <a class="botao secundario" href="/sindicatos/{{ s.id }}/editar">Editar sindicato</a>
   </div>{% endif %}
+  <p class="mediador"><a class="botao secundario" href="{{ MEDIADOR_URL }}" target="_blank" rel="noopener noreferrer" data-copiar="{{ s.cnpj }}">Procurar no Mediador</a>
+    <span class="suave" data-copiado>Abre a consulta do Mediador em outra aba e copia o CNPJ do sindicato. Cole no campo CNPJ, baixe o PDF e use “Atualizar CCT” ou “Adicionar CCT”.</span></p>
 </header>
 <h2 class="secao">Convenções coletivas</h2>
 {% set atuais = ccts|rejectattr('substituida')|list %}
