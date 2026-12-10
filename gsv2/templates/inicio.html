@@ -21,13 +21,13 @@
 </section>
 {% endif %}
 <form class="pesquisa" role="search">
-  <input name="q" data-sugerir="busca" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
+  {% if ordem != 'nome' %}<input type="hidden" name="ordem" value="{{ ordem }}">{% endif %}<input name="q" data-sugerir="busca" value="{{ q }}" placeholder="Apelido, nome, CNPJ, código Domínio, município ou função" aria-label="Pesquisar sindicatos">
   <button>Pesquisar</button>
 </form>
 <div class="cartao rolagem">
 {% if sindicatos %}
 <table>
-  <thead><tr><th>Código</th><th>Sindicato</th><th>CNPJ</th><th>CCTs em acompanhamento</th></tr></thead>
+  {% set busca = "&q=" ~ (q|urlencode) if q else "" %}<thead><tr><th aria-sort="{{ 'ascending' if ordem == 'codigo' else 'descending' if ordem == 'codigo_desc' else 'none' }}"><a class="ordenar" href="/?ordem={{ 'codigo_desc' if ordem == 'codigo' else 'codigo' }}{{ busca }}" title="Ordenar pelo código (clique de novo para inverter)">Código{% if ordem == 'codigo' %} ▲{% elif ordem == 'codigo_desc' %} ▼{% endif %}</a></th><th aria-sort="{{ 'ascending' if ordem == 'nome' else 'none' }}"><a class="ordenar" href="/?ordem=nome{{ busca }}" title="Ordem alfabética">Sindicato{% if ordem == 'nome' %} ▲{% endif %}</a></th><th>CNPJ</th><th>CCTs em acompanhamento</th></tr></thead>
   <tbody>
   {% for s in sindicatos %}
     <tr>

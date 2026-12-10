@@ -247,6 +247,29 @@ def test_duplicidade_de_sindicato_diz_o_campo_e_o_sindicato(servidor):
     assert 'Código Domínio 91 repetido' in plano[2]['motivo'] and 'Apelido NOVO repetido' in plano[2]['motivo']
 
 
+def test_lista_de_sindicatos_ordena_por_codigo_ou_nome(servidor):
+    app, base = servidor
+    n = logado(base)
+    novo_sindicato(n, codigo='10', apelido='ALFA', cnpj=CNPJ)
+    novo_sindicato(n, codigo='2', apelido='ÉPSILON', cnpj='45.723.174/0001-10')
+    novo_sindicato(n, codigo='3', apelido='BETA', cnpj='04.252.011/0001-10')
+
+    def ordem(caminho):
+        html = n.pedir(caminho)[2].split('<tbody>')[1]
+        return [x for x in re.findall(r'<b>(ALFA|BETA|ÉPSILON)</b>', html)]
+
+    assert ordem('/') == ['ALFA', 'BETA', 'ÉPSILON']                    # padrão: alfabética
+    assert ordem('/?ordem=nome') == ['ALFA', 'BETA', 'ÉPSILON']
+    assert ordem('/?ordem=codigo') == ['ÉPSILON', 'BETA', 'ALFA']       # 2, 3, 10
+    assert ordem('/?ordem=codigo_desc') == ['ALFA', 'BETA', 'ÉPSILON']  # 10, 3, 2
+    html = n.pedir('/?ordem=codigo')[2]
+    assert 'href="/?ordem=codigo_desc"' in html and 'Código ▲' in html
+    assert 'name="ordem" value="codigo"' in html                       # a pesquisa mantém a ordem
+    html = n.pedir('/?ordem=codigo_desc&q=a')[2]
+    assert 'href="/?ordem=codigo&amp;q=a"' in html and 'Código ▼' in html
+    assert ordem('/?ordem=qualquer') == ['ALFA', 'BETA', 'ÉPSILON']
+
+
 def test_regras_de_dados():
     assert dados.cnpj_valido('62.653.233/0001-40') and not dados.cnpj_valido('62.653.233/0001-41')
     assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [
