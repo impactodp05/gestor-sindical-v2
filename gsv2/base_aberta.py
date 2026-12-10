@@ -10,6 +10,8 @@ monta a mesma leitura que o PDF gera. Nada é gravado sem a revisão do usuário
 from __future__ import annotations
 
 import csv
+import ctypes
+import gc
 import html
 import http.cookiejar
 import io
@@ -126,7 +128,9 @@ _FIM_DO_REGISTRO = re.compile(rb';([A-Z]{2,4}\d{4,8}/\d{4});(?:\d{4}/\d{2}/\d{2}
 _INICIO_DO_REGISTRO = re.compile(rb'\n(\d{14});([^;\r\n]*);')
 # Fim de um registro (número do instrumento) e, se vier logo depois, o começo do próximo (CNPJ e nome).
 _VIRADA = re.compile(rb';([A-Z]{2,4}\d{4,8}/\d{4});[\d/]*(?:\r?\n(?:(\d{14});([^;\r\n]*);)?|$)')
-BLOCO = 16 * 1024 * 1024
+# Blocos de 1 MB: com 16 MB a leitura chegava a 250 MB de memória e derrubava o servidor
+# gratuito (512 MB); com 1 MB fica em uns 15 MB além do sistema, e não fica mais lenta.
+BLOCO = 1024 * 1024
 
 
 def _blocos(binario):
@@ -140,7 +144,7 @@ def _blocos(binario):
                 yield resto
             return
         corte = None
-        for m in _INICIO_DO_REGISTRO.finditer(resto, max(0, len(resto) - 1024 * 1024)):
+        for m in _INICIO_DO_REGISTRO.finditer(resto, max(0, len(resto) - BLOCO)):
             corte = m.start() + 1
         if corte is None:
             continue                # registro maior que o pedaço olhado: lê mais
@@ -186,6 +190,16 @@ def _decodificar_partes(partes):
         destino = partes.setdefault(registro.decode(), {})
         for cnpj, nome in nomes.items():
             destino.setdefault(cnpj.decode(), nome.decode('utf-8', errors='replace').strip())
+
+
+def devolver_memoria():
+    """Depois de cada arquivo: recolhe o lixo e devolve ao sistema a memória livre
+    (no Linux o Python costuma segurá-la, e o servidor gratuito tem só 512 MB)."""
+    gc.collect()
+    try:
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 def procurar(arquivo_zip, cnpjs, partes=None) -> dict:
