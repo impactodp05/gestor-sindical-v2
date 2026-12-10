@@ -8,11 +8,11 @@
 <section class="painel" aria-label="Resumo">
   <details class="cartao indicador {{ 'erro' if alertas.vencida }}">
     <summary><b>{{ alertas.vencida|length }}</b><span>CCTs vencidas</span>{% if alertas.vencida %}<small>Ver quais</small>{% endif %}</summary>
-    <ul>{% for a in alertas.vencida %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
+    <ul>{% for a in alertas.vencida %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }}) <a class="suave" href="{{ MEDIADOR_URL }}" target="_blank" rel="noopener noreferrer" data-copiar="{{ a.cnpj }}" title="Abre o Mediador e copia o CNPJ do sindicato">Procurar no Mediador</a></li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if alertas.proxima }}">
     <summary><b>{{ alertas.proxima|length }}</b><span>CCTs a vencer em {{ painel.prazo }} dias</span>{% if alertas.proxima %}<small>Ver quais</small>{% endif %}</summary>
-    <ul>{% for a in alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }})</li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
+    <ul>{% for a in alertas.proxima %}<li><a href="/convencoes/{{ a.id }}">{{ a.apelido }}{{ ', ' ~ a.identificacao if a.identificacao }}</a>: até {{ a.fim }} ({{ a.texto|lower }}) <a class="suave" href="{{ MEDIADOR_URL }}" target="_blank" rel="noopener noreferrer" data-copiar="{{ a.cnpj }}" title="Abre o Mediador e copia o CNPJ do sindicato">Procurar no Mediador</a></li>{% else %}<li>Nenhuma.</li>{% endfor %}</ul>
   </details>
   <details class="cartao indicador {{ 'atencao' if atencao }}">
     <summary><b>{{ atencao|length }}</b><span>Contratos com pendência</span>{% if atencao %}<small>Ver quais</small>{% endif %}</summary>
