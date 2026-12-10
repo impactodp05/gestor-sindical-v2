@@ -47,7 +47,7 @@ class Navegador:
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())).open
         self.csrf = ''
 
-    def pedir(self, caminho, campos=None, pdf=None, csrf=True):
+    def pedir(self, caminho, campos=None, pdf=None, csrf=True, campo='pdf', arquivo='c.pdf'):
         corpo, cabecalhos = None, {}
         if campos is not None:
             itens = list(campos.items()) if isinstance(campos, dict) else list(campos)
@@ -57,7 +57,7 @@ class Navegador:
                 limite = uuid.uuid4().hex
                 partes = [f'--{limite}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode()
                           for n, v in itens]
-                partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="pdf"; filename="c.pdf"\r\n'
+                partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="{campo}"; filename="{arquivo}"\r\n'
                               '\r\n'.encode() + pdf + f'\r\n--{limite}--\r\n'.encode())
                 corpo = b''.join(partes)
                 cabecalhos['Content-Type'] = f'multipart/form-data; boundary={limite}'
@@ -1869,3 +1869,103 @@ def test_reuso_de_conexao_no_postgres():
     with banco.conectar() as c:      # a conexão devolvida após o erro está limpa
         assert c.um('SELECT 1 AS um')['um'] == 1
     db.fechar_paradas()
+
+
+def test_exportar_e_importar_sindicatos_entre_empresas(servidor):
+    app, base = servidor
+    n = logado(base)
+    outro_cnpj = '33.444.555/0001-81'
+    sid = novo_sindicato(n, '10', 'ASSEIO RECIFE')
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO DE EXEMPLO'),
+              ('registro_mte', 'XX000001/2025'), ('vigencia_inicio', '01/01/2025'), ('vigencia_fim', '31/12/2025'),
+              ('data_base', '01/01'), ('municipios', 'Recife/PE\nOlinda/PE'),
+              ('b_beneficio', 'PAF'), ('b_valor', '50,00'), ('b_pago_pela_empresa', 'sim'),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1'),
+              ('c_tipo', 'NEGOCIAL'), ('c_devido_por', 'empregado'), ('c_valor', '30,00'), ('c_percentual', ''),
+              ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '1')]
+    antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
+    n.pedir('/contratos/novo')
+    n.pedir('/contratos/novo', [('nome', 'Contrato Secreto'), ('cct', antiga)])
+    n.pedir(f'/convencoes/{antiga}/atualizar')
+    _, revisao, _ = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
+    n.pedir(revisao)
+    atualizada = [(k, {'registro_mte': 'XX000001/2026', 'vigencia_inicio': '01/01/2026',
+                       'vigencia_fim': '31/12/2026', 'b_valor': '55,00'}.get(k, v)) for k, v in campos]
+    nova = n.pedir(revisao, atualizada + [('mover_contratos', 'sim')])[1].rsplit('/', 1)[1]
+    assert nova != antiga
+    sid2 = novo_sindicato(n, '20', 'VIGILANTES', outro_cnpj)
+    _, revisao, _ = enviar_cct(n, sid2, 'Vigilância')
+    n.pedir(revisao, [*campos[:1], ('identificacao', 'Vigilância'), *campos[2:]])
+
+    # Exportar: escolhe os dois; sem marcar nenhum, avisa.
+    tela = n.pedir('/sindicatos/transferir')[2]
+    assert 'ASSEIO RECIFE' in tela and 'VIGILANTES' in tela and 'data-marca-todos="sindicato"' in tela
+    assert n.pedir('/sindicatos/transferir', {'acao': 'exportar'})[0] == 400
+    status, _, arquivo = n.pedir('/sindicatos/transferir', [('acao', 'exportar'), ('sindicato', sid),
+                                                           ('sindicato', sid2)])
+    pacote = json.loads(arquivo)
+    assert status == 200 and pacote['formato'] == 'gestor-sindical-v2/sindicatos'
+    assert [s['apelido'] for s in pacote['sindicatos']] == ['ASSEIO RECIFE', 'VIGILANTES']
+    assert len(pacote['sindicatos'][0]['ccts']) == 2
+    assert 'CONTRATO SECRETO' not in arquivo.upper() and 'nao-pode-ser-gravado' not in arquivo
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um("SELECT alvo FROM historico WHERE acao = 'Exportou sindicatos'")['alvo'] == \
+            'ASSEIO RECIFE, VIGILANTES'
+
+    # Segunda empresa já tem os VIGILANTES (mesmo CNPJ), sem CCT.
+    g, _ = entrar_geral(base)
+    cadastrar_empresa(g)
+    seg = Navegador(base)
+    assert entrar_em(seg, 'admin', SENHA, OUTRA)[1] == '/'
+    vig_seg = novo_sindicato(seg, '20', 'VIGILANTES DA SEGUNDA', outro_cnpj)
+    seg.pedir('/sindicatos/transferir')
+    assert 'não é uma exportação' in seg.pedir('/sindicatos/transferir', {'acao': 'importar'}, b'{"x": 1}',
+                                                campo='arquivo', arquivo='x.json')[2]
+    _, conferir, tela = seg.pedir('/sindicatos/transferir', {'acao': 'importar'}, arquivo.encode(),
+                                  campo='arquivo', arquivo='s.json')
+    assert conferir.startswith('/sindicatos/transferir/') and 'Nada foi gravado' in tela
+    assert 'Novo cadastro com 2 CCT(s)' in tela and 'VIGILANTES DA SEGUNDA' in tela
+    assert n.pedir(conferir)[0] == 404                       # a revisão é só de quem enviou
+    assert seg.pedir(f'/revisao/{conferir.rsplit("/", 1)[1]}')[0] == 404
+    status, caminho, tela = seg.pedir(conferir, [('acao', 'importar'), ('sindicato', '0'), ('sindicato', '1')])
+    assert caminho == '/' and 'Importação concluída: 1 sindicato(s) novo(s) e 3 CCT(s) incluída(s).' in tela
+
+    central = app.state.central
+    with central.banco_de(central.por_cnpj(OUTRA)).conectar() as c:
+        s = c.um("SELECT * FROM sindicatos WHERE cnpj = ?", (CNPJ,))
+        assert s['apelido'] == 'ASSEIO RECIFE' and s['codigo_dominio'] == '10'
+        ccts = c.todos('SELECT * FROM convencoes WHERE sindicato_id = ? ORDER BY ordem', (s['id'],))
+        assert [v['registro_mte'] for v in ccts] == ['XX000001/2025', 'XX000001/2026']
+        passo = json.loads(ccts[1]['dados'])['atualizacao']
+        assert passo['anterior_id'] == ccts[0]['id'] and passo['contratos'] == []
+        assert c.um('SELECT COUNT(*) AS n FROM convencao_municipio WHERE convencao_id = ?', (ccts[0]['id'],))['n'] == 2
+        assert c.um('SELECT COUNT(*) AS n FROM sindicatos')['n'] == 2            # VIGILANTES não duplicou
+        assert c.um('SELECT COUNT(*) AS n FROM convencoes WHERE sindicato_id = ?', (int(vig_seg),))['n'] == 1
+        assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 0
+        assert c.um('SELECT COUNT(*) AS n FROM historico WHERE acao LIKE ?', ('Importou%',))['n'] == 2
+    painel = seg.pedir(f"/convencoes/{ccts[1]['id']}")[2]
+    assert 'Versões anteriores (1)' in painel and 'PAF' in painel
+    assert seg.pedir(conferir)[0] == 404                     # já concluída
+
+    # Mandar o mesmo arquivo de novo não duplica nada.
+    seg.pedir('/sindicatos/transferir')
+    _, conferir, tela = seg.pedir('/sindicatos/transferir', {'acao': 'importar'}, arquivo.encode(),
+                                  campo='arquivo', arquivo='s.json')
+    assert tela.count('Nada a importar') == 2 and 'name="sindicato" value="0"' not in tela
+    assert seg.pedir(conferir, [('acao', 'importar'), ('sindicato', '0')])[0] == 200
+    with central.banco_de(central.por_cnpj(OUTRA)).conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM convencoes')['n'] == 3
+
+
+def test_importacao_recusa_codigo_dominio_de_outro_sindicato_e_quem_so_le():
+    from gsv2 import transferencia, usuarios
+    assert not usuarios.pode_acessar({'admin': 0, 'permissao': 'leitura'}, 'transferir_sindicatos', 'GET')
+    assert not usuarios.pode_acessar({'admin': 0, 'permissao': 'leitura'}, 'conferir_transferencia', 'GET')
+    with pytest.raises(ValueError, match='CNPJ inválido'):
+        transferencia.ler(json.dumps({'formato': transferencia.FORMATO, 'versao': 1, 'sindicatos': [
+            {'codigo_dominio': '1', 'apelido': 'X', 'cnpj': '11.111.111/1111-11', 'ccts': []}]}).encode())
+    with pytest.raises(ValueError, match='Início da vigência'):
+        transferencia.ler(json.dumps({'formato': transferencia.FORMATO, 'versao': 1, 'sindicatos': [
+            {'codigo_dominio': '1', 'apelido': 'X', 'cnpj': CNPJ, 'ccts': [
+                {'dados': {'identificacao': 'A', 'nome_completo': 'N', 'vigencia_inicio': 'x'}}]}]}).encode())

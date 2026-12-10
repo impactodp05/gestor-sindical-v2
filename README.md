@@ -116,3 +116,10 @@ variável `WEB_CONCURRENCY` com o número de processos (o uvicorn lê sozinho; s
 processo usa cerca de 60 MB parado, mais a leitura de PDF; no plano gratuito (512 MB) use no máximo 2.
 Ao abrir, um processo prepara os bancos por vez (trava do PostgreSQL), para não haver erro de tabela
 criada em dobro. O limite de tentativas de login vale por processo.
+
+## Exportar e importar sindicatos entre empresas
+Em Sindicatos, "Exportar / importar" (quem tem leitura e edição). Marque os sindicatos e baixe o arquivo
+(.json) com o cadastro e todas as CCTs de cada um: cláusulas, funções, benefícios, contribuições, base
+territorial, termos aditivos e histórico. Contratos e postos não vão. Na outra empresa, envie o arquivo,
+confira e marque o que importar. Sindicato já cadastrado (mesmo CNPJ) não é duplicado: entram só as CCTs
+que faltam. Código Domínio já usado por outro sindicato impede a importação daquele cadastro.
