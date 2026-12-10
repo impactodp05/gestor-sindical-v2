@@ -6,6 +6,7 @@ import os
 import secrets
 import tempfile
 import threading
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
@@ -1514,13 +1515,16 @@ async def conferir_aditivo(request):
 BUSCA_MEDIADOR = 'busca-mediador'          # um resultado por empresa, guardado em rascunhos
 BUSCA_PARADA = timedelta(minutes=30)       # 'rodando' há mais tempo que isso: o processo caiu
 MESES_DE_BUSCA = (1, 2, 3, 6, 12)
+PROCESSO = uuid.uuid4().hex                # muda a cada reinício do sistema
 
 
 def _ler_busca(c):
     linha = c.um('SELECT dados, criado_em FROM rascunhos WHERE token = ?', (BUSCA_MEDIADOR,))
     busca = json.loads(linha['dados']) if linha else None
-    if busca and busca.get('estado') == 'rodando' and \
-            datetime.fromisoformat(busca['atualizado']) < datetime.now(timezone.utc) - BUSCA_PARADA:
+    # A busca roda dentro do sistema: se ele reiniciou (falta de memória, atualização), ela morreu junto.
+    if busca and busca.get('estado') == 'rodando' and (
+            busca.get('processo') != PROCESSO or
+            datetime.fromisoformat(busca['atualizado']) < datetime.now(timezone.utc) - BUSCA_PARADA):
         busca.update(estado='erro', erro='A busca foi interrompida (o sistema reiniciou). Busque de novo.')
     return busca
 
@@ -1580,6 +1584,7 @@ def _rodar_busca(banco, busca, cnpjs, registros):
                     temporario.seek(0)
                     do_arquivo = ba.procurar(temporario, cnpjs, partes_do_arquivo)
                 _guardar_arquivo_lido(banco, arquivo, cnpjs, do_arquivo, partes_do_arquivo)
+                ba.devolver_memoria()
             for registro, i in do_arquivo.items():
                 if set(i['partes']) & set(cnpjs):
                     achados.setdefault(registro, i)        # o mais recente primeiro
@@ -1661,7 +1666,7 @@ async def mediador_buscar(request):
         return ir('/mediador')
     busca = {'tipo': 'busca_mediador', 'estado': 'rodando', 'meses': meses, 'inicio': agora(),
              'usuario': request.state.usuario['usuario'], 'progresso': 'Procurando os arquivos...',
-             'arquivos': [], 'achados': {}, 'partes': {}, 'erro': ''}
+             'arquivos': [], 'achados': {}, 'partes': {}, 'erro': '', 'processo': PROCESSO}
     _gravar_busca(banco, busca, request.state.usuario['id'])
     INICIAR_BUSCA(banco, busca, cnpjs, registros)
     return ir('/mediador')

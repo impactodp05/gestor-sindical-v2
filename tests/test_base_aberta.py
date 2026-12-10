@@ -153,3 +153,25 @@ def test_busca_na_tela_e_revisao(servidor, monkeypatch):
     n.pedir('/sindicatos/novo', {'codigo_dominio': '55', 'apelido': 'PATRONAL', 'cnpj': '99.888.777/0001-00'})
     n.pedir('/mediador/buscar', {'meses': '1'})
     assert len(baixados) == 2
+
+
+def test_blocos_pequenos_dao_o_mesmo_resultado(monkeypatch):
+    """Blocos menores que um registro: o leitor junta pedaços até achar o começo do próximo."""
+    partes_grande, partes_pequeno = {}, {}
+    grande = ba.procurar(arquivo_do_mes(), [LABORAL], partes_grande)
+    monkeypatch.setattr(ba, 'BLOCO', 64)
+    pequeno = ba.procurar(arquivo_do_mes(), [LABORAL], partes_pequeno)
+    assert pequeno == grande and partes_pequeno == partes_grande
+    ba.devolver_memoria()
+
+
+def test_busca_de_antes_de_reiniciar_aparece_como_interrompida(servidor, monkeypatch):
+    app, base = servidor
+    monkeypatch.setattr(aplicacao, 'INICIAR_BUSCA', lambda *a: None)       # a busca não chega a terminar
+    n = logado(base)
+    cadastrar(n, '31/12/2026')
+    tela = n.pedir('/mediador/buscar', {'meses': '1'})[2]
+    assert 'interrompida' not in tela                                       # ainda rodando neste processo
+    monkeypatch.setattr(aplicacao, 'PROCESSO', 'outro')                     # o sistema reiniciou
+    tela = n.pedir('/mediador')[2]
+    assert 'interrompida' in tela and 'Buscar agora' in tela
