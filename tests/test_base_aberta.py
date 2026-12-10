@@ -14,7 +14,7 @@ COLUNAS = ['NRCNPJ', 'NORazaoSocial', 'NOResponsavelLegal', 'NOLogradouro', 'NRL
            'DTInicioVigenciaInstrumentoColetivo', 'DTFimVigenciaInstrumentoColetivo', 'NOTituloClausula',
            'DSClausula', 'NOGrupo', 'NOSubGrupo', 'TPInstrumentoColetivo', 'NRRequerimento', 'NRRegistro', 'DTRegistro']
 LABORAL = '11222333000181'          # o CNPJ de test_web
-PATRONAL = '99888777000166'
+PATRONAL = '99888777000100'
 OUTRO_PATRONAL = '55444333000122'
 
 CLAUSULAS = [
@@ -80,7 +80,7 @@ def test_leitura_igual_a_do_pdf():
     assert lido['base_territorial']['municipios'] == ['ÁGUA PRETA/PE', 'RECIFE/PE']
     assert {(f['funcao'], f['salario']) for f in lido['funcoes']} == {('Zelador', '2.300,00'), ('Porteiro', '2.100,00')}
     assert [(c['valores'], c['devido_por']) for c in lido['contribuicoes']] == [(['35,00'], 'empregado')]
-    assert {p['cnpj'] for p in lido['partes']} == {'11.222.333/0001-81', '99.888.777/0001-66'}
+    assert {p['cnpj'] for p in lido['partes']} == {'11.222.333/0001-81', '99.888.777/0001-00'}
 
 
 def test_ordinais():
@@ -110,7 +110,9 @@ def test_busca_na_tela_e_revisao(servidor, monkeypatch):
     monkeypatch.setattr(ba, 'listar_arquivos', lambda abridor, meses: [
         {'nome': 'DadosAbertosMEDIADOR_2027-01.zip', 'caminho': '/x', 'tamanho': 1, 'alterado': '2027-01-25T00:00:00Z',
          'mes': (2027, 1)}])
-    monkeypatch.setattr(ba, 'baixar', lambda abridor, arquivo, destino: destino.write(arquivo_do_mes().read()))
+    baixados = []
+    monkeypatch.setattr(ba, 'baixar', lambda abridor, arquivo, destino: (baixados.append(arquivo['nome']),
+                                                                       destino.write(arquivo_do_mes().read())))
     monkeypatch.setattr(aplicacao, 'INICIAR_BUSCA', aplicacao._rodar_busca)
     n = logado(base)
     cadastrar(n, '31/12/2026')                       # SÃO JOÃO, Asseio, Água Preta/PE
@@ -142,3 +144,12 @@ def test_busca_na_tela_e_revisao(servidor, monkeypatch):
     tela = n.pedir('/mediador')[2]
     assert '0 novidade(s)' in tela and 'PE000010/2027' not in tela
     assert 'outra(s) CCT(s) vigente(s)' in tela and 'PE000011/2027' in tela
+    # a segunda busca usa o arquivo já lido, porque o Ministério não o atualizou
+    assert len(baixados) == 1
+    tela = n.pedir('/mediador/buscar', {'meses': '1'})[2]
+    assert len(baixados) == 1 and '(1 já lido(s) antes e sem mudança)' in tela and 'PE000011/2027' in tela
+    # um sindicato novo faz o arquivo ser lido de novo
+    n.pedir('/sindicatos/novo')
+    n.pedir('/sindicatos/novo', {'codigo_dominio': '55', 'apelido': 'PATRONAL', 'cnpj': '99.888.777/0001-00'})
+    n.pedir('/mediador/buscar', {'meses': '1'})
+    assert len(baixados) == 2

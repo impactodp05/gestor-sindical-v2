@@ -1537,25 +1537,59 @@ def _gravar_busca(banco, busca, usuario_id=None):
                        (json.dumps(busca, ensure_ascii=False), agora(), BUSCA_MEDIADOR))
 
 
+def _arquivo_ja_lido(banco, arquivo, cnpjs):
+    """O que já foi lido deste arquivo, se ele não mudou e cobre todos os CNPJs de agora."""
+    with banco.conectar() as c:
+        guardado = c.um('SELECT * FROM base_aberta_arquivos WHERE nome = ?', (arquivo['nome'],))
+    if not guardado or guardado['alterado'] != arquivo['alterado'] or \
+            not set(cnpjs) <= set(json.loads(guardado['cnpjs'])):
+        return None
+    partes = {r: dict.fromkeys(lista, '') for r, lista in json.loads(guardado['partes']).items()}
+    return json.loads(guardado['achados']), partes
+
+
+def _guardar_arquivo_lido(banco, arquivo, cnpjs, achados, partes):
+    valores = (arquivo['nome'], arquivo['alterado'], json.dumps(sorted(cnpjs)),
+               json.dumps(achados, ensure_ascii=False), json.dumps({r: sorted(p) for r, p in partes.items()}), agora())
+    with banco.conectar() as c:
+        c.executar('DELETE FROM base_aberta_arquivos WHERE nome = ?', (arquivo['nome'],))
+        c.executar('INSERT INTO base_aberta_arquivos (nome, alterado, cnpjs, achados, partes, lido_em) '
+                   'VALUES (?, ?, ?, ?, ?, ?)', valores)
+
+
 def _rodar_busca(banco, busca, cnpjs, registros):
-    """Baixa um mês por vez, guarda só o que é dos sindicatos cadastrados e apaga o arquivo."""
+    """Lê um mês por vez e guarda só o que é dos sindicatos cadastrados. Arquivo que o
+    Ministério não atualizou desde a última busca não é baixado de novo."""
     try:
+        cnpjs = sorted({d.so_digitos(x) for x in cnpjs if d.so_digitos(x)})
         abridor = ba._abridor()
         arquivos = ba.listar_arquivos(abridor, ba.meses_para_buscar(date.today(), busca['meses']))
         if not arquivos:
             raise ValueError('Nenhum arquivo da base aberta encontrado para esses meses.')
         achados, partes = {}, {}
         for n, arquivo in enumerate(arquivos, start=1):
-            busca['progresso'] = f'Lendo {arquivo["nome"]} ({n} de {len(arquivos)})...'
-            _gravar_busca(banco, busca)
-            with tempfile.TemporaryFile() as temporario:
-                ba.baixar(abridor, arquivo, temporario)
-                temporario.seek(0)
-                for registro, i in ba.procurar(temporario, cnpjs, partes).items():
+            ja_lido = _arquivo_ja_lido(banco, arquivo, cnpjs)
+            if ja_lido:
+                do_arquivo, partes_do_arquivo = ja_lido
+            else:
+                busca['progresso'] = f'Lendo {arquivo["nome"]} ({n} de {len(arquivos)})...'
+                _gravar_busca(banco, busca)
+                partes_do_arquivo = {}
+                with tempfile.TemporaryFile() as temporario:
+                    ba.baixar(abridor, arquivo, temporario)
+                    temporario.seek(0)
+                    do_arquivo = ba.procurar(temporario, cnpjs, partes_do_arquivo)
+                _guardar_arquivo_lido(banco, arquivo, cnpjs, do_arquivo, partes_do_arquivo)
+            for registro, i in do_arquivo.items():
+                if set(i['partes']) & set(cnpjs):
                     achados.setdefault(registro, i)        # o mais recente primeiro
-            busca['arquivos'].append({'nome': arquivo['nome'], 'alterado': arquivo['alterado'][:10]})
+            for registro, p in partes_do_arquivo.items():
+                if registro in registros or registro in do_arquivo:
+                    partes.setdefault(registro, set()).update(p)
+            busca['arquivos'].append({'nome': arquivo['nome'], 'alterado': arquivo['alterado'][:10],
+                                      'guardado': bool(ja_lido)})
         busca.update(estado='pronto', progresso='', achados=achados,
-                     partes={r: sorted(p) for r, p in partes.items() if r in registros or r in achados})
+                     partes={r: sorted(p) for r, p in partes.items()})
     except Exception as e:      # o erro aparece na tela; nada foi gravado nas CCTs
         busca.update(estado='erro', erro=f'Não consegui ler a base aberta: {e}'[:400])
     _gravar_busca(banco, busca)

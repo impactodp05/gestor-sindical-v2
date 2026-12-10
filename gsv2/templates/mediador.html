@@ -9,7 +9,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p><label for="meses">Registros dos últimos</label>
     <select id="meses" name="meses">{% for m in meses_de_busca %}<option value="{{ m }}"{{ ' selected' if m == (busca.meses if busca else 2) }}>{{ m }} {{ 'mês' if m == 1 else 'meses' }}</option>{% endfor %}</select></p>
-  <p class="suave">Cada mês é um arquivo grande do Ministério, então a busca leva alguns minutos por mês. Você pode sair desta tela: o resultado fica guardado por um dia. Nada é gravado nas CCTs sem a sua revisão.</p>
+  <p class="suave">Cada mês é um arquivo grande do Ministério. Na primeira vez a busca leva cerca de 1 minuto por mês; depois, só os arquivos que o Ministério atualizou são lidos de novo. Você pode sair desta tela: o resultado fica guardado por um dia. Nada é gravado nas CCTs sem a sua revisão.</p>
   <p class="acoes"><button type="submit"{{ ' disabled' if (busca and busca.estado == 'rodando') or not tem_sindicatos }}>Buscar agora</button></p>
 </form>
 {% if busca %}
@@ -20,7 +20,7 @@
   <div class="mensagem erro" role="alert">{{ busca.erro }}</div>
   {% else %}
   <h2>{{ principais|length }} novidade(s) para as CCTs cadastradas</h2>
-  <p class="suave">Busca de {{ busca.meses }} {{ 'mês' if busca.meses == 1 else 'meses' }} feita por {{ busca.usuario }}, em {{ busca.arquivos|length }} arquivo(s) da base aberta{% if busca.arquivos %}, o mais recente atualizado pelo Ministério em {{ busca.arquivos|map(attribute='alterado')|max|data_br }}{% endif %}.</p>
+  <p class="suave">Busca de {{ busca.meses }} {{ 'mês' if busca.meses == 1 else 'meses' }} feita por {{ busca.usuario }}, em {{ busca.arquivos|length }} arquivo(s) da base aberta ({{ busca.arquivos|selectattr('guardado')|list|length }} já lido(s) antes e sem mudança){% if busca.arquivos %}, o mais recente atualizado pelo Ministério em {{ busca.arquivos|map(attribute='alterado')|max|data_br }}{% endif %}.</p>
   {% if principais %}{% with itens=principais %}{% include "mediador_itens.html" %}{% endwith %}
   {% else %}<p>Nenhuma CCT nova ou termo aditivo para as CCTs cadastradas nesse período.</p>{% endif %}
   {% endif %}

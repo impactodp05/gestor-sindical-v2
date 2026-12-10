@@ -110,6 +110,11 @@ TABELAS = (
         usuario TEXT NOT NULL, quando TEXT NOT NULL, assinatura TEXT NOT NULL,
         PRIMARY KEY (contrato_id, ano, mes))''',
     # Leitura aguardando revisão. Guarda o texto extraído, nunca o PDF.
+    # Arquivos da base aberta do Mediador já lidos: só o que é dos sindicatos cadastrados e as
+    # partes de cada instrumento. Um arquivo só é lido de novo quando o Ministério o atualiza.
+    '''CREATE TABLE IF NOT EXISTS base_aberta_arquivos (
+        nome TEXT PRIMARY KEY, alterado TEXT NOT NULL, cnpjs TEXT NOT NULL, achados TEXT NOT NULL,
+        partes TEXT NOT NULL, lido_em TEXT NOT NULL)''',
     '''CREATE TABLE IF NOT EXISTS rascunhos (
         token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, dados TEXT NOT NULL,
         criado_em TEXT NOT NULL)''',
