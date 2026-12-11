@@ -44,7 +44,7 @@ def procurar(c, termo: str):
                  for k in c.todos('SELECT * FROM contratos ORDER BY nome')
                  if contem(k['nome'], k['numero'], k['cliente'])]
     municipios = [(f"{m['nome']}/{m['uf']}", '', f"/municipios/{m['id']}")
-                  for m in c.todos('SELECT * FROM municipios ORDER BY uf, nome') if contem(m['nome'])]
+                  for m in c.todos('SELECT * FROM municipios ORDER BY uf, nome') if contem(m['nome'], f"{m['nome']}/{m['uf']}")]
     postos = [(p['dependencia'] or p['prefixo'], f"{p['contrato']}, prefixo {p['prefixo']}",
                f"/contratos/{p['contrato_id']}/postos")
               for p in c.todos('SELECT p.*, k.nome AS contrato FROM contrato_posto p '
