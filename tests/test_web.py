@@ -347,10 +347,16 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     inicio = n.pedir('/')[2]
     assert '<b>1</b><span>CCTs vencidas</span>' in inicio and '<span>CCTs a vencer em 60 dias</span>' in inicio
     for campo, termo, esperado in (('busca', 'sao joao', 'SÃO JOÃO'), ('busca', 'ZELA', 'Zelador'),
-                                   ('cidade', 'agua pr', 'ÁGUA PRETA'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
+                                   ('cidade', 'agua pr', 'ÁGUA PRETA/PE'), ('busca', 'agua pr', 'ÁGUA PRETA/PE'),
+                                   ('municipio', 'agua pr', 'ÁGUA PRETA/PE'), ('sindicato', 'JOÃO', 'SÃO JOÃO')):
         resposta = n.pedir(f'/sugestoes?campo={campo}&q={urllib.parse.quote(termo)}')[2]
         assert esperado in json.loads(resposta), (campo, termo)
     assert Navegador(base).pedir('/sugestoes?campo=busca&q=sao')[1] == '/entrar'
+    # A sugestão vem com a UF e as telas aceitam o texto assim.
+    sugerido = urllib.parse.quote('ÁGUA PRETA/PE')
+    assert 'SÃO JOÃO' in n.pedir(f'/?q={sugerido}')[2].split('<tbody>')[1]
+    assert re.search(r'href="/municipios/\d+">ÁGUA PRETA<', n.pedir(f'/municipios?q={sugerido}')[2])
+    assert 'ÁGUA PRETA/PE' in n.pedir(f'/busca?q={sugerido}')[2]
 
     n.pedir('/contratos/novo')
     n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', primeira_cct(app))])

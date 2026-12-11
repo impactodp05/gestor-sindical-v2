@@ -1172,6 +1172,9 @@ async def municipios(request):
     uf = request.query_params.get('uf', '')
     uf = uf if uf in d.UFS else ''
     alvo = d.chave(q)
+    com_uf = d.separar_municipio(q)       # 'LONDRINA/PR' (como vem da sugestão): nome e UF
+    if com_uf:
+        alvo, uf = d.chave(com_uf[0]), uf or com_uf[1]
     sql = ('SELECT m.id, m.nome, m.uf, m.codigo_ibge, m.chave, COUNT(x.convencao_id) AS ccts '
            'FROM municipios m LEFT JOIN convencao_municipio x ON x.municipio_id = m.id '
            'WHERE (? = \'\' OR m.uf = ?) AND (? = \'\' OR m.chave LIKE ?) '
@@ -1319,10 +1322,11 @@ async def sugestoes(request):
             valores.extend(v['identificacao'] for v in _convencoes(c) if v['identificacao'])
         if campo == 'contrato':
             coluna('SELECT nome AS v FROM contratos')
+        # Município sempre com a UF (LONDRINA/PR), para não confundir cidades de mesmo nome.
         if campo == 'municipio':
-            coluna('SELECT nome AS v FROM municipios')
+            coluna("SELECT nome || '/' || uf AS v FROM municipios")
         if campo in ('busca', 'cidade'):
-            coluna('SELECT DISTINCT m.nome AS v FROM municipios m '
+            coluna("SELECT DISTINCT m.nome || '/' || m.uf AS v FROM municipios m "
                    'JOIN convencao_municipio x ON x.municipio_id = m.id')
         if campo == 'busca':
             for v in c.todos('SELECT dados FROM convencoes'):
