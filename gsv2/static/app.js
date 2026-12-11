@@ -192,16 +192,85 @@ document.querySelectorAll('a[data-leva-filtros]').forEach(a => a.addEventListene
   e.preventDefault();
   location.href = url.toString();
 }));
-// Botão "Abrir" ao lado do número da cláusula (revisão da CCT): abre a cláusula lida na própria tela.
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-abrir-clausula]');
-  if (!b) return;
-  const campo = b.parentElement.querySelector('input');
-  const n = campo ? campo.value.trim() : '';
-  const alvo = n && document.getElementById('clausula-' + n);
-  if (!alvo) { b.textContent = n ? 'Não achei' : 'Sem número'; setTimeout(() => { b.textContent = 'Ver'; }, 1800); return; }
-  alvo.open = true;
-  location.hash = 'clausula-' + n;      // o Voltar do navegador retorna ao item
-  alvo.classList.add('clausula-aberta');
-  setTimeout(() => alvo.classList.remove('clausula-aberta'), 2500);
+// Revisão da CCT: "Ver" mostra a cláusula num painel ao lado, sem sair do item que está sendo conferido.
+(() => {
+  const painel = document.getElementById('painel-clausula');
+  if (!painel) return;
+  const titulo = painel.querySelector('[data-painel-titulo]'), texto = painel.querySelector('[data-painel-texto]');
+  const lista = painel.querySelector('[data-painel-lista]');
+  let origem = null;
+  const fechar = () => { painel.hidden = true; if (origem) origem.focus(); };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir-clausula]');
+    if (b) {
+      const campo = b.parentElement.querySelector('input');
+      const n = campo ? campo.value.trim() : '';
+      const alvo = n && document.getElementById('clausula-' + n);
+      if (!alvo) { b.textContent = n ? 'Não achei' : 'Sem nº'; setTimeout(() => { b.textContent = 'Ver'; }, 1800); return; }
+      titulo.textContent = alvo.dataset.titulo;
+      texto.textContent = alvo.querySelector('p.texto').textContent;
+      lista.href = '#clausula-' + n;
+      origem = b;
+      painel.hidden = false;
+      painel.scrollTop = 0;
+      painel.querySelector('[data-fechar-painel]').focus();
+      return;
+    }
+    if (e.target.closest('[data-fechar-painel]')) fechar();
+    const ir = e.target.closest('[data-painel-lista]');
+    if (ir) { const d = document.querySelector(ir.getAttribute('href')); if (d) d.open = true; painel.hidden = true; }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !painel.hidden) fechar(); });
+})();
+// Campos de texto longo crescem enquanto são editados e voltam a uma linha depois.
+document.addEventListener('focusin', e => {
+  const t = e.target.closest('textarea[data-cresce]');
+  if (t) { t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight + 2, 38) + 'px'; }
+});
+document.addEventListener('input', e => {
+  const t = e.target.closest('textarea[data-cresce]');
+  if (t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  const c = e.target.closest('.editor input');
+  if (c) c.title = c.value;
+});
+document.addEventListener('focusout', e => { const t = e.target.closest('textarea[data-cresce]'); if (t) t.style.height = ''; });
+// O texto inteiro aparece ao passar o mouse sobre um campo cortado.
+document.querySelectorAll('.editor input:not([type]), .editor input[type=text], .editor textarea').forEach(c => { if (c.value) c.title = c.value; });
+// Próximo item marcado "Conferir".
+(() => {
+  const botao = document.querySelector('[data-proximo-conferir]');
+  if (!botao) return;
+  const linhas = () => [...document.querySelectorAll('tr.a-conferir')];
+  const total = botao.querySelector('[data-total-conferir]');
+  let i = -1;
+  const atualizar = () => { const n = String(linhas().length); if (total.textContent !== n) total.textContent = n; botao.hidden = n === '0'; };
+  atualizar();
+  // Só as tabelas da revisão: linhas removidas ou acrescentadas mudam a contagem.
+  document.querySelectorAll('.editor tbody').forEach(t => new MutationObserver(atualizar).observe(t, { childList: true }));
+  botao.addEventListener('click', () => {
+    const l = linhas();
+    if (!l.length) return;
+    i = (i + 1) % l.length;
+    const tr = l[i];
+    const caixa = tr.closest('details');
+    if (caixa) caixa.open = true;
+    tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    tr.classList.add('realcada');
+    setTimeout(() => tr.classList.remove('realcada'), 1800);
+    const campo = tr.querySelector('input,select,textarea');
+    if (campo) campo.focus({ preventScroll: true });
+  });
+})();
+// Procurar nas cláusulas lidas.
+document.querySelectorAll('[data-filtrar-clausulas]').forEach(campo => {
+  const secao = campo.closest('section');
+  const itens = [...secao.querySelectorAll(':scope > details')];
+  const total = secao.querySelector('[data-filtro-total]');
+  const tirar = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  campo.addEventListener('input', () => {
+    const q = tirar(campo.value.trim());
+    let n = 0;
+    itens.forEach(d => { const ok = !q || tirar(d.textContent).includes(q); d.hidden = !ok; if (ok) n++; d.open = !!q && ok && n <= 3; });
+    total.textContent = q ? `${n} de ${itens.length}` : '';
+  });
 });

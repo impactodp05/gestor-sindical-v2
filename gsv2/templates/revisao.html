@@ -12,19 +12,19 @@
 {% macro linha_funcao(f, m=none) %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="f_funcao" value="{{ f.funcao }}" aria-label="Função">{{ destaque(m, 'a') }}</td><td><input name="f_cbo" value="{{ f.cbo }}" aria-label="CBO" size="7"></td>
 <td><input name="f_salario" value="{{ f.salario }}" aria-label="Salário" size="10"></td><td><span class="com-atalho"><input name="f_clausula" value="{{ f.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
-<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+<td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
 {% macro linha_beneficio(b, m=none) %}
-<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if b.conferir }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
 <td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
 <td><input name="b_percentual" value="{{ b.percentual|pct }}" aria-label="Percentual" size="4"></td>
 <td><select name="b_periodicidade" aria-label="Valor por dia ou por mês"><option value="">—</option><option value="dia" {{ 'selected' if b.periodicidade == 'dia' }}>Dia</option><option value="mes" {{ 'selected' if b.periodicidade == 'mes' }}>Mês</option></select></td>
 <td><input name="b_data_limite" value="{{ b.data_limite }}" aria-label="Data limite para o pagamento" placeholder="Ex.: dia 5"></td>
 <td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Desconto do empregado"></td>
-<td><textarea name="b_carga_horaria" aria-label="Valor conforme a carga horária" rows="2">{{ b.carga_horaria }}</textarea></td>
+<td><textarea name="b_carga_horaria" aria-label="Valor conforme a carga horária" rows="1" data-cresce>{{ b.carga_horaria }}</textarea></td>
 <td><input name="b_observacao" value="{{ b.observacao }}" aria-label="Observação"></td>
 <td><span class="com-atalho"><input name="b_clausula" value="{{ b.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
-<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+<td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
 {% macro seletor_de_meses(texto) %}{% set marcados = texto|meses_do_texto %}{% set curto = texto|meses_do_ano %}
 <div class="meses"><input type="hidden" name="c_mes_desconto" value="{{ texto|texto_dos_meses }}">
@@ -43,14 +43,14 @@
 <option value="13,14" {{ 'selected' if 13 in marcados and 14 in marcados }}>1ª e 2ª parcelas</option>
 </select></div>{% endmacro %}
 {% macro linha_contribuicao(c, m=none) %}
-<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}{{ destaque(m, 'a') }}</td>
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if c.conferir }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}{{ destaque(m, 'a') }}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
 <td><select name="c_filiados" aria-label="Desconta também dos empregados filiados"><option value="">—</option><option value="sim" {{ 'selected' if c.filiados == 'sim' }}>Sim</option><option value="nao" {{ 'selected' if c.filiados == 'nao' }}>Não</option></select></td>
 {% set vt = c|valor_e_teto %}<td><input name="c_valor" value="{{ vt[0] }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual|pct }}" aria-label="Percentual" size="4"></td>
 <td><input name="c_teto" value="{{ vt[1] }}" aria-label="Teto do desconto (R$)" size="8"></td>
 <td>{{ seletor_de_meses(c.mes_desconto or '') }}</td><td>{{ seletor_do_decimo(c.mes_desconto or '') }}</td><td><input name="c_vencimento" value="{{ c.vencimento }}" aria-label="Vencimento"></td>
 <td><span class="com-atalho"><input name="c_clausula" value="{{ c.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
-<td><button type="button" class="secundario pequeno" data-remover>Remover</button></td></tr>
+<td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
 {% block caminho %}<a href="/">Sindicatos</a><span>{{ dados.sindicato.apelido }}</span><span>{{ 'Editar CCT' if editando else 'Atualizar CCT' if atualizacao else 'Cadastrar CCT' if manual else 'Revisão da CCT' }}</span>{% endblock %}
 {% block conteudo %}
@@ -58,6 +58,10 @@
   <h1>{{ 'Editar dados' if editando else 'Atualizar CCT sem PDF' if atualizacao and manual else 'Cadastrar CCT sem PDF' if manual else 'Revise antes de salvar' }}</h1>
   <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
 </div></div>
+<nav class="atalhos-revisao sem-impressao" aria-label="Partes da revisão">
+  <a href="#sec-identificacao">Identificação</a><a href="#sec-beneficios">Benefícios ({{ dados.beneficios|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-contribuicoes">Contribuições ({{ dados.contribuicoes|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-funcoes">Funções e salários ({{ dados.funcoes|length }})</a>{% if dados.clausulas %}<a href="#sec-clausulas">Cláusulas ({{ dados.clausulas|length }})</a>{% endif %}
+  <button type="button" class="secundario pequeno" data-proximo-conferir hidden>Próximo item a conferir (<span data-total-conferir>0</span>)</button>
+</nav>
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
 {% for a in dados.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
 {% if sugestao %}<div class="mensagem atencao">Sugeri o desconto e a carga horária do vale a partir das cláusulas salvas. Confira e salve para gravar.</div>{% endif %}
@@ -85,7 +89,7 @@
 <form class="revisao" method="post" action="{{ acao }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
-  <section class="cartao"><h2>Identificação</h2>
+  <section class="cartao" id="sec-identificacao"><h2>Identificação</h2>
     <div class="grade">
       <div class="larga"><label for="ide">Apelido da CCT</label><input id="ide" name="identificacao" value="{{ dados.identificacao }}" maxlength="80" {{ 'readonly' if atualizacao and atualizacao.antiga.identificacao }} placeholder="Exemplo: Asseio, Interior, Montadoras"></div>
       <div class="larga"><label for="nome">Nome completo do sindicato</label><input id="nome" name="nome_completo" value="{{ dados.nome_completo }}">{{ antes_do_campo("nome_completo") }}</div>
@@ -98,30 +102,31 @@
         {% if dif and dif.municipios.removidos %}<small class="antes"><span class="selo vencida">Saíram</span> {{ dif.municipios.removidos|join(', ') }}</small>{% endif %}</div>
     </div>
   </section>
-  <section class="cartao editor"><h2>Benefícios</h2>
+  <section class="cartao editor" id="sec-beneficios"><h2>Benefícios</h2>
     {{ saiu(dif.beneficios if dif else none, 'beneficios' if atualizacao) }}
-    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Valor por</th><th>Pagamento até</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th></th></tr></thead>
+    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Valor por</th><th>Pagamento até</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
     <tbody>{% for b in dados.beneficios if not b.aguardando_exclusao %}{{ linha_beneficio(b, dif.beneficios.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
     <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>
     <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
   </section>
-  <section class="cartao editor"><h2>Contribuições</h2>
+  <section class="cartao editor" id="sec-contribuicoes"><h2>Contribuições</h2>
     {{ saiu(dif.contribuicoes if dif else none, 'contribuicoes' if atualizacao) }}
-    <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th title="Desconta também dos empregados filiados ao sindicato">Filiados</th><th>Valor (R$)</th><th>%</th><th>Teto (R$)</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th><th></th></tr></thead>
+    <div class="rolagem"><table id="contrib-t"><thead><tr><th>Tipo</th><th>Devida por</th><th title="Desconta também dos empregados filiados ao sindicato">Filiados</th><th>Valor (R$)</th><th>%</th><th>Teto (R$)</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
     <tbody>{% for c in dados.contribuicoes if not c.aguardando_exclusao %}{{ linha_contribuicao(c, dif.contribuicoes.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="contrib-t-modelo">{{ linha_contribuicao({'devido_por': 'empregado'}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="contrib-t">Adicionar contribuição</button></p>
   </section>
-  <details class="cartao editor recolhivel" {{ 'open' if manual or (dif and (dif.funcoes.novos or dif.funcoes.alterados or dif.funcoes.removidos)) }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
+  <details class="cartao editor recolhivel" id="sec-funcoes" {{ 'open' if manual or (dif and (dif.funcoes.novos or dif.funcoes.alterados or dif.funcoes.removidos)) }}><summary><h2>Funções e salários ({{ dados.funcoes|length }})</h2></summary>
     {{ saiu(dif.funcoes if dif else none) }}
-    <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th></th></tr></thead>
+    <div class="rolagem"><table id="funcoes-t"><thead><tr><th>Função</th><th>CBO</th><th>Salário (R$)</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
     <tbody>{% for f in dados.funcoes %}{{ linha_funcao(f, dif.funcoes.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="funcoes-t-modelo">{{ linha_funcao({}) }}</template>
     <p><button type="button" class="secundario pequeno" data-adicionar="funcoes-t">Adicionar função</button></p>
   </details>
-  {% if dados.clausulas %}<section class="cartao"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
-    {% for x in dados.clausulas %}{% set m = dif.clausulas.marcas[loop.index0] if dif and dif.clausulas else none %}<details id="clausula-{{ x.numero }}" class="{{ 'linha-' ~ m.estado if m and m.estado }}"><summary>{{ x.numero }}. {{ x.titulo }}{% if m and m.estado %} <span class="selo {{ 'item-novo' if m.estado == 'novo' else 'conferir' }}">{{ 'Nova' if m.estado == 'novo' else 'Alterada' }}</span>{% endif %}</summary><p class="texto">{{ x.texto }}</p>
+  {% if dados.clausulas %}<section class="cartao" id="sec-clausulas"><h2>Cláusulas lidas ({{ dados.clausulas|length }})</h2>
+    <p class="sem-impressao"><input type="search" data-filtrar-clausulas placeholder="Procurar nas cláusulas (título ou texto)" aria-label="Procurar nas cláusulas"> <span class="suave" data-filtro-total></span></p>
+    {% for x in dados.clausulas %}{% set m = dif.clausulas.marcas[loop.index0] if dif and dif.clausulas else none %}<details id="clausula-{{ x.numero }}" data-titulo="{{ x.numero }}. {{ x.titulo }}" class="{{ 'linha-' ~ m.estado if m and m.estado }}"><summary>{{ x.numero }}. {{ x.titulo }}{% if m and m.estado %} <span class="selo {{ 'item-novo' if m.estado == 'novo' else 'conferir' }}">{{ 'Nova' if m.estado == 'novo' else 'Alterada' }}</span>{% endif %}</summary><p class="texto">{{ x.texto }}</p>
       {% if m and m.antes %}<details><summary class="suave">Redação anterior ({{ m.antes.numero }}. {{ m.antes.titulo }})</summary><p class="texto suave">{{ m.antes.texto }}</p></details>{% endif %}</details>{% endfor %}
     {% if dif and dif.clausulas and dif.clausulas.removidos %}<h3>Cláusulas que saíram</h3>
     {% for x in dif.clausulas.removidos %}<details class="linha-saiu"><summary>{{ x.numero }}. {{ x.titulo }} <span class="selo vencida">Saiu</span></summary><p class="texto suave">{{ x.texto }}</p></details>{% endfor %}{% endif %}
@@ -137,4 +142,5 @@
     {% if manual %}<a class="botao secundario" href="{{ '/convencoes/' ~ atualizacao.id if atualizacao else acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
   </div>
 </form>
+<aside class="painel-clausula" id="painel-clausula" hidden aria-live="polite"><div class="painel-clausula-topo"><b data-painel-titulo></b><button type="button" class="secundario pequeno" data-fechar-painel aria-label="Fechar">Fechar</button></div><div class="texto" data-painel-texto></div><p><a href="#" data-painel-lista>Ver na lista de cláusulas</a></p></aside>
 {% endblock %}

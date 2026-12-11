@@ -162,6 +162,8 @@ def test_percurso_completo(servidor):
     status, revisao, html = enviar_cct(n, sid)
     assert status == 200 and revisao.startswith('/revisao/') and 'SINDICATO DE EXEMPLO' in html
     assert 'data-abrir-clausula' in html and 'id="clausula-1"' in html     # atalho para a cláusula lida
+    assert 'id="painel-clausula"' in html and 'data-proximo-conferir' in html and 'href="#sec-beneficios"' in html
+    assert 'data-filtrar-clausulas' in html and 'aria-label="Remover esta linha"' in html
     with app.state.banco_de_teste.conectar() as c:
         assert not c.um('SELECT id FROM convencoes')          # CCT só é salva após confirmar
         assert 'nao-pode-ser-gravado' not in c.um('SELECT dados FROM rascunhos')['dados']
