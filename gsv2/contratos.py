@@ -60,3 +60,23 @@ def montar(c, convencoes, prazo=60):
         elif k['prazo'] and k['prazo']['estado'] == 'proxima':
             k['pendencias'].append(f"Contrato termina em {k['fim']}")
     return contratos
+
+
+VINCULOS = (('', 'Todas as CCTs'), ('ativos', 'Com contrato ativo'), ('inativos', 'Com contrato inativo'),
+            ('todos', 'Com qualquer contrato'))
+
+
+def ccts_com_contrato(contratos, convencoes, situacao='todos') -> set:
+    """Ids das CCTs escolhidas em algum contrato (ativos, inativos ou todos). Quando o contrato ainda
+    aponta para uma CCT já substituída, a CCT nova que a substituiu também conta."""
+    ids = set()
+    for k in contratos:
+        if situacao != 'todos' and bool(k['ativo']) != (situacao == 'ativos'):
+            continue
+        for x in k['vinculos']:
+            for v in x['ccts']:
+                ids.add(v['id'])
+                nova = sucessora(v, convencoes)
+                if nova:
+                    ids.add(nova['id'])
+    return ids

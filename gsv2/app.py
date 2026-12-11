@@ -1117,6 +1117,8 @@ async def relatorios(request):
     p = request.query_params
     tipo = p.get('tipo') if p.get('tipo') in rel.TIPOS else 'beneficios'
     ver = p.get('ver') if p.get('ver') in ('ativos', 'inativos', 'todos') else 'ativos'
+    vinculo = p.get('vinculo', '') if tipo in rel.COM_VINCULO else ''
+    vinculo = vinculo if vinculo in dict(vinc.VINCULOS) else ''
 
     def numero(nome):
         valor = p.get(nome, '')
@@ -1130,6 +1132,9 @@ async def relatorios(request):
         todos = vinc.montar(c, convencoes, cfg['alerta_dias'])
         postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
+    if vinculo:         # só as CCTs escolhidas em contratos; as substituídas ficam para comparação
+        ligadas = vinc.ccts_com_contrato(todos, convencoes, vinculo)
+        convencoes = [v for v in convencoes if v['substituida'] or v['id'] in ligadas]
     _, usa_contrato, usa_mes = rel.TIPOS[tipo]
     contrato_id = contrato_id if usa_contrato else 0
     mes = mes if usa_mes and mes <= len(d.MESES_FILTRO) else 0
@@ -1143,7 +1148,7 @@ async def relatorios(request):
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
-                          'ver': ver, 'mes': mes or '', 'quem': quem})
+                          'ver': ver, 'mes': mes or '', 'quem': quem, 'vinculo': vinculo})
     escolhido = next((k['nome'] for k in todos if k['id'] == contrato_id), '')
     cabecalho, corpo = rel.para_tela(colunas, linhas, bool(escolhido))
     return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
@@ -1151,7 +1156,8 @@ async def relatorios(request):
                   usa_mes=usa_mes, usa_quem=usa_quem, quem=quem, tipo=tipo, grupos=rel.GRUPOS, empresa=cfg['empresa'],
                   tem_logo=bool(cfg['logo']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
-                  ver=ver, mes=mes, meses=d.MESES_FILTRO, consulta=consulta, nota=rel.NOTAS.get(tipo),
+                  ver=ver, mes=mes, meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
+                  usa_vinculo=tipo in rel.COM_VINCULO, consulta=consulta, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
 
@@ -1266,10 +1272,17 @@ async def consultas(request):
     filtros = {k: d.limpar(p.get(k), 100) for k in ('item', 'sindicato', 'municipio', 'quem', 'mes')}
     uf = p.get('uf', '')
     uf = uf if uf in d.UFS else ''
+    vinculo = p.get('vinculo', '')
+    vinculo = vinculo if vinculo in dict(vinc.VINCULOS) else ''
     with request.state.banco.conectar() as c:
         sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
-        atuais = [v for v in _convencoes(c) if not v['substituida']]
-        padrao = config.carregar(c)['beneficios']
+        convencoes = _convencoes(c)
+        atuais = [v for v in convencoes if not v['substituida']]
+        cfg = config.carregar(c)
+        padrao = cfg['beneficios']
+        if vinculo:
+            ligadas = vinc.ccts_com_contrato(vinc.montar(c, convencoes, cfg['alerta_dias']), convencoes, vinculo)
+            atuais = [v for v in atuais if v['id'] in ligadas]
     linhas, opcoes = [], set(padrao) if tipo == 'beneficios' else set()
     for v in atuais:
         for r in v['conteudo'][tipo]:
@@ -1301,7 +1314,7 @@ async def consultas(request):
             linhas.append({'s': s, 'v': v, 'r': r})
     linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
     return pagina(request, 'consultas.html', uf=uf, ufs=d.UFS, tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
-                  menu='consultas', meses=d.MESES_FILTRO, **filtros)
+                  menu='consultas', meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS, **filtros)
 
 
 # ---------------------------------------------------------------- preenchimento automático

@@ -8,9 +8,10 @@
     <div><label for="sd">Sindicato</label><input id="sd" data-sugerir="sindicato" name="sindicato" value="{{ sindicato }}" placeholder="Apelido, código, CNPJ ou nome"></div>
     <div><label for="uf">UF</label><select id="uf" name="uf"><option value="">Todas</option>{% for u in ufs %}<option {{ 'selected' if u == uf }}>{{ u }}</option>{% endfor %}</select></div>
     <div><label for="mu">Município</label><input id="mu" data-sugerir="cidade" name="municipio" value="{{ municipio }}"></div>
+    <div><label for="vi">Contratos vinculados</label><select id="vi" name="vinculo">{% for v, r in vinculos %}<option value="{{ v }}" {{ 'selected' if v == vinculo }}>{{ r }}</option>{% endfor %}</select></div>
   </section>
   <nav class="abas">
-    {% for t, rotulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições')] %}<a href="?{{ {'tipo': t, 'sindicato': sindicato, 'uf': uf, 'municipio': municipio}|urlencode }}" data-leva-filtros="sindicato uf municipio" class="{{ 'ativo' if tipo == t }}">{{ rotulo }}</a>{% endfor %}
+    {% for t, rotulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições')] %}<a href="?{{ {'tipo': t, 'sindicato': sindicato, 'uf': uf, 'municipio': municipio, 'vinculo': vinculo}|urlencode }}" data-leva-filtros="sindicato uf municipio vinculo" class="{{ 'ativo' if tipo == t }}">{{ rotulo }}</a>{% endfor %}
   </nav>
   <section class="cartao grade">
     <div><label for="it">{{ 'Benefício' if tipo == 'beneficios' else 'Tipo de contribuição' }}</label>

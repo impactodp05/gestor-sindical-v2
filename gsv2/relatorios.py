@@ -36,6 +36,8 @@ GRUPOS = (
                    'pisos_contrato', 'postos')),
     ('Prazos e acompanhamento', ('vencimentos', 'pendencias')),
 )
+# Relatórios por sindicato que podem mostrar só as CCTs escolhidas em contratos.
+COM_VINCULO = ('beneficios', 'contribuicoes', 'pisos')
 CCT = ('Sindicato', 'CCT', 'Registro MTE', 'Vigência')
 
 
