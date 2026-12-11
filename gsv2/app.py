@@ -422,6 +422,7 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
                   versao=''):
     atualizacao = None
     with request.state.banco.conectar() as c:
+        dados['municipios'], ajustes_ibge = mun.oficializar(c, dados['municipios'])
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
         padrao = config.carregar(c)['beneficios']
         if dados.get('substitui') and not editando:
@@ -436,7 +437,7 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
                            'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover,
                            'futura': atualizacao_futura}
     return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
-                  erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge,
+                  erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge, ajustes_ibge=ajustes_ibge,
                   sugestao=sugestao, manual=manual, atualizacao=atualizacao, versao=versao)
 
 
@@ -783,6 +784,7 @@ def _gravar_convencao(c, sid, dados, cid=None):
             nome = f"“{outra['identificacao']}”" if outra['identificacao'] else 'sem apelido'
             raise ValueError(f"Este sindicato já tem uma CCT {nome} de {outra['vigencia_inicio']} a "
                              f"{outra['vigencia_fim']}. Use em Apelido da CCT um nome diferente para esta.")
+    dados['municipios'] = mun.oficializar(c, dados['municipios'], aproximar=False)[0]   # grafia do IBGE
     guardar = {k: v for k, v in dados.items()
                if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos', 'validacao')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
