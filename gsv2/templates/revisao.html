@@ -61,6 +61,7 @@
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
 {% for a in dados.avisos %}<div class="mensagem atencao">{{ a }}</div>{% endfor %}
 {% if sugestao %}<div class="mensagem atencao">Sugeri o desconto e a carga horária do vale a partir das cláusulas salvas. Confira e salve para gravar.</div>{% endif %}
+{% if ajustes_ibge %}<div class="mensagem atencao">Grafia ajustada pela base do IBGE (confira): {% for lido, certo in ajustes_ibge %}{{ lido }} → {{ certo }}{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
 {% if fora_do_ibge %}<div class="mensagem atencao">Não conferem com a base do IBGE: {{ fora_do_ibge|join(', ') }}. Corrija a grafia e a UF, se for o caso.</div>{% endif %}
 {% set dif = atualizacao.dif if atualizacao else none %}
 {% if atualizacao %}

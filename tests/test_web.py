@@ -270,6 +270,32 @@ def test_lista_de_sindicatos_ordena_por_codigo_ou_nome(servidor):
     assert ordem('/?ordem=qualquer') == ['ALFA', 'BETA', 'ÉPSILON']
 
 
+def test_municipios_da_cct_seguem_a_grafia_do_ibge(servidor, monkeypatch):
+    from gsv2 import municipios as mun
+    app, base = servidor
+    with app.state.banco_de_teste.conectar() as c:
+        mun.importar(c, [('2600203', 'ÁGUA PRETA', 'PE'), ('2616001', 'XEXÉU', 'PE'), ('2611606', 'RECIFE', 'PE'),
+                         ('3550308', 'SÃO PAULO', 'SP'), ('3170206', 'UBERLÂNDIA', 'MG'),
+                         ('3170107', 'UBERABA', 'MG'), ('2600054', 'ABREU E LIMA', 'PE')])
+        lista, ajustes = mun.oficializar(c, ['AGUA PRETA/PE', 'Xexeu/PE', 'S O PAULO/SP', 'UBERL?NDIA/MG',
+                                             'SAO PAULO/SP', 'ITU/SP', 'UBERABA/MG', 'RECIFI/PE', 'XEXU/PE'])
+        assert lista == ['ÁGUA PRETA/PE', 'XEXÉU/PE', 'SÃO PAULO/SP', 'UBERLÂNDIA/MG', 'ITU/SP', 'UBERABA/MG',
+                         'RECIFE/PE', 'XEXU/PE']                     # XEXU: curto demais para aproximar
+        assert ajustes == [('S O PAULO/SP', 'SÃO PAULO/SP'), ('UBERL?NDIA/MG', 'UBERLÂNDIA/MG'),
+                           ('RECIFI/PE', 'RECIFE/PE')]
+        assert mun.oficializar(c, ['S O PAULO/SP'], aproximar=False)[0] == ['S O PAULO/SP']
+
+    lido = leitura_falsa(b'', CNPJ)
+    lido['base_territorial']['municipios'] = ['AGUA PRETA/PE', 'XEXU/PE', 'ABREU E LMA/PE']
+    monkeypatch.setattr(aplicacao, 'ler_cct', lambda conteudo, cnpj: lido)
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, html = enviar_cct(n, sid)
+    assert 'ÁGUA PRETA/PE' in html and 'AGUA PRETA/PE' not in html.replace('ÁGUA PRETA/PE', '')
+    assert 'Grafia ajustada pela base do IBGE (confira): ABREU E LMA/PE → ABREU E LIMA/PE.' in html
+    assert 'Não conferem com a base do IBGE: XEXU/PE' in html
+
+
 def test_regras_de_dados():
     assert dados.cnpj_valido('62.653.233/0001-40') and not dados.cnpj_valido('62.653.233/0001-41')
     assert dados.municipios('Abreu e Lima/PE, Água Preta/PE e Xexéu/PE.') == [

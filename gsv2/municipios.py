@@ -92,3 +92,58 @@ def sem_codigo(c, textos):
         if not partes or f'{chave(partes[0])}/{partes[1]}' not in oficiais:
             faltam.append(texto)
     return faltam
+
+
+def _distancia(a, b, limite):
+    """Distância de edição entre a e b; devolve limite + 1 assim que passar do limite."""
+    if abs(len(a) - len(b)) > limite:
+        return limite + 1
+    anterior = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        atual = [i]
+        for j, cb in enumerate(b, 1):
+            atual.append(min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + (ca != cb)))
+        if min(atual) > limite:
+            return limite + 1
+        anterior = atual
+    return anterior[-1]
+
+
+def _tolerancia(k):
+    """Quantas letras podem faltar ou estar trocadas: nomes curtos quase nada, longos um pouco mais."""
+    return 0 if len(k) < 5 else 1 if len(k) < 10 else 2
+
+
+def oficializar(c, textos, aproximar=True):
+    """Troca cada município pela grafia da base do IBGE (com os acentos dela).
+
+    Primeiro compara sem acento, caixa, pontuação e espaços. Com aproximar, um nome que ainda não bate
+    (acento lido como outra letra ou letra que sumiu na leitura do PDF) vira o único município da mesma UF
+    que difere em até 1 ou 2 letras. Devolve (lista, ajustes), em que ajustes são os pares (lido, oficial)
+    trocados por aproximação, para a revisão mostrar. Sem a base do IBGE, nada muda."""
+    linhas = c.todos("SELECT nome, uf, chave FROM municipios WHERE codigo_ibge <> ''")
+    if not linhas:
+        return list(textos), []
+    por_uf = {}
+    for m in linhas:
+        por_uf.setdefault(m['uf'], {})[m['chave'].rsplit('/', 1)[0]] = m['nome'].upper()
+    saida, ajustes, vistos = [], [], set()
+    for texto in textos:
+        partes = separar_municipio(texto)
+        novo = texto
+        if partes:
+            nome, uf = partes
+            k, nomes = chave(nome), por_uf.get(uf, {})
+            if k in nomes:
+                novo = f'{nomes[k]}/{uf}'
+            elif aproximar and _tolerancia(k):
+                limite = _tolerancia(k)
+                perto = sorted((_distancia(k, outra, limite), outra) for outra in nomes)
+                perto = [x for x in perto if x[0] <= limite]
+                if perto and (len(perto) == 1 or perto[0][0] < perto[1][0]):
+                    novo = f'{nomes[perto[0][1]]}/{uf}'
+                    ajustes.append((texto, novo))
+        if chave(novo) not in vistos:
+            vistos.add(chave(novo))
+            saida.append(novo)
+    return saida, ajustes
