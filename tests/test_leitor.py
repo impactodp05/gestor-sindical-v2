@@ -138,3 +138,47 @@ def test_cnpj_quebrado_entre_linhas_do_preambulo():
     assert [p['cnpj'] for p in partes] == ['11.222.333/0001-81', '45.723.174/0001-10', '04.252.011/0001-10']
     assert partes[0]['nome'] == 'SIND DOS EMPREGADOS EM ASSEIO'
     assert leitor.identificacao(preambulo, [], '11222333000181')['nome_completo'] == 'SIND DOS EMPREGADOS EM ASSEIO'
+
+
+def clausula_com_linhas(numero, titulo, linhas):
+    return {'numero': numero, 'titulo': titulo, 'inicio': (0, 0), 'linhas': [linha(t, 10 * i) for i, t in enumerate(linhas)],
+            'texto': '\n'.join(linhas)}
+
+
+def test_funcoes_e_salarios_escritos_no_texto_sem_tabela():
+    c = clausula_com_linhas(3, 'PISO SALARIAL', [
+        'Parágrafo primeiro: Fica assegurada a remuneração básica de R$ 1.752,85 (um mil...).',
+        'A) PESSOAL ADMINISTRATIVO:',
+        'Assim considerados os empregados que trabalham em serviços administrativos.',
+        'R$ 1.910,81 (um mil, novecentos e dez reais e oitenta e um centavos)',
+        'Composição: piso salarial de R$ 1.958,75 (um mil...)',
+        'R$ 391,75 (trezentos...), a título de adicional de insalubridade.',
+        'F) MECÂNICO, GARAGISTA COM HABILITAÇÃO (MANOBRISTA), MARCENEIRO DE',
+        'MANUTENÇÃO E CONSERVAÇÃO',
+        'R$ 1.977,73 (um mil, novecentos e setenta e sete reais e setenta e três centavos)',
+        'R$ 1.797,87 (um mil...) N) OFICCE BOY OU CONTÍNUO:',
+        'A2) INSTRUTOR DE INFORMÁTICA: R$ 3.948,20',
+    ])
+    achados = [(f['funcao'], f['salario']) for f in leitor.funcoes_salarios([c], [])]
+    assert achados == [('PESSOAL ADMINISTRATIVO', '1.910,81'), ('MECÂNICO', '1.977,73'),
+                       ('GARAGISTA COM HABILITAÇÃO (MANOBRISTA)', '1.977,73'),
+                       ('MARCENEIRO DE MANUTENÇÃO E CONSERVAÇÃO', '1.977,73'),
+                       ('INSTRUTOR DE INFORMÁTICA', '3.948,20')]
+    assert leitor.funcoes_salarios([clausula_com_linhas(4, 'PISO SALARIAL', ['a) zelador: R$ 1.000,00'])], []) == []
+
+
+def test_data_de_pagamento_e_valor_por_jornada_do_vale():
+    assert leitor.data_de_pagamento('As empresas fornecerão vale alimentação antecipadamente, até o 5º (quinto) dia útil.') == '5º dia útil'
+    assert leitor.data_de_pagamento('O valor será repassado às entidades até o dia 10 de cada mês.') == 'dia 10'
+    assert leitor.data_de_pagamento('A jornada vai até o dia 10 de cada mês.') == ''
+    c = clausula_com_linhas(12, 'VALE ALIMENTAÇÃO', [
+        'Será fornecido vale alimentação por dia trabalhado, nos seguintes valores:',
+        'Jornada superior a 180h mensais (8h diárias) – R$ 33,00/dia',
+        'Jornada 12x36 – R$ 33,00/dia',
+        'Jornada de 120h mensais (04h diárias) – R$ 20,63/dia',
+        'Parágrafo terceiro: As empresas fornecerão vale alimentação até o 5º (quinto) dia útil.'])
+    vale = next(b for b in leitor.beneficios([c]) if b['beneficio'].startswith('Vale'))
+    assert [(i['carga_horaria'], i['valor'], i['periodicidade'], i['data_limite']) for i in vale['itens']] == [
+        ('Jornada superior a 180h mensais (8h diárias)', '33,00', 'dia', '5º dia útil'),
+        ('Jornada 12x36', '33,00', 'dia', '5º dia útil'),
+        ('Jornada de 120h mensais (04h diárias)', '20,63', 'dia', '5º dia útil')]
