@@ -277,3 +277,5 @@ fieldset label{font-weight:400}
 .mediador{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:12px 0 0}
 .em-linha{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}.em-linha select{min-width:16rem;max-width:100%}
 .ordenar{color:inherit;text-decoration:none}.ordenar:hover{text-decoration:underline}
+.clausula-aberta{outline:3px solid var(--latao);outline-offset:4px}.com-atalho{display:flex;gap:4px;align-items:center}.com-atalho input{width:3.6em;min-width:3.6em;flex:none}.com-atalho .abrir-clausula{padding:5px 8px;white-space:nowrap}
+#beneficios-t th:nth-child(5){width:9%}#beneficios-t th:nth-child(6){width:9%}#beneficios-t th:nth-child(9){width:10%}

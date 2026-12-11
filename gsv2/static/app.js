@@ -192,3 +192,16 @@ document.querySelectorAll('a[data-leva-filtros]').forEach(a => a.addEventListene
   e.preventDefault();
   location.href = url.toString();
 }));
+// Botão "Abrir" ao lado do número da cláusula (revisão da CCT): abre a cláusula lida na própria tela.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-abrir-clausula]');
+  if (!b) return;
+  const campo = b.parentElement.querySelector('input');
+  const n = campo ? campo.value.trim() : '';
+  const alvo = n && document.getElementById('clausula-' + n);
+  if (!alvo) { b.textContent = n ? 'Não achei' : 'Sem número'; setTimeout(() => { b.textContent = 'Ver'; }, 1800); return; }
+  alvo.open = true;
+  location.hash = 'clausula-' + n;      // o Voltar do navegador retorna ao item
+  alvo.classList.add('clausula-aberta');
+  setTimeout(() => alvo.classList.remove('clausula-aberta'), 2500);
+});
