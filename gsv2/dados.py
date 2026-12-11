@@ -248,7 +248,8 @@ def _da_leitura(lido: dict) -> dict:
             texto = texto or i.get('desconto_vale', '')
             beneficios.append({
                 'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': '',
-                'periodicidade': periodicidade_lida(i['valor']), 'data_limite': '',
+                'periodicidade': i.get('periodicidade') or periodicidade_lida(i['valor']),
+                'data_limite': i.get('data_limite', ''),
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
                 'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
                 'observacao': i['titulo'],
