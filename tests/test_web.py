@@ -687,6 +687,22 @@ def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
     assert 'Nada a mostrar' in n.pedir('/relatorios?tipo=contribuicoes_contrato&mes=4')[2]
     planilha = n.pedir('/relatorios?tipo=pisos_contrato&formato=csv')[2]
     assert "'=2+2" in planilha and planilha.lstrip('\ufeff').startswith('Contrato;Sindicato')
+
+    # Só as CCTs escolhidas em contratos, separando contratos ativos e inativos.
+    def valores(caminho):
+        html = n.pedir(caminho)[2]
+        return [v for v in ('222,00', '333,00') if v in html]
+
+    for tela in ('/relatorios?tipo=beneficios&', '/consultas?'):
+        assert valores(tela) == ['222,00', '333,00']
+        assert valores(tela + 'vinculo=ativos') == ['333,00'] == valores(tela + 'vinculo=todos')
+        assert valores(tela + 'vinculo=inativos') == []
+    assert 'name="vinculo"' in n.pedir('/relatorios?tipo=pisos')[2]
+    assert 'name="vinculo"' not in n.pedir('/relatorios?tipo=folha')[2]
+    assert 'vinculo=ativos' in n.pedir('/relatorios?tipo=contribuicoes&vinculo=ativos')[2]     # vai para a planilha
+    n.pedir(f'/contratos/{kid}/situacao', {'ativo': '0'})
+    assert valores('/consultas?vinculo=inativos') == ['333,00'] and valores('/consultas?vinculo=ativos') == []
+    n.pedir(f'/contratos/{kid}/situacao', {'ativo': '1'})
     assert Navegador(base).pedir('/relatorios')[1] == '/entrar'
 
     n.pedir(f'/convencoes/{nova}/excluir')
@@ -1790,8 +1806,9 @@ def test_padrao_ao_gravar_e_nos_cadastros_antigos(servidor):
 def test_consulta_mantem_sindicato_uf_e_municipio_ao_trocar_de_aba(servidor):
     _, base = servidor
     n = logado(base)
-    tela = n.pedir('/consultas?tipo=beneficios&sindicato=EXEMPLO&uf=PE&municipio=Recife&item=PAF')[2]
-    assert 'href="?tipo=contribuicoes&amp;sindicato=EXEMPLO&amp;uf=PE&amp;municipio=Recife"' in tela
+    tela = n.pedir('/consultas?tipo=beneficios&sindicato=EXEMPLO&uf=PE&municipio=Recife&item=PAF&vinculo=ativos')[2]
+    assert ('href="?tipo=contribuicoes&amp;sindicato=EXEMPLO&amp;uf=PE&amp;municipio=Recife&amp;vinculo=ativos"'
+            in tela)
     assert tela.index('name="sindicato"') < tela.index('class="abas"') < tela.index('name="item"')
 
 
