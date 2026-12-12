@@ -232,3 +232,13 @@ def test_piso_com_valor_unico_vira_funcao():
     assert leitor.funcoes_salarios([c], []) == [{'funcao': 'PISO SALARIAL', 'salario': '1.700,00', 'cbo': '', 'clausula': 4}]
     c['texto'] += ' Para os demais, R$ 1.800,00.'
     assert leitor.funcoes_salarios([c], []) == []
+
+
+def test_ppr_e_plr_entram_como_beneficio_mesmo_sem_valor():
+    r = leitor.beneficios([
+        clausula(13, 'PPR - PROGRAMA DE PARTICIPAÇÃO NOS RESULTADOS',
+                 'As empresas implantarão programa de participação nos resultados, conforme a Lei 10.101/2000.'),
+        clausula(14, 'PARTICIPAÇÃO NOS LUCROS', 'Será paga PLR de R$ 500,00 em março.')])
+    outros = [(b['beneficio'], b['itens'][0]['valor'], b['itens'][0]['conferir']) for b in r if b.get('outro')]
+    assert outros == [('PPR - PROGRAMA DE PARTICIPAÇÃO NOS RESULTADOS', '', True),
+                      ('PARTICIPAÇÃO NOS LUCROS', '500,00', True)]
