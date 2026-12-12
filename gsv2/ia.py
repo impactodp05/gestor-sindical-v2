@@ -404,8 +404,9 @@ def juntar(dados: dict, lido: dict) -> dict:
         a['conferir'] = not a.pop('trecho_confere', True) or not (_numero(a['valor']) or _numero(a['percentual']))
     dados['adicionais'] = sorted([a for a in dados.get('adicionais', []) if str(a.get('clausula')) not in lidas]
                                  + adicionais, key=lambda x: int(x['clausula']) if str(x['clausula']).isdigit() else 10 ** 6)
-    from gsv2.dados import distinguir_nomes
+    from gsv2.dados import distinguir_nomes, unificar_adicionais
     distinguir_nomes(dados)
+    unificar_adicionais(dados)
     funcoes = 0
     if not dados.get('funcoes'):
         dados['funcoes'] = [{'funcao': _texto(f.get('funcao')), 'cbo': '', 'salario': _texto(f.get('salario')),
