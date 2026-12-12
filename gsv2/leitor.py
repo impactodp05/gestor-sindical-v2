@@ -82,6 +82,8 @@ def ler_pdf(conteudo: bytes):
                                'centrada': abs(centro - pagina.width / 2) < 12 and l['x0'] > 70})
             for tab in pagina.find_tables():
                 tabelas.append({'pag': n, 'top': tab.bbox[1], 'linhas': tab.extract()})
+            # Solta os objetos da página já lida; sem isso a memória cresce página a página.
+            pagina.close()
     if sum(len(l['texto']) for l in linhas) < 500:
         raise ValueError('O PDF não tem texto selecionável (parece digitalizado).')
     return linhas, tabelas
