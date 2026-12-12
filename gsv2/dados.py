@@ -65,7 +65,7 @@ def frase(texto) -> str:
         sigla = bool(letras) and parte.isupper() and (
             sem_acento(parte) in SIGLAS or dentro > 0 or (misto and len(letras) >= 2))
         saida.append(parte if sigla else parte.lower())
-    final = ''.join(saida)
+    final = re.sub(r'(?<=\s)i$', 'I', ''.join(saida))     # "Cesta básica I": o I do fim é numeral
     for i, ch in enumerate(final):
         if ch.isalpha():
             return final[:i] + ch.upper() + final[i + 1:]
@@ -280,9 +280,33 @@ def separar_municipio(texto: str):
     return ' '.join(m[1].split()).upper(), m[2].upper()
 
 
+def unificar_adicionais(dados: dict) -> None:
+    """Adicionais da mesma cláusula com o mesmo nome, valor, percentual e base viram uma linha só; quem recebe e as
+    observações das linhas repetidas são somados."""
+    juntos, saida = {}, []
+    for a in dados.get('adicionais', []):
+        if a.get('aguardando_exclusao'):
+            saida.append(a)
+            continue
+        k = (*(chave(a.get(c)) for c in ('adicional', 'valor', 'percentual', 'base')), str(a.get('clausula')))
+        if k not in juntos:
+            juntos[k] = dict(a)
+            saida.append(juntos[k])
+            continue
+        alvo = juntos[k]
+        for campo in ('quem_recebe', 'observacao'):
+            partes = [p for p in (alvo.get(campo, ''), a.get(campo, '')) if p]
+            if len(partes) == 2 and chave(partes[1]) in chave(partes[0]):
+                partes = partes[:1]
+            alvo[campo] = '; '.join(partes)
+        alvo['conferir'] = bool(alvo.get('conferir') or a.get('conferir'))
+    dados['adicionais'] = saida
+
+
 def da_leitura(lido: dict) -> dict:
     dados = _da_leitura(lido)
     distinguir_nomes(dados)
+    unificar_adicionais(dados)
     return padronizar_conteudo(dados)
 
 
@@ -348,7 +372,7 @@ def _linhas(form, prefixo, campos, obrigatorio):
     saida = []
     # Coluna que não veio no envio fica vazia, em vez de descartar as linhas.
     for valores in zip_longest(*colunas, fillvalue=''):
-        linha = {c: limpar(v) for c, v in zip(campos, valores)}
+        linha = {c: limpar(v, 1000 if c in ('quem_recebe', 'observacao') else 300) for c, v in zip(campos, valores)}
         if linha[obrigatorio]:
             saida.append(linha)
     return saida

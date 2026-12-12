@@ -138,7 +138,26 @@ def test_adicionais_da_ia_nomes_numerados_e_teto(monkeypatch):
                                 'devido_por': 'empregado', 'conferir': False}]}
     ia.juntar(dados, ia.ler(clausulas))
     assert [b['beneficio'] for b in dados['beneficios']] == ['Cesta básica I', 'Cesta básica II']
+    from gsv2.dados import frase
+    assert frase('CESTA BÁSICA I') == 'Cesta básica I'
     assert [(a['adicional'], a['quem_recebe'], a['conferir']) for a in dados['adicionais']] == [
         ('Insalubridade', 'Limpeza em hospitais', False)]
     c = dados['contribuicoes'][0]
     assert (c['valor'], c['percentual'], c['teto']) == ('', '1,5', '55,00')
+
+
+def test_adicionais_repetidos_viram_uma_linha():
+    from gsv2.dados import unificar_adicionais
+    dados = {'adicionais': [
+        {'adicional': 'Insalubridade', 'percentual': '20', 'base': 'salário mínimo', 'quem_recebe': 'Limpeza em hospitais',
+         'observacao': 'Exceto áreas administrativas', 'clausula': '10'},
+        {'adicional': 'Insalubridade', 'percentual': '40', 'base': 'salário mínimo', 'quem_recebe': 'Isolamentos',
+         'observacao': '', 'clausula': '10'},
+        {'adicional': 'INSALUBRIDADE', 'percentual': '20', 'base': 'Salário mínimo', 'quem_recebe': 'Desentupimento',
+         'observacao': '', 'clausula': '10', 'conferir': True},
+        {'adicional': 'Insalubridade', 'percentual': '40', 'base': 'salário mínimo', 'quem_recebe': 'Coveiros',
+         'observacao': 'Não cumulativo', 'clausula': '10'}]}
+    unificar_adicionais(dados)
+    assert [(a['percentual'], a['quem_recebe'], a['observacao'], a['conferir']) for a in dados['adicionais']] == [
+        ('20', 'Limpeza em hospitais; Desentupimento', 'Exceto áreas administrativas', True),
+        ('40', 'Isolamentos; Coveiros', 'Não cumulativo', False)]
