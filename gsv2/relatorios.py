@@ -6,17 +6,17 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import (FILIADOS, PERIODICIDADES, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
+from gsv2.dados import (FILIADOS, PERIODICIDADES, beneficio_no_mes, pagamento_do_beneficio, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
                         valor_da_contribuicao, valor_e_teto)
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
-    'beneficios': ('Benefícios por sindicato', False, False),
+    'beneficios': ('Benefícios por sindicato', False, True),
     'contribuicoes': ('Contribuições por sindicato', False, True),
     'pisos': ('Funções e salários por sindicato', False, False),
     'folha': ('Folha do mês', True, True),
     'sindicatos_contrato': ('Sindicatos e CCTs por contrato', True, False),
-    'beneficios_contrato': ('Benefícios por contrato', True, False),
+    'beneficios_contrato': ('Benefícios por contrato', True, True),
     'contribuicoes_contrato': ('Contribuições por contrato', True, True),
     'pisos_contrato': ('Funções e salários por contrato', True, False),
     'postos': ('Postos e municípios por contrato', True, False),
@@ -48,8 +48,11 @@ def _cct(s, v):
 
 def _beneficios(v, mes):
     for b in v['conteudo']['beneficios']:
+        if not beneficio_no_mes(b, mes):
+            continue
         yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
-               PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(), b.get('data_limite', ''),
+               PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(),
+               pagamento_do_beneficio(b), b.get('data_limite', ''),
                com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('clausula', '')]
 
 
@@ -71,7 +74,7 @@ def _pisos(v, mes):
 
 
 DETALHES = {
-    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
+    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
                    _beneficios),
     'contribuicoes': (('Contribuição', 'Devida por', 'Desconta de filiados', 'Valor (R$)', '%', 'Teto (R$)', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
@@ -116,7 +119,7 @@ def _folha(escolhidos, sindicato, mes):
                                    c.get('clausula', '')])
                 if mes <= 12:
                     for b in v['conteudo']['beneficios']:
-                        if b.get('parcela_empregado'):
+                        if b.get('parcela_empregado') and beneficio_no_mes(b, mes):
                             linhas.append([*inicio, 'Desconto de benefício', b['beneficio'],
                                            com_reais(b['parcela_empregado']), '', b.get('clausula', '')])
     return ['Contrato', 'Sindicato', 'CCT', 'Situação da CCT', 'O que fazer', 'Item', 'Valor', 'Vencimento',

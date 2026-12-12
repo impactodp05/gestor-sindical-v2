@@ -4,7 +4,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
-from gsv2.dados import chave, com_pct, meses_do_texto, sem_acento, valor_e_teto
+from gsv2.dados import PAGAMENTOS, chave, com_pct, meses_do_texto, sem_acento, valor_e_teto
 
 CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro no MTE'),
                  ('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência'),
@@ -14,6 +14,7 @@ CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro 
 SECOES = {
     'beneficios': {'nome': 'beneficio', 'chave': ('beneficio',), 'campos': (
         ('valor', 'Valor'), ('percentual', 'Percentual'), ('periodicidade', 'Valor por'),
+        ('pagamento', 'Pago'), ('meses_pagamento', 'Meses de pagamento'),
         ('data_limite', 'Pagamento até'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
     'contribuicoes': {'nome': 'tipo', 'chave': ('tipo', 'devido_por'), 'campos': (
@@ -36,7 +37,9 @@ def _texto(valor):
 
 
 def _igual(campo, a, b):
-    if campo == 'mes_desconto':
+    if campo in ('pagamento', 'meses_pagamento') and (a is None or b is None):
+        return True             # gravação anterior a estes campos
+    if campo in ('mes_desconto', 'meses_pagamento'):
         ma, mb = meses_do_texto(a or ''), meses_do_texto(b or '')
         if ma or mb:
             return ma == mb
@@ -50,6 +53,8 @@ def _mostrar(campo, valor):
         return {'sim': 'Sim', 'nao': 'Não'}.get(valor, 'Não informado')
     if campo == 'periodicidade':
         return {'dia': 'Dia', 'mes': 'Mês'}.get(valor, 'Não informado')
+    if campo == 'pagamento':
+        return PAGAMENTOS.get(valor, 'Não informado')
     return str(valor or '') or 'Não informado'
 
 

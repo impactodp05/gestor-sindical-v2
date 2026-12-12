@@ -31,27 +31,34 @@ def test_envia_so_clausulas_com_valor_e_sem_dados_pessoais():
     assert 'R$ 150,00' in texto
 
 
-def test_compara_e_aponta_o_que_falta_ou_difere(monkeypatch):
+def test_junta_a_leitura_da_ia_com_a_das_regras(monkeypatch):
     monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
     pedidos = []
     monkeypatch.setattr(ia, '_enviar', lambda corpo: pedidos.append(corpo) or resposta({
-        'beneficios': [{'nome': 'Auxílio creche', 'clausula': 2, 'valor': '150,00', 'percentual': '',
-                        'trecho': 'Auxílio de R$ 150,00 por mês.'}],
+        'beneficios': [
+            {'nome': 'Auxílio creche', 'clausula': 2, 'valor': '150,00', 'pagamento': 'mensal',
+             'observacao': 'Só para filhos até 6 anos', 'trecho': 'Auxílio de R$ 150,00 por mês.'},
+            {'nome': 'Inventado', 'clausula': 99, 'valor': '10,00', 'trecho': ''}],
         'contribuicoes': [{'nome': 'Negocial', 'clausula': 3, 'valor': '', 'percentual': '1',
-                           'devido_por': 'empregado', 'trecho': 'texto que não está na cláusula'},
-                          {'nome': 'Inventada', 'clausula': 99, 'valor': '10,00', 'percentual': '',
-                           'devido_por': 'empresa', 'trecho': ''}]}))
-    lido = ia.ler(CLAUSULAS)
-    assert len(pedidos) == 1 and lido['enviadas'] == 2
-    dados = {'clausulas': CLAUSULAS, 'beneficios': [],
-             'contribuicoes': [{'tipo': 'Negocial', 'clausula': '3', 'valor': '', 'percentual': '2'}]}
-    r = ia.comparar(dados, lido)
-    assert [(x['clausula'], x['situacao']) for x in r['divergencias']] == [('2', 'Não está na lista'),
-                                                                           ('3', 'Valor diferente')]
-    assert r['divergencias'][0]['trecho_confere'] and not r['divergencias'][1]['trecho_confere']
-    dados['beneficios'] = [{'beneficio': 'Auxílio creche', 'clausula': '2', 'valor': '150,00', 'percentual': ''}]
-    dados['contribuicoes'][0]['percentual'] = '1'
-    assert ia.comparar(dados, lido) == {'divergencias': [], 'concordam': 2, 'enviadas': 2}
+                           'devido_por': 'empregado', 'trecho': 'texto que não está na cláusula'}],
+        'funcoes': [{'funcao': 'Zelador', 'salario': '1.800,00', 'clausula': 3}]}))
+    lido = ia.ler(CLAUSULAS, ['Cesta básica'])
+    assert 'Cesta básica' in pedidos[0]['systemInstruction']['parts'][0]['text']
+    dados = {'clausulas': CLAUSULAS, 'funcoes': [],
+             'beneficios': [{'beneficio': 'AUXÍLIO CRECHE', 'clausula': '2', 'valor': '150,00',
+                             'parcela_empregado': 'R$ 5,00', 'conferir': True}],
+             'contribuicoes': [{'tipo': 'Negocial', 'clausula': '3', 'valor': '', 'percentual': '2',
+                                'devido_por': 'empregado', 'conferir': False}]}
+    resumo = ia.juntar(dados, lido)
+    creche = dados['beneficios']
+    assert len(creche) == 1 and creche[0]['beneficio'] == 'Auxílio creche' and creche[0]['origem'] == 'ia'
+    assert (creche[0]['pagamento'], creche[0]['parcela_empregado'], creche[0]['conferir']) == ('mensal', 'R$ 5,00', False)
+    assert creche[0]['observacao'] == 'Só para filhos até 6 anos'
+    # contribuição: a IA leu 1% e as regras 2%; ficam as duas, para conferir
+    assert sorted((c['percentual'], c['conferir']) for c in dados['contribuicoes']) == [('1', True), ('2', True)]
+    assert [x['situacao'] for x in resumo['divergencias']] == ['Valor diferente', 'Só na leitura por regras']
+    assert dados['funcoes'] == [{'funcao': 'Zelador', 'cbo': '', 'salario': '1.800,00', 'clausula': '3'}]
+    assert resumo['itens'] == 3
 
 
 def test_limite_gratuito_vira_mensagem(monkeypatch):

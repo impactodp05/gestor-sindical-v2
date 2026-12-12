@@ -50,6 +50,8 @@ MultiPartParser.spool_max_size = LIMITE_PDF + 1024 * 1024
 modelos = Jinja2Templates(directory=PASTA / 'templates')
 modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
+modelos.env.filters['pagamento_do_beneficio'] = d.pagamento_do_beneficio
+modelos.env.filters['grupos_de_beneficios'] = d.grupos_de_beneficios
 modelos.env.filters['valor_da_contribuicao'] = d.valor_da_contribuicao
 modelos.env.filters['valor_e_teto'] = d.valor_e_teto
 modelos.env.filters['pct'] = d.com_pct
@@ -58,6 +60,7 @@ modelos.env.filters['texto_dos_meses'] = d.texto_dos_meses
 modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
 modelos.env.globals['FILIADOS'] = d.FILIADOS
+modelos.env.globals['PAGAMENTOS'] = d.PAGAMENTOS
 # Consulta pública do Mediador (MTE). Fica atrás de proteção anti-robô, então o sistema só abre
 # a página no navegador de quem usa, com o CNPJ do sindicato já copiado.
 modelos.env.globals['MEDIADOR_URL'] = 'https://mediador.trabalho.gov.br/sistemas/mediador/ConsultarInstColetivo'
@@ -416,6 +419,7 @@ async def importar_cct(request):
     rascunho['identificacao'] = apelido
     rascunho['sindicato'] = {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}
     rascunho['sindicato_id'] = s['id']
+    rascunho = await _ler_com_ia(request, rascunho)
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
@@ -562,6 +566,7 @@ async def atualizar_cct(request):
     except ValueError as e:
         return tela(400, str(e), apelido)
     rascunho = {**d.da_leitura(lido), **_base_da_atualizacao(s, linha, antiga), 'identificacao': apelido}
+    rascunho = await _ler_com_ia(request, rascunho)
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 
@@ -808,24 +813,38 @@ def _busca_sindicato(s):
     return '|'.join(d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj']))
 
 
+async def _ler_com_ia(request, dados):
+    """Completa a leitura por regras com a do Gemini, quando a chave existe. Falha da IA não
+    impede a revisão: fica a leitura por regras e o aviso do motivo."""
+    if not ia.ativa() or not dados.get('clausulas'):
+        return dados
+    with request.state.banco.conectar() as c:
+        padrao = config.carregar(c)['beneficios']
+    try:
+        lido = await run_in_threadpool(ia.ler, dados['clausulas'], padrao)
+        resumo = ia.juntar(dados, lido)
+    except ia.ErroIA as e:
+        dados['segunda_leitura'] = {'erro': str(e)}
+        return dados
+    dados = d.padronizar_conteudo(dados)
+    dados['segunda_leitura'] = resumo
+    with request.state.banco.conectar() as c:
+        registrar(c, request, 'Leu a CCT com IA',
+                  f"{dados.get('sindicato', {}).get('apelido', '')}: {resumo['enviadas']} cláusula(s) enviadas")
+    return dados
+
+
 async def _segunda_leitura(request, token, form, rascunho, dados):
-    """Guarda o que já foi revisado, pede a leitura da IA e volta para a revisão com a comparação."""
+    """Guarda o que já foi revisado, pede de novo a leitura da IA e volta para a revisão."""
     if rascunho.get('substitui'):        # mantém as escolhas da atualização feitas até aqui
         escolha = str(form.get('mover_contratos', ''))
         dados['mover_contratos'] = escolha if escolha in ('sim', 'ao_iniciar') else ''
         dados['validacao'] = {str(k)[8:]: str(v) for k, v in form.multi_items()
                               if str(k).startswith('validar_') and v in ('excluir', 'manter')}
-    try:
-        lido = await run_in_threadpool(ia.ler, dados.get('clausulas', []))
-        dados['segunda_leitura'] = {**ia.comparar(dados, lido), 'modelo': ia.modelo(), 'erro': ''}
-    except ia.ErroIA as e:
-        dados['segunda_leitura'] = {'erro': str(e)}
+    dados = await _ler_com_ia(request, dados)
     with request.state.banco.conectar() as c:
         c.executar('UPDATE rascunhos SET dados = ? WHERE token = ? AND usuario_id = ?',
                    (json.dumps(dados, ensure_ascii=False), token, request.state.usuario['id']))
-        if not dados['segunda_leitura']['erro']:
-            registrar(c, request, 'Pediu segunda leitura da CCT com IA',
-                      f"{dados.get('sindicato', {}).get('apelido', '')}: {dados['segunda_leitura']['enviadas']} cláusula(s) enviadas")
     return ir(f'/revisao/{token}#sec-ia')
 
 
@@ -1766,6 +1785,7 @@ async def mediador_revisar(request):
     else:
         rascunho = {**d.da_leitura(lido), 'identificacao': '', 'sindicato_id': s['id'],
                     'sindicato': {k: s[k] for k in ('codigo_dominio', 'apelido', 'cnpj')}}
+    rascunho = await _ler_com_ia(request, rascunho)
     return ir(f'/revisao/{_guardar_rascunho(request, rascunho)}')
 
 

@@ -13,9 +13,13 @@ BENEFICIOS_PADRAO = (
     'Plano odontológico', 'Seguro de vida', 'Benefício social (familiar / sindical)', 'PQM', 'PAF')
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
-CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'data_limite', 'pago_pela_empresa',
+CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'pagamento', 'meses_pagamento', 'data_limite',
+                    'pago_pela_empresa',
                     'parcela_empregado', 'carga_horaria', 'observacao', 'clausula')
 PERIODICIDADES = {'dia': 'por dia', 'mes': 'por mês'}
+# Com que frequência o benefício é pago (o valor pode ser por dia e o pagamento mensal).
+PAGAMENTOS = {'mensal': 'Mensal', 'semestral': 'Semestral', 'anual': 'Anual', 'data': 'Em data específica',
+              'ocorrencia': 'Quando ocorrer'}
 # Contribuição: o desconto vale também para os empregados filiados ao sindicato?
 FILIADOS = {'sim': 'Sim', 'nao': 'Não'}
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'filiados', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
@@ -188,6 +192,36 @@ def valor_do_beneficio(b: dict) -> str:
     return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', valor) if t)
 
 
+def pagamento_do_beneficio(b: dict) -> str:
+    """'Mensal', 'Semestral (janeiro, julho)', 'Em data específica (maio)' ou vazio."""
+    nome = PAGAMENTOS.get(b.get('pagamento', ''), '')
+    meses = meses_do_ano(b.get('meses_pagamento', '')) if b.get('meses_pagamento') else ''
+    return f'{nome} ({meses})' if nome and meses else nome
+
+
+GRUPOS_DE_PAGAMENTO = (('mensal', 'Pagos todo mês'), ('semestral', 'Pagos por semestre'),
+                       ('anual', 'Pagos uma vez por ano'), ('data', 'Pagos em data específica'),
+                       ('ocorrencia', 'Pagos quando ocorre o fato'), ('', 'Forma de pagamento não informada'))
+
+
+def grupos_de_beneficios(beneficios) -> list:
+    """[(rótulo, itens)] na ordem: mensais, semestrais, anuais, data específica, quando ocorrer, sem forma."""
+    grupos = []
+    for chave_, rotulo in GRUPOS_DE_PAGAMENTO:
+        itens = [b for b in beneficios if (b.get('pagamento') if b.get('pagamento') in PAGAMENTOS else '') == chave_]
+        if itens:
+            grupos.append((rotulo, itens))
+    return grupos
+
+
+def beneficio_no_mes(b: dict, mes) -> bool:
+    """Benefício semestral, anual ou de data específica só entra nos meses informados."""
+    if not mes or b.get('pagamento') not in ('semestral', 'anual', 'data'):
+        return True
+    meses = meses_do_texto(b.get('meses_pagamento', ''))
+    return not meses or int(mes) in meses
+
+
 def valor_e_teto(c: dict) -> tuple:
     """(valor, teto) da contribuição. Gravações antigas não têm o campo teto: nelas, com percentual,
     o valor gravado era o teto do desconto."""
@@ -249,6 +283,7 @@ def _da_leitura(lido: dict) -> dict:
             beneficios.append({
                 'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': i.get('percentual', ''),
                 'periodicidade': i.get('periodicidade') or periodicidade_lida(i['valor']),
+                'pagamento': i.get('pagamento', ''), 'meses_pagamento': i.get('meses_pagamento', ''),
                 'data_limite': i.get('data_limite', ''),
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
                 'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
@@ -295,6 +330,8 @@ def do_formulario(form, base: dict) -> dict:
     sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
     for b in dados['beneficios']:
         b['periodicidade'] = b['periodicidade'] if b['periodicidade'] in PERIODICIDADES else ''
+        b['pagamento'] = b['pagamento'] if b['pagamento'] in PAGAMENTOS else ''
+        b['meses_pagamento'] = b['meses_pagamento'] if b['pagamento'] in ('semestral', 'anual', 'data') else ''
     for c in dados['contribuicoes']:
         c['filiados'] = c['filiados'] if c['filiados'] in FILIADOS else ''
         if sem_teto:

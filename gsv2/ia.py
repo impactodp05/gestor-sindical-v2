@@ -67,48 +67,65 @@ def selecionar(clausulas) -> list:
     return escolhidas
 
 
-INSTRUCOES = """Você lê cláusulas de uma Convenção Coletiva de Trabalho (CCT) brasileira.
-Liste somente o que está escrito no texto; não deduza nem invente valores.
+INSTRUCOES = """Você lê cláusulas de uma Convenção Coletiva de Trabalho (CCT) brasileira e preenche um cadastro.
+Use somente o que está escrito no texto; não deduza nem invente valores. Campo sem informação fica vazio.
 
-beneficios: cada benefício pago ou fornecido aos empregados (vale-alimentação, cesta básica, prêmio,
-plano de saúde, seguro de vida, auxílios, gratificações, participação nos lucros ou resultados
-(PLR/PPR) etc.) que tenha valor em R$ ou percentual.
-contribuicoes: cada contribuição sindical, assistencial, negocial, confederativa, mensalidade ou
-taxa, a cargo do empregado (descontada em folha) ou da empresa.
+beneficios: cada benefício pago ou fornecido aos empregados (vale-alimentação, vale-refeição, cesta
+básica, prêmio, plano de saúde, seguro de vida, auxílios, gratificações, participação nos lucros ou
+resultados PLR/PPR etc.).
+- nome: use um destes nomes quando servir: {padrao}. Senão, o nome do benefício como na cláusula.
+- valor: em reais no formato 1.234,56, sem "R$". percentual: só o número, sem "%".
+- periodicidade: "dia" se o valor é por dia, "mes" se é por mês.
+- pagamento: com que frequência é pago: "mensal", "semestral", "anual", "data" (uma data específica do
+  ano, como o Dia do Trabalhador) ou "ocorrencia" (só quando acontece algo, como falecimento ou nascimento).
+- meses: os meses de pagamento quando não é mensal (ex.: "janeiro e julho", "maio").
+- data_limite: prazo de pagamento ou entrega (ex.: "5º dia útil", "dia 20").
+- desconto_empregado: quanto pode ser descontado do empregado (ex.: "até 20%", "R$ 1,46").
+- carga_horaria: condição de jornada para o valor (ex.: "jornada de 44 horas semanais").
+- observacao: particularidades em uma frase curta: reduções por faltas ou atestados, quem tem direito,
+  estados ou cidades onde vale, se é pago em dobro, se não integra o salário etc.
+- Um item por benefício. Reduções e variações por faltas ou atestados vão na observação do mesmo item,
+  não em itens separados. Itens separados só para valores diferentes por jornada, função ou categoria,
+  ou para um pagamento extra em data específica (ex.: vale em dobro no Dia do Trabalhador).
 
-Regras dos campos:
-- clausula: o número da cláusula de onde saiu o item.
-- valor: em reais no formato 1.234,56, sem "R$"; vazio se não houver.
-- percentual: só o número, sem "%" (ex.: 1,5); vazio se não houver.
-- periodicidade: "dia", "mes" ou vazio.
-- devido_por: "empregado" ou "empresa".
-- mes_desconto: os meses do desconto como estão escritos; vazio se não houver.
-- trecho: copie a frase exata do texto que traz o valor (até 200 caracteres).
-Um item por valor: se a cláusula traz valores diferentes por jornada ou faixa, um item para cada."""
+contribuicoes: cada contribuição sindical, assistencial, negocial, confederativa, mensalidade ou taxa.
+- devido_por: "empregado" (descontada do salário) ou "empresa".
+- valor, percentual: como acima. teto: valor máximo do desconto, se houver.
+- mes_desconto: os meses do desconto como estão escritos. vencimento: prazo de recolhimento.
 
-_ITEM = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'valor', 'percentual', 'trecho']}
-ESQUEMA = {
-    'type': 'OBJECT',
-    'required': ['beneficios', 'contribuicoes'],
-    'properties': {
-        'beneficios': {'type': 'ARRAY', 'items': {**_ITEM, 'properties': {
-            'nome': {'type': 'STRING'}, 'clausula': {'type': 'INTEGER'}, 'valor': {'type': 'STRING'},
-            'percentual': {'type': 'STRING'}, 'periodicidade': {'type': 'STRING'}, 'trecho': {'type': 'STRING'}}}},
-        'contribuicoes': {'type': 'ARRAY', 'items': {**_ITEM, 'required': [*_ITEM['required'], 'devido_por'],
-                                                     'properties': {
-            'nome': {'type': 'STRING'}, 'clausula': {'type': 'INTEGER'}, 'valor': {'type': 'STRING'},
-            'percentual': {'type': 'STRING'}, 'devido_por': {'type': 'STRING'},
-            'mes_desconto': {'type': 'STRING'}, 'trecho': {'type': 'STRING'}}}},
-    },
-}
+funcoes: cada função ou cargo com salário ou piso (funcao, salario no formato 1.234,56).
+
+Em todos os itens: clausula é o número da cláusula de onde saiu; trecho é a frase exata do texto que
+traz o valor principal (até 200 caracteres)."""
+
+_TEXTO = {'type': 'STRING'}
+_BENEFICIO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'trecho'], 'properties': {
+    'nome': _TEXTO, 'clausula': {'type': 'INTEGER'}, 'valor': _TEXTO, 'percentual': _TEXTO,
+    'periodicidade': _TEXTO,
+    'pagamento': _TEXTO,
+    'meses': _TEXTO, 'data_limite': _TEXTO, 'desconto_empregado': _TEXTO, 'carga_horaria': _TEXTO,
+    'observacao': _TEXTO, 'trecho': _TEXTO}}
+_CONTRIBUICAO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'devido_por', 'trecho'], 'properties': {
+    'nome': _TEXTO, 'clausula': {'type': 'INTEGER'},
+    'devido_por': _TEXTO,
+    'valor': _TEXTO, 'percentual': _TEXTO, 'teto': _TEXTO, 'mes_desconto': _TEXTO, 'vencimento': _TEXTO,
+    'trecho': _TEXTO}}
+_FUNCAO = {'type': 'OBJECT', 'required': ['funcao', 'salario', 'clausula'], 'properties': {
+    'funcao': _TEXTO, 'salario': _TEXTO, 'clausula': {'type': 'INTEGER'}}}
+ESQUEMA = {'type': 'OBJECT', 'required': ['beneficios', 'contribuicoes', 'funcoes'], 'properties': {
+    'beneficios': {'type': 'ARRAY', 'items': _BENEFICIO},
+    'contribuicoes': {'type': 'ARRAY', 'items': _CONTRIBUICAO},
+    'funcoes': {'type': 'ARRAY', 'items': _FUNCAO}}}
 
 
-def montar_pedido(escolhidas) -> dict:
+def montar_pedido(escolhidas, padrao=()) -> dict:
     texto = '\n\n'.join(f"CLÁUSULA {c['numero']} - {c['titulo']}\n{c['texto']}" for c in escolhidas)
+    nomes = '; '.join(padrao) or 'Vale alimentação / refeição; Cesta básica; Plano de saúde; Seguro de vida'
     return {
-        'systemInstruction': {'parts': [{'text': INSTRUCOES}]},
+        'systemInstruction': {'parts': [{'text': INSTRUCOES.replace('{padrao}', nomes)}]},
         'contents': [{'role': 'user', 'parts': [{'text': texto}]}],
-        'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json', 'responseSchema': ESQUEMA},
+        'generationConfig': {'temperature': 0, 'maxOutputTokens': 32768,
+                             'responseMimeType': 'application/json', 'responseSchema': ESQUEMA},
     }
 
 
@@ -156,17 +173,17 @@ def _ler_resposta(resposta: dict) -> dict:
         raise ErroIA('A resposta do Gemini veio incompleta. Tente de novo.') from e
     if not isinstance(dados, dict):
         raise ErroIA('A resposta do Gemini veio num formato inesperado. Tente de novo.')
-    return {k: [x for x in dados.get(k) or [] if isinstance(x, dict)] for k in ('beneficios', 'contribuicoes')}
+    return {k: [x for x in dados.get(k) or [] if isinstance(x, dict)] for k in ('beneficios', 'contribuicoes', 'funcoes')}
 
 
-def ler(clausulas) -> dict:
+def ler(clausulas, padrao=()) -> dict:
     """Pede a leitura ao Gemini. Devolve {'beneficios': [...], 'contribuicoes': [...], 'enviadas': n}."""
     if not ativa():
         raise ErroIA('A segunda leitura com IA não está ativada.')
     escolhidas = selecionar(clausulas)
     if not escolhidas:
         raise ErroIA('Nenhuma cláusula com valores para enviar.')
-    lido = _ler_resposta(_enviar(montar_pedido(escolhidas)))
+    lido = _ler_resposta(_enviar(montar_pedido(escolhidas, padrao)))
     lido['enviadas'] = len(escolhidas)
     return lido
 
@@ -194,40 +211,99 @@ def _trecho_confere(trecho, clausula_texto) -> bool:
     return bool(trecho) and limpo(trecho)[:120] in limpo(clausula_texto)
 
 
-def comparar(dados: dict, lido: dict) -> dict:
-    """Itens que a IA achou e que faltam na leitura ou têm outro valor. O que concorda só é contado."""
+_PAGAMENTOS = ('mensal', 'semestral', 'anual', 'data', 'ocorrencia')
+
+
+def _beneficio_da_ia(x, clausula) -> dict:
+    pagamento = x.get('pagamento') if x.get('pagamento') in _PAGAMENTOS else ''
+    return {'beneficio': _texto(x.get('nome')), 'valor': _texto(x.get('valor')),
+            'percentual': _texto(x.get('percentual')).replace('%', '').strip(),
+            'periodicidade': x.get('periodicidade') if x.get('periodicidade') in ('dia', 'mes') else '',
+            'pagamento': pagamento,
+            'meses_pagamento': _texto(x.get('meses')) if pagamento in ('semestral', 'anual', 'data') else '',
+            'data_limite': _texto(x.get('data_limite')), 'pago_pela_empresa': '',
+            'parcela_empregado': _texto(x.get('desconto_empregado')), 'carga_horaria': _texto(x.get('carga_horaria')),
+            'observacao': _texto(x.get('observacao')), 'clausula': clausula, 'origem': 'ia'}
+
+
+def _contribuicao_da_ia(x, clausula) -> dict:
+    return {'tipo': _texto(x.get('nome')),
+            'devido_por': x.get('devido_por') if x.get('devido_por') in ('empregado', 'empresa') else 'empregado',
+            'valor': _texto(x.get('valor')), 'percentual': _texto(x.get('percentual')).replace('%', '').strip(),
+            'teto': _texto(x.get('teto')), 'mes_desconto': _texto(x.get('mes_desconto')),
+            'vencimento': _texto(x.get('vencimento')), 'clausula': clausula, 'origem': 'ia'}
+
+
+def _mesmo_valor(a, b) -> bool:
+    va, vb = _numeros(a.get('valor'), a.get('teto')), _numeros(b.get('valor'), b.get('teto'))
+    pa, pb = _numeros(a.get('percentual')), _numeros(b.get('percentual'))
+    return bool((va and va & vb) or (pa and pa & pb)) or (not (va or pa) and not (vb or pb))
+
+
+def _resumo(x, nome) -> str:
+    return ' '.join(filter(None, (x.get(nome, ''), f"R$ {x['valor']}" if x.get('valor') else '',
+                                  f"{x['percentual']}%" if x.get('percentual') else '')))
+
+
+def _juntar_secao(regras, da_ia, nome, rotulo, textos, divergencias):
+    """Nas cláusulas que a IA leu, vale o item da IA, completado pelo da regra que tem o mesmo valor;
+    item da regra que a IA não trouxe continua, marcado para conferir. Nas outras, fica a regra."""
+    lidas = {x['clausula'] for x in da_ia}
+    saida = [dict(x) for x in regras if str(x.get('clausula')) not in lidas]
+    usados = set()
+    for item in da_ia:
+        mesma = [(i, r) for i, r in enumerate(regras) if str(r.get('clausula')) == item['clausula']]
+        par = next(((i, r) for i, r in mesma if i not in usados and _mesmo_valor(item, r)), None)
+        if par:
+            usados.add(par[0])
+            for campo, valor in par[1].items():
+                if campo not in ('conferir', 'origem', 'observacao', nome) and valor and not item.get(campo):
+                    item[campo] = valor
+        sem_valor = not (_numero(item.get('valor')) or _numero(item.get('percentual')))
+        item['conferir'] = bool(not item.pop('trecho_confere', True) or (mesma and not par)
+                                or (sem_valor and nome == 'beneficio' and not item.get('observacao')))
+        if mesma and not par:
+            divergencias.append({'secao': rotulo, 'item': item[nome], 'clausula': item['clausula'],
+                                 'situacao': 'Valor diferente', 'ia': _resumo(item, nome),
+                                 'sistema': '; '.join(_resumo(r, nome) for _, r in mesma)})
+        saida.append(item)
+    for i, r in enumerate(regras):
+        if str(r.get('clausula')) in lidas and i not in usados and (_numero(r.get('valor')) or _numero(r.get('percentual'))):
+            if not any(_mesmo_valor(r, x) for x in da_ia if x['clausula'] == str(r.get('clausula'))):
+                saida.append({**r, 'conferir': True})
+                divergencias.append({'secao': rotulo, 'item': r.get(nome, ''), 'clausula': str(r.get('clausula')),
+                                     'situacao': 'Só na leitura por regras', 'ia': '', 'sistema': _resumo(r, nome)})
+    ordem = lambda x: int(x['clausula']) if str(x.get('clausula', '')).isdigit() else 10 ** 6   # noqa: E731
+    return sorted(saida, key=ordem)
+
+
+def juntar(dados: dict, lido: dict) -> dict:
+    """Junta a leitura da IA à leitura por regras, em 'dados'. Devolve o resumo para a revisão."""
     textos = {str(c['numero']): c.get('texto', '') for c in dados.get('clausulas', [])}
-    titulos = {str(c['numero']): c.get('titulo', '') for c in dados.get('clausulas', [])}
-    divergencias, concordam = [], 0
-    for secao, rotulo, nome_no_sistema in (('beneficios', 'Benefício', 'beneficio'),
-                                           ('contribuicoes', 'Contribuição', 'tipo')):
-        for item in lido.get(secao, []):
-            clausula = str(item.get('clausula') or '').strip()
-            valor, pct = _texto(item.get('valor')), _texto(item.get('percentual')).replace('%', '').strip()
-            if clausula not in textos or not (_numero(valor) or _numero(pct)):
-                continue
-            no_sistema = [x for x in dados.get(secao, []) if str(x.get('clausula')) == clausula
-                          and not x.get('aguardando_exclusao')]
-            achados = _numeros(*(x.get('valor') for x in no_sistema), *(x.get('teto') for x in no_sistema))
-            achados_pct = _numeros(*(x.get('percentual') for x in no_sistema))
-            ok_valor = not _numero(valor) or _numero(valor) in achados
-            ok_pct = not _numero(pct) or _numero(pct) in achados_pct
-            if no_sistema and ok_valor and ok_pct:
-                concordam += 1
-                continue
-            sistema = '; '.join(filter(None, (
-                ' '.join(filter(None, (_texto(x.get(nome_no_sistema)),
-                                       f"R$ {x['valor']}" if x.get('valor') else '',
-                                       f"{x['percentual']}%" if x.get('percentual') else '')))
-                for x in no_sistema)))
-            divergencias.append({
-                'secao': rotulo, 'item': _texto(item.get('nome')), 'clausula': clausula,
-                'titulo': titulos.get(clausula, ''),
-                'situacao': 'Valor diferente' if no_sistema else 'Não está na lista',
-                'sistema': sistema, 'ia': ' / '.join(filter(None, (f'R$ {valor}' if valor else '',
-                                                                   f'{pct}%' if pct else ''))),
-                'devido_por': _texto(item.get('devido_por')) if secao == 'contribuicoes' else '',
-                'trecho': _texto(item.get('trecho'))[:200],
-                'trecho_confere': _trecho_confere(_texto(item.get('trecho')), textos[clausula]),
-            })
-    return {'divergencias': divergencias, 'concordam': concordam, 'enviadas': lido.get('enviadas', 0)}
+
+    def validos(secao, conversor):
+        saida = []
+        for x in lido.get(secao, []):
+            clausula = str(x.get('clausula') or '').strip()
+            if clausula in textos and _texto(x.get('nome')):
+                item = conversor(x, clausula)
+                item['trecho_confere'] = _trecho_confere(_texto(x.get('trecho')), textos[clausula])
+                saida.append(item)
+        return saida
+
+    divergencias = []
+    beneficios = validos('beneficios', _beneficio_da_ia)
+    contribuicoes = validos('contribuicoes', _contribuicao_da_ia)
+    dados['beneficios'] = _juntar_secao(dados.get('beneficios', []), beneficios, 'beneficio', 'Benefício',
+                                        textos, divergencias)
+    dados['contribuicoes'] = _juntar_secao(dados.get('contribuicoes', []), contribuicoes, 'tipo', 'Contribuição',
+                                           textos, divergencias)
+    funcoes = 0
+    if not dados.get('funcoes'):
+        dados['funcoes'] = [{'funcao': _texto(f.get('funcao')), 'cbo': '', 'salario': _texto(f.get('salario')),
+                             'clausula': str(f.get('clausula'))}
+                            for f in lido.get('funcoes', [])
+                            if str(f.get('clausula')) in textos and _texto(f.get('funcao')) and _numero(f.get('salario'))]
+        funcoes = len(dados['funcoes'])
+    return {'modelo': modelo(), 'enviadas': lido.get('enviadas', 0), 'erro': '', 'divergencias': divergencias,
+            'itens': len(beneficios) + len(contribuicoes) + funcoes}
