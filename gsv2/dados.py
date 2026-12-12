@@ -247,7 +247,7 @@ def _da_leitura(lido: dict) -> dict:
                 texto = f"R$ {parcela['valor']}" + (f" ({', '.join(notas)})" if notas else '')
             texto = texto or i.get('desconto_vale', '')
             beneficios.append({
-                'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': '',
+                'beneficio': grupo['beneficio'], 'valor': i['valor'], 'percentual': i.get('percentual', ''),
                 'periodicidade': i.get('periodicidade') or periodicidade_lida(i['valor']),
                 'data_limite': i.get('data_limite', ''),
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',

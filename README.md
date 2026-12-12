@@ -38,6 +38,14 @@ Pare o servidor, copie `gsv2.db`, `central.db` e a pasta `empresas` como backup,
 do projeto e rode de novo.
 O PDF é lido em memória e não é armazenado.
 
+## Segunda leitura com IA (teste, opcional)
+Na revisão da CCT, o botão "Pedir segunda leitura (IA)" envia ao Gemini só o texto das cláusulas
+que falam em valores (sem preâmbulo, assinaturas nem o PDF; CPF, e-mail e telefone são apagados
+antes) e mostra onde a IA discorda da leitura do sistema. Nada é preenchido nem gravado sozinho.
+O botão só aparece com a variável `GEMINI_API_KEY` configurada (chave criada no Google AI Studio, no
+plano gratuito). `GEMINI_MODELO` troca o modelo (padrão `gemini-flash-latest`). No plano gratuito o
+Google pode usar o conteúdo enviado para melhorar os produtos dele, e há limite de pedidos por dia.
+
 ## Testes
     pip install -r requirements-dev.txt
     python -m pytest

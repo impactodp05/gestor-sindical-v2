@@ -2088,3 +2088,33 @@ def test_importacao_recusa_codigo_dominio_de_outro_sindicato_e_quem_so_le():
         transferencia.ler(json.dumps({'formato': transferencia.FORMATO, 'versao': 1, 'sindicatos': [
             {'codigo_dominio': '1', 'apelido': 'X', 'cnpj': CNPJ, 'ccts': [
                 {'dados': {'identificacao': 'A', 'nome_completo': 'N', 'vigencia_inicio': 'x'}}]}]}).encode())
+
+
+def test_segunda_leitura_com_ia_so_aparece_com_chave_e_nao_altera_nada(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    monkeypatch.delenv('GEMINI_API_KEY', raising=False)
+    _, revisao, html = enviar_cct(n, sid)
+    assert 'value="ia"' not in html
+    monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
+    assert 'Pedir segunda leitura (IA)' in n.pedir(revisao)[2]
+    resposta = {'beneficios': [{'nome': 'Auxílio férias', 'clausula': 1, 'valor': '99,00', 'percentual': '',
+                                'trecho': 'férias coletivas'}], 'contribuicoes': []}
+    monkeypatch.setattr(aplicacao.ia, '_enviar', lambda corpo: {
+        'candidates': [{'content': {'parts': [{'text': json.dumps(resposta)}]}}]})
+    monkeypatch.setattr(aplicacao.ia, 'selecionar', lambda clausulas: [dict(c) for c in clausulas])
+    status, caminho, html = n.pedir(revisao, [('acao', 'ia'), ('nome_completo', 'NOME REVISADO'),
+                                              ('identificacao', 'Asseio'), ('b_beneficio', 'PAF'), ('b_valor', '55,77')])
+    assert status == 200 and caminho == revisao
+    assert 'Segunda leitura com IA' in html and 'Não está na lista' in html and 'R$ 99,00' in html
+    assert 'NOME REVISADO' in html                              # o que já foi revisado não se perde
+    with app.state.banco_de_teste.conectar() as c:
+        assert not c.um('SELECT id FROM convencoes')
+        assert c.um('SELECT acao FROM historico WHERE acao = ?', ('Pediu segunda leitura da CCT com IA',))
+    salvar = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'NOME REVISADO'),
+              ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'),
+              ('data_base', '01/01'), ('municipios', 'ÁGUA PRETA/PE')]
+    assert n.pedir(revisao, salvar)[1].startswith('/convencoes/')
+    with app.state.banco_de_teste.conectar() as c:
+        assert 'segunda_leitura' not in c.um('SELECT dados FROM convencoes')['dados']

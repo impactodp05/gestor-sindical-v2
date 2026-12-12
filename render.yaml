@@ -21,3 +21,6 @@ services:
         sync: false
       - key: ADMIN_SENHA
         sync: false
+      # Opcional: segunda leitura da CCT com IA (plano gratuito do Gemini). Sem a chave, fica desligada.
+      - key: GEMINI_API_KEY
+        sync: false
