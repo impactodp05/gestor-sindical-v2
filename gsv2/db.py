@@ -9,7 +9,6 @@ from contextlib import contextmanager
 # várias idas e voltas até o servidor (TLS e senha); reusar custa uma só (o SELECT 1 de conferência).
 REUSO_MAXIMO = 4            # conexões paradas guardadas por banco
 REUSO_SEGUNDOS = 240        # parada há mais tempo que isso é fechada (o Neon desliga após 5 min)
-CONFERIR_APOS = 30          # parada há menos que isso é usada sem o SELECT 1 de conferência
 _paradas = {}               # url -> [(conexão, quando foi devolvida)]
 _trava = threading.Lock()
 
@@ -25,8 +24,6 @@ def _pegar_parada(url):
         if agora - quando > REUSO_SEGUNDOS or con.closed:
             _fechar(con)
             continue
-        if agora - quando < CONFERIR_APOS:
-            return con          # devolvida há pouco: uma ida e volta a menos até o banco
         try:
             con.execute('SELECT 1')     # confere se o servidor ainda aceita esta conexão
             return con
