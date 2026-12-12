@@ -428,6 +428,13 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
                   versao=''):
     atualizacao = None
     with request.state.banco.conectar() as c:
+        if dados.get('estados_inteiros'):        # abrangência escrita só com o estado: lista todas as cidades
+            dados['municipios'], sem_base = mun.expandir_estados(c, dados['municipios'], dados['estados_inteiros'])
+            dados['avisos'] = [a for a in dados.get('avisos', []) if not a.startswith('A abrangência é o estado')] + [
+                (f"A base do IBGE ainda não foi importada ({', '.join(sem_base)}): os municípios não puderam ser "
+                 'listados. Importe a base em Municípios e leia a CCT de novo.') if sem_base else
+                f"A abrangência é o estado inteiro ({', '.join(dados['estados_inteiros'])}): os municípios foram "
+                'listados a partir da base do IBGE. Confira.']
         dados['municipios'], ajustes_ibge = mun.oficializar(c, dados['municipios'])
         fora_do_ibge = mun.sem_codigo(c, dados['municipios'])
         padrao = config.carregar(c)['beneficios']

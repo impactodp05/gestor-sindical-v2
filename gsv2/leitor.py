@@ -189,24 +189,60 @@ def identificacao(preambulo, clausulas, cnpj_informado):
     return dados
 
 
+UF_NOMES = {'AC': 'ACRE', 'AL': 'ALAGOAS', 'AP': 'AMAPA', 'AM': 'AMAZONAS', 'BA': 'BAHIA', 'CE': 'CEARA',
+            'DF': 'DISTRITO FEDERAL', 'ES': 'ESPIRITO SANTO', 'GO': 'GOIAS', 'MA': 'MARANHAO', 'MT': 'MATO GROSSO',
+            'MS': 'MATO GROSSO DO SUL', 'MG': 'MINAS GERAIS', 'PA': 'PARA', 'PB': 'PARAIBA', 'PR': 'PARANA',
+            'PE': 'PERNAMBUCO', 'PI': 'PIAUI', 'RJ': 'RIO DE JANEIRO', 'RN': 'RIO GRANDE DO NORTE',
+            'RS': 'RIO GRANDE DO SUL', 'RO': 'RONDONIA', 'RR': 'RORAIMA', 'SC': 'SANTA CATARINA',
+            'SP': 'SAO PAULO', 'SE': 'SERGIPE', 'TO': 'TOCANTINS'}
+_UF_DO_NOME = {nome: uf for uf, nome in UF_NOMES.items()}
+_NOMES_DE_ESTADO = '|'.join(sorted(_UF_DO_NOME, key=len, reverse=True))
+# "PE", "Pernambuco", "Estado de Pernambuco", "todo o Estado de São Paulo", "todos os municípios do Estado de SP".
+_ESTADO_INTEIRO = re.compile(
+    r'(?:(?:TODO|TODOS|TODA)\s+(?:O|OS|A)?\s*(?:TERRITORIO|MUNICIPIOS?|EXTENSAO)?\s*(?:DO|DE|DA)?\s*)?'
+    r'(?:(?:O\s+)?ESTADOS?\s+(?:DE|DO|DA)\s+)?(' + _NOMES_DE_ESTADO + r'|' + '|'.join(UF_NOMES) + r')')
+
+
+def estado_do_item(texto):
+    """UF quando o item é só um estado inteiro ("PE", "Estado de Pernambuco"); vazio nos demais."""
+    t = sem_acento(' '.join((texto or '').split())).strip(' .;')
+    achou = _ESTADO_INTEIRO.fullmatch(t)
+    if not achou:
+        return ''
+    return achou.group(1) if achou.group(1) in UF_NOMES else _UF_DO_NOME.get(achou.group(1), '')
+
+
 def base_territorial(clausulas):
     c = next((c for c in clausulas if 'ABRANGENCIA' in sem_acento(c['titulo'])), None)
     if not c:
-        return {'categoria': '', 'municipios': [], 'clausula': None}
+        return {'categoria': '', 'municipios': [], 'estados': [], 'clausula': None}
     t = _corrido(c)
     m = re.search(r'abrang[êe]ncia territorial em\s+(.+)$', t, re.I)
     lista = m.group(1).strip().rstrip('.') if m else ''
     lista = re.sub(r'(/[A-Z]{2})\s+e\s+', r'\1, ', lista)
-    municipios = []
+    municipios, estados = [], []
     for item in lista.split(','):
         achou = re.fullmatch(r'\s*(.+?)\s*/\s*([A-Z]{2})\s*\.?', item)
         if achou:
             nome = ' '.join(achou.group(1).split()).upper() + '/' + achou.group(2)
             if nome not in municipios:
                 municipios.append(nome)
+            continue
+        fim = re.split(r'\.\s', item.strip(), maxsplit=1)           # "PE. Parágrafo único ..." termina a lista
+        for parte in re.split(r'\s+E\s+', fim[0], flags=re.I):      # "PE e SP"
+            uf = estado_do_item(parte)
+            if uf and uf not in estados:
+                estados.append(uf)
+        if len(fim) > 1:
+            break
+    if not municipios and not estados:      # "A convenção abrange todo o Estado de São Paulo."
+        for achou in re.finditer(r'\bESTADOS?\s+(?:DE|DO|DA)\s+(' + _NOMES_DE_ESTADO + r')\b', sem_acento(t)):
+            uf = _UF_DO_NOME[achou.group(1)]
+            if uf not in estados:
+                estados.append(uf)
     cat = re.search(r'categoria\(s\)\s*(.+?)\s*,\s*com abrang', t, re.I)
     return {'categoria': cat.group(1).strip(' "“”') if cat else '', 'municipios': municipios,
-            'clausula': c['numero']}
+            'estados': estados, 'clausula': c['numero']}
 
 
 # ---------------------------------------------------------------- funções e salários
@@ -776,7 +812,11 @@ def analisar(resultado: dict, clausulas, tabelas) -> dict:
     for campo, rotulo in (('vigencia_inicio', 'Vigência'), ('data_base', 'Data-base')):
         if not resultado[campo]:
             avisos.append(f'{rotulo} não identificada.')
-    if not resultado['base_territorial']['municipios']:
+    base = resultado['base_territorial']
+    if base.get('estados'):
+        avisos.append('A abrangência é o estado inteiro (' + ', '.join(base['estados']) + '): os municípios são '
+                      'listados a partir da base do IBGE. Confira.')
+    elif not base['municipios']:
         avisos.append('Base territorial não individualizada (confira a cláusula de abrangência).')
     if not resultado['funcoes']:
         avisos.append('Tabela de funções e salários não reconhecida.')

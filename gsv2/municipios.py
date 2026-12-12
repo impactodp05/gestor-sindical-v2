@@ -81,6 +81,25 @@ def vincular_pendentes(c):
         vincular(c, v['id'], json.loads(v['dados']).get('municipios', []))
 
 
+def expandir_estados(c, textos, ufs):
+    """Acrescenta à lista todos os municípios dos estados inteiros (base do IBGE).
+    Devolve (lista, ufs sem municípios na base)."""
+    saida, vistos, sem_base = list(textos), set(), []
+    for t in saida:
+        partes = separar_municipio(t)
+        if partes:
+            vistos.add(f'{chave(partes[0])}/{partes[1]}')
+    for uf in ufs:
+        linhas = c.todos("SELECT nome, chave FROM municipios WHERE codigo_ibge <> '' AND uf = ? ORDER BY nome", (uf,))
+        if not linhas:
+            sem_base.append(uf)
+        for m in linhas:
+            if m['chave'] not in vistos:
+                vistos.add(m['chave'])
+                saida.append(f"{m['nome'].upper()}/{uf}")
+    return saida, sem_base
+
+
 def sem_codigo(c, textos):
     """Nomes que não batem com a base do IBGE (só faz sentido depois de importá-la)."""
     if not c.um("SELECT id FROM municipios WHERE codigo_ibge <> '' LIMIT 1"):
