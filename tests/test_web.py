@@ -2205,3 +2205,5 @@ def test_consulta_de_beneficios_mostra_observacao_e_pagamento(servidor):
     assert 'Mais um tíquete a quem trabalhar no dia do trabalhador' in html
     assert 'Pago: <b>Data específica (maio)</b>' in html or 'Pago: <b>Data específica (Maio)</b>' in html
     assert 'R$ 43,60 por dia' not in html and 'R$ 43,60' in html
+    rel = n.pedir('/relatorios?tipo=beneficios')[2]
+    assert '<th>Observação</th>' in rel and 'Mais um tíquete a quem trabalhar no dia do trabalhador' in rel

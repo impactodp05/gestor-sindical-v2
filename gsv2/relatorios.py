@@ -50,10 +50,12 @@ def _beneficios(v, mes):
     for b in v['conteudo']['beneficios']:
         if not beneficio_no_mes(b, mes):
             continue
+        unico = b.get('pagamento') in ('data', 'semestral', 'anual', 'ocorrencia') and b.get('periodicidade') == 'dia'
         yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
-               PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(),
+               '' if unico else PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(),
                pagamento_do_beneficio(b), b.get('data_limite', ''),
-               com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('clausula', '')]
+               com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('observacao', ''),
+               b.get('clausula', '')]
 
 
 def _contribuicoes(v, mes, quem=''):
@@ -74,7 +76,7 @@ def _pisos(v, mes):
 
 
 DETALHES = {
-    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Cláusula'),
+    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Observação', 'Cláusula'),
                    _beneficios),
     'contribuicoes': (('Contribuição', 'Devida por', 'Desconta de filiados', 'Valor (R$)', '%', 'Teto (R$)', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
