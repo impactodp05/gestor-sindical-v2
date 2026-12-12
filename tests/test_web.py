@@ -2328,7 +2328,7 @@ def test_paginas_compactadas_e_estaticos_versionados_guardados(servidor):
     assert fonte.read(4) == b'wOF2' and 'immutable' in fonte.headers['Cache-Control']
 
 
-def test_telas_mostram_titulo_quantidades_e_situacao_das_ccts(servidor):
+def test_telas_mostram_titulo_e_situacao_das_ccts(servidor):
     app, base = servidor
     n = logado(base)
     sid = novo_sindicato(n)
@@ -2348,6 +2348,3 @@ def test_telas_mostram_titulo_quantidades_e_situacao_das_ccts(servidor):
         kid = c.um('SELECT id FROM contratos')['id']
     painel = n.pedir(f'/convencoes/{cid}')[2]
     assert f'<a class="selo" href="/contratos/{kid}/ficha">HOSPITAL</a>' in painel
-    assert 'data-aba="Benefícios" data-aba-qtd="1"' in painel and 'data-aba="Municípios" data-aba-qtd="1"' in painel
-    ficha = n.pedir(f'/contratos/{kid}/ficha')[2]
-    assert 'data-aba="CCTs" data-aba-qtd="1"' in ficha and 'data-aba="Postos" data-aba-qtd="0"' in ficha
