@@ -2207,3 +2207,28 @@ def test_consulta_de_beneficios_mostra_observacao_e_pagamento(servidor):
     assert 'R$ 43,60 por dia' not in html and 'R$ 43,60' in html
     rel = n.pedir('/relatorios?tipo=beneficios')[2]
     assert '<th>Observação</th>' in rel and 'Mais um tíquete a quem trabalhar no dia do trabalhador' in rel
+
+
+def test_baixa_a_planilha_modelo_de_postos(servidor):
+    import io
+    import openpyxl
+    from gsv2 import postos as pst
+    app, base = servidor
+    n = logado(base)
+    assert 'href="/contratos/modelo-planilha"' in n.pedir('/contratos/novo')[2]
+    r = n.abrir(urllib.request.Request(base + '/contratos/modelo-planilha'))
+    conteudo = r.read()
+    assert r.status == 200 and 'modelo_planilha_postos.xlsx' in r.headers['content-disposition']
+    assert 'spreadsheetml' in r.headers['content-type'] and conteudo[:2] == b'PK'
+    livro = openpyxl.load_workbook(io.BytesIO(conteudo))
+    assert livro.sheetnames == ['Postos', 'Instruções']
+    assert [c.value for c in livro['Postos'][1]] == list(pst.MODELO_COLUNAS)
+    with pytest.raises(ValueError, match='Não encontrei postos'):       # em branco: nada a importar
+        pst.ler_planilha(conteudo)
+    livro['Postos'].append(['Recife', 'PE', '1234', '01', 'Agência Centro', 'Agência', 'Limpeza'])
+    saida = io.BytesIO()
+    livro.save(saida)
+    lido = pst.ler_planilha(saida.getvalue())
+    assert [(p['municipio'], p['uf'], p['prefixo'], p['dependencia'], p['servico']) for p in lido['postos']] == [
+        ('RECIFE', 'PE', '1234-01', 'Agência Centro', 'Limpeza')]
+    assert lido['ignoradas'] == ['Instruções (sem as colunas esperadas)']
