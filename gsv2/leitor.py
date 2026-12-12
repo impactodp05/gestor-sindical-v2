@@ -508,11 +508,12 @@ def beneficios(clausulas):
                                   'periodicidade': periodicidade_do_valor(c['texto'], valor),
                                   'data_limite': prazo, 'pago_pela_empresa': False, 'parcela_empregado': None,
                                   'desconto_vale': desconto_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
-                                  'carga_horaria': jornada, 'percentual': '', 'trechos': trechos[:6],
+                                  'carga_horaria': jornada, 'percentual': '', 'pagamento': 'mensal', 'trechos': trechos[:6],
                                   'conferir': origem == 'texto'})
                 continue
             pct = '' if rotulo.startswith('Vale') else _percentual_do_beneficio(_corrido(c))
             itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': principal, 'percentual': pct,
+                          'pagamento': 'mensal',
                           'periodicidade': periodicidade_do_valor(_corrido(c), principal) if principal else '',
                           'data_limite': prazo,
                           'pago_pela_empresa': bool(re.search(r'sa[úu]de|odontol|social|PQM|PAF', rotulo, re.I)
@@ -549,6 +550,7 @@ def _outros_beneficios(clausulas, usadas):
             continue
         saida.append({'beneficio': ' '.join(c['titulo'].split()).strip(' .-–'), 'outro': True, 'itens': [{
             'clausula': c['numero'], 'titulo': c['titulo'], 'valor': valor, 'percentual': pct,
+            'pagamento': 'ocorrencia' if 'FUNERAL' in titulo else 'mensal' if re.search(r'CRECHE|EDUCACIONAL', titulo) else '',
             'periodicidade': periodicidade_do_valor(texto, valor) if valor else '',
             'data_limite': data_de_pagamento(texto), 'pago_pela_empresa': False, 'parcela_empregado': None,
             'desconto_vale': '', 'carga_horaria': '', 'trechos': _trechos_com_valor(texto)[:6], 'conferir': True}]})

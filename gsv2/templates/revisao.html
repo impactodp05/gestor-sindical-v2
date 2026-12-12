@@ -15,14 +15,16 @@
 <td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
 {% macro linha_beneficio(b, m=none) %}
-<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if b.conferir }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if b.conferir }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{% if b.origem == 'ia' %}<span class="selo" title="Lido pelo Gemini">IA</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
 <td><input name="b_valor" value="{{ b.valor }}" aria-label="Valor" size="9"></td>
 <td><input name="b_percentual" value="{{ b.percentual|pct }}" aria-label="Percentual" size="4"></td>
 <td><select name="b_periodicidade" aria-label="Valor por dia ou por mês"><option value="">—</option><option value="dia" {{ 'selected' if b.periodicidade == 'dia' }}>Dia</option><option value="mes" {{ 'selected' if b.periodicidade == 'mes' }}>Mês</option></select></td>
+<td><select name="b_pagamento" aria-label="Com que frequência é pago"><option value="">—</option>{% for valor, rotulo in PAGAMENTOS.items() %}<option value="{{ valor }}" {{ 'selected' if b.pagamento == valor }}>{{ rotulo }}</option>{% endfor %}</select>
+<input name="b_meses_pagamento" value="{{ b.meses_pagamento }}" aria-label="Meses de pagamento" placeholder="Meses (se não for mensal)"></td>
 <td><input name="b_data_limite" value="{{ b.data_limite }}" aria-label="Data limite para o pagamento" placeholder="Ex.: dia 5"></td>
 <td><input name="b_parcela_empregado" value="{{ b.parcela_empregado }}" aria-label="Desconto do empregado"></td>
 <td><textarea name="b_carga_horaria" aria-label="Valor conforme a carga horária" rows="1" data-cresce>{{ b.carga_horaria }}</textarea></td>
-<td><input name="b_observacao" value="{{ b.observacao }}" aria-label="Observação"></td>
+<td><textarea name="b_observacao" aria-label="Observação" rows="1" data-cresce>{{ b.observacao }}</textarea></td>
 <td><span class="com-atalho"><input name="b_clausula" value="{{ b.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
 <td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
@@ -43,7 +45,7 @@
 <option value="13,14" {{ 'selected' if 13 in marcados and 14 in marcados }}>1ª e 2ª parcelas</option>
 </select></div>{% endmacro %}
 {% macro linha_contribuicao(c, m=none) %}
-<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if c.conferir }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">Conferir quem paga</span>{% endif %}{{ destaque(m, 'a') }}</td>
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if c.conferir }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">{{ 'Conferir' if c.origem == 'ia' else 'Conferir quem paga' }}</span>{% endif %}{% if c.origem == 'ia' %}<span class="selo" title="Lido pelo Gemini">IA</span>{% endif %}{{ destaque(m, 'a') }}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
 <td><select name="c_filiados" aria-label="Desconta também dos empregados filiados"><option value="">—</option><option value="sim" {{ 'selected' if c.filiados == 'sim' }}>Sim</option><option value="nao" {{ 'selected' if c.filiados == 'nao' }}>Não</option></select></td>
 {% set vt = c|valor_e_teto %}<td><input name="c_valor" value="{{ vt[0] }}" aria-label="Valor" size="8"></td><td><input name="c_percentual" value="{{ c.percentual|pct }}" aria-label="Percentual" size="4"></td>
@@ -89,15 +91,15 @@
 <form class="revisao" method="post" action="{{ acao }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
-  {% set ia_lida = dados.segunda_leitura %}{% if ia_lida %}<section class="cartao" id="sec-ia"><h2>Segunda leitura com IA (teste)</h2>
-    {% if ia_lida.erro %}<div class="mensagem erro" role="alert">{{ ia_lida.erro }}</div>
-    {% else %}<p>O Gemini ({{ ia_lida.modelo }}) leu {{ ia_lida.enviadas }} cláusula(s). Concordou com {{ ia_lida.concordam }} item(ns) desta leitura{% if ia_lida.divergencias %} e encontrou {{ ia_lida.divergencias|length }} diferença(s). Confira cada uma na cláusula e, se for o caso, corrija ou acrescente o item abaixo. Nada foi alterado.{% else %} e não encontrou diferenças.{% endif %}</p>
-    {% if ia_lida.divergencias %}<div class="rolagem"><table><thead><tr><th>Seção</th><th>Item (IA)</th><th>Situação</th><th>Nesta leitura</th><th>IA</th><th>Trecho citado</th><th>Cláusula</th></tr></thead><tbody>
-    {% for x in ia_lida.divergencias %}<tr class="a-conferir"><td>{{ x.secao }}</td><td>{{ x.item }}{% if x.devido_por %}<br><span class="suave">devida por {{ x.devido_por }}</span>{% endif %}</td><td><span class="selo conferir">{{ x.situacao }}</span></td><td>{{ x.sistema or '—' }}</td><td><b>{{ x.ia }}</b></td>
-      <td><small>{{ x.trecho }}</small>{% if not x.trecho_confere %}<br><small class="antes">Trecho não encontrado na cláusula: desconfie.</small>{% endif %}</td>
+  {% set ia_lida = dados.segunda_leitura %}{% if ia_lida %}<section class="cartao" id="sec-ia"><h2>Leitura com IA</h2>
+    {% if ia_lida.erro %}<div class="mensagem erro" role="alert">A IA não completou a leitura: {{ ia_lida.erro }} Abaixo está só a leitura por regras.</div>
+    {% else %}<p>O Gemini ({{ ia_lida.modelo }}) leu {{ ia_lida.enviadas }} cláusula(s) junto com a leitura por regras do sistema. Os itens marcados <span class="selo">IA</span> vieram dele.
+    {% if ia_lida.divergencias %}Em {{ ia_lida.divergencias|length }} ponto(s) as duas leituras discordam; eles estão abaixo e marcados “Conferir” na lista.{% else %}As duas leituras concordaram nos valores.{% endif %}</p>
+    {% if ia_lida.divergencias %}<div class="rolagem"><table><thead><tr><th>Seção</th><th>Item</th><th>Situação</th><th>Leitura por regras</th><th>IA</th><th>Cláusula</th></tr></thead><tbody>
+    {% for x in ia_lida.divergencias %}<tr class="a-conferir"><td>{{ x.secao }}</td><td>{{ x.item }}</td><td><span class="selo conferir">{{ x.situacao }}</span></td><td>{{ x.sistema or '—' }}</td><td><b>{{ x.ia or '—' }}</b></td>
       <td><span class="com-atalho"><input value="{{ x.clausula }}" aria-label="Cláusula" size="4" readonly> <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button></span></td></tr>{% endfor %}
     </tbody></table></div>{% endif %}
-    <p class="suave">A IA também erra. Use como lembrete do que conferir, não como resposta certa.</p>{% endif %}
+    <p class="suave">A IA também erra. Confira os itens marcados antes de salvar.</p>{% endif %}
   </section>{% endif %}
   <section class="cartao" id="sec-identificacao"><h2>Identificação</h2>
     <div class="grade">
@@ -114,7 +116,7 @@
   </section>
   <section class="cartao editor" id="sec-beneficios"><h2>Benefícios</h2>
     {{ saiu(dif.beneficios if dif else none, 'beneficios' if atualizacao) }}
-    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Valor por</th><th>Pagamento até</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
+    <div class="rolagem"><table id="beneficios-t"><thead><tr><th>Benefício</th><th>Valor (R$)</th><th>%</th><th>Valor por</th><th>Pago</th><th>Pagamento até</th><th>Desconto do empregado</th><th>Carga horária</th><th>Observação</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
     <tbody>{% for b in dados.beneficios if not b.aguardando_exclusao %}{{ linha_beneficio(b, dif.beneficios.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
     <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>
@@ -149,7 +151,7 @@
   </section>{% endif %}
   <div class="barra">
     <button name="acao" value="salvar">{{ 'Salvar alterações' if editando else 'Confirmar atualização' if atualizacao else 'Salvar CCT' if manual else 'Confirmar e salvar' }}</button>
-    {% if ia_ativa and dados.clausulas and not editando and not manual %}<button name="acao" value="ia" class="secundario" formnovalidate title="Envia ao Gemini só o texto das cláusulas com valores e compara com esta leitura. Nada é preenchido sozinho.">Pedir segunda leitura (IA)</button>{% endif %}
+    {% if ia_ativa and dados.clausulas and not editando and not manual and (not dados.segunda_leitura or dados.segunda_leitura.erro) %}<button name="acao" value="ia" class="secundario" formnovalidate title="Envia ao Gemini só o texto das cláusulas com valores e junta o resultado a esta leitura.">{{ 'Tentar de novo a leitura com IA' if dados.segunda_leitura else 'Ler com IA' }}</button>{% endif %}
     {% if manual %}<a class="botao secundario" href="{{ '/convencoes/' ~ atualizacao.id if atualizacao else acao|replace('/manual', '') }}">Cancelar</a>{% elif editando %}<a class="botao secundario" href="{{ acao|replace('/editar', '') }}">Cancelar</a>{% else %}<button name="acao" value="descartar" class="secundario" formnovalidate>Descartar leitura</button>{% endif %}
   </div>
 </form>

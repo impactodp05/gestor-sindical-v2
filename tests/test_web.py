@@ -1852,7 +1852,7 @@ def test_beneficio_por_dia_ou_mes_e_data_limite(servidor):
     n = logado(base)
     sid = novo_sindicato(n)
     _, revisao, html = enviar_cct(n, sid, 'Asseio')
-    assert '<th>Valor por</th><th>Pagamento até</th>' in html and 'name="b_periodicidade"' in html
+    assert '<th>Valor por</th><th>Pago</th><th>Pagamento até</th>' in html and 'name="b_periodicidade"' in html
     n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
                       ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
                       ('data_base', '01/01'), ('municipios', 'Recife/PE'),
@@ -2090,31 +2090,49 @@ def test_importacao_recusa_codigo_dominio_de_outro_sindicato_e_quem_so_le():
                 {'dados': {'identificacao': 'A', 'nome_completo': 'N', 'vigencia_inicio': 'x'}}]}]}).encode())
 
 
-def test_segunda_leitura_com_ia_so_aparece_com_chave_e_nao_altera_nada(servidor, monkeypatch):
+def test_leitura_com_ia_na_importacao_junta_com_as_regras(servidor, monkeypatch):
     app, base = servidor
     n = logado(base)
     sid = novo_sindicato(n)
     monkeypatch.delenv('GEMINI_API_KEY', raising=False)
     _, revisao, html = enviar_cct(n, sid)
-    assert 'value="ia"' not in html
+    assert 'value="ia"' not in html and 'Leitura com IA' not in html
     monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
-    assert 'Pedir segunda leitura (IA)' in n.pedir(revisao)[2]
-    resposta = {'beneficios': [{'nome': 'Auxílio férias', 'clausula': 1, 'valor': '99,00', 'percentual': '',
-                                'trecho': 'férias coletivas'}], 'contribuicoes': []}
-    monkeypatch.setattr(aplicacao.ia, '_enviar', lambda corpo: {
+    resposta = {'beneficios': [{'nome': 'PAF', 'clausula': 1, 'valor': '55,77', 'pagamento': 'mensal',
+                                'observacao': 'Reduz com faltas no mês', 'trecho': 'férias coletivas'},
+                               {'nome': 'Vale em dobro no Dia do Trabalhador', 'clausula': 1, 'valor': '43,60',
+                                'pagamento': 'data', 'meses': 'maio', 'trecho': 'férias coletivas'}],
+                'contribuicoes': [], 'funcoes': []}
+    pedidos = []
+    monkeypatch.setattr(aplicacao.ia, '_enviar', lambda corpo: pedidos.append(corpo) or {
         'candidates': [{'content': {'parts': [{'text': json.dumps(resposta)}]}}]})
     monkeypatch.setattr(aplicacao.ia, 'selecionar', lambda clausulas: [dict(c) for c in clausulas])
-    status, caminho, html = n.pedir(revisao, [('acao', 'ia'), ('nome_completo', 'NOME REVISADO'),
-                                              ('identificacao', 'Asseio'), ('b_beneficio', 'PAF'), ('b_valor', '55,77')])
-    assert status == 200 and caminho == revisao
-    assert 'Segunda leitura com IA' in html and 'Não está na lista' in html and 'R$ 99,00' in html
-    assert 'NOME REVISADO' in html                              # o que já foi revisado não se perde
+    status, revisao, html = enviar_cct(n, sid)
+    assert status == 200 and len(pedidos) == 1
+    assert 'Leitura com IA' in html and 'Reduz com faltas no mês' in html and 'Vale em dobro' in html
+    assert '<option value="data" selected>' in html and 'value="maio"' in html
+    assert '55,77' in html and '51,08 (dependentes' in html           # desconto do empregado veio da leitura por regras
+    assert 'value="ia"' not in html                            # leitura com IA já feita
     with app.state.banco_de_teste.conectar() as c:
         assert not c.um('SELECT id FROM convencoes')
-        assert c.um('SELECT acao FROM historico WHERE acao = ?', ('Pediu segunda leitura da CCT com IA',))
+        assert c.um('SELECT acao FROM historico WHERE acao = ?', ('Leu a CCT com IA',))
+    # se a IA falha, fica a leitura por regras, com o motivo e o botão para tentar de novo
+    def falha(corpo):
+        raise aplicacao.ia.ErroIA('Limite gratuito atingido.')
+    monkeypatch.setattr(aplicacao.ia, '_enviar', falha)
+    _, outra, html = enviar_cct(n, sid)
+    assert 'Limite gratuito atingido.' in html and 'Tentar de novo a leitura com IA' in html
     salvar = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'NOME REVISADO'),
               ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'),
-              ('data_base', '01/01'), ('municipios', 'ÁGUA PRETA/PE')]
-    assert n.pedir(revisao, salvar)[1].startswith('/convencoes/')
+              ('data_base', '01/01'), ('municipios', 'ÁGUA PRETA/PE'),
+              ('b_beneficio', 'Vale em dobro'), ('b_valor', '43,60'), ('b_pagamento', 'data'), ('b_meses_pagamento', 'maio'),
+              ('b_beneficio', 'Cesta'), ('b_valor', '100'), ('b_pagamento', 'mensal'), ('b_meses_pagamento', 'maio')]
+    assert n.pedir(outra, salvar)[1].startswith('/convencoes/')
     with app.state.banco_de_teste.conectar() as c:
-        assert 'segunda_leitura' not in c.um('SELECT dados FROM convencoes')['dados']
+        gravado = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+    assert 'segunda_leitura' not in gravado
+    assert [(b['pagamento'], b['meses_pagamento']) for b in gravado['beneficios']] == [('data', 'maio'), ('mensal', '')]
+    tela = n.pedir(f'/convencoes/{primeira_cct(app)}')[2]
+    assert tela.index('Pagos todo mês') < tela.index('Pagos em data específica') and 'Em data específica (Maio)' in tela
+    assert 'Vale em dobro' in n.pedir('/relatorios?tipo=beneficios&mes=5')[2]
+    assert 'Vale em dobro' not in n.pedir('/relatorios?tipo=beneficios&mes=6')[2]
