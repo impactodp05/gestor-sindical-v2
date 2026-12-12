@@ -13,7 +13,7 @@
 {% block corpo %}
 <div class="casca">
   <nav class="lateral">
-    {% if tem_logo %}<div class="logo-empresa {{ tamanho_logo }}"><img src="/logo" alt="Logotipo da empresa"></div>{% endif %}
+    {% if tem_logo %}<div class="logo-empresa {{ tamanho_logo }}"><img src="/logo?v={{ logo_marca }}" alt="Logotipo da empresa"></div>{% endif %}
     <div class="marca">Gestor Sindical</div>
     <button type="button" class="menu-botao pequeno" data-menu aria-expanded="false">Menu</button>
     <p class="empresa-atual"><b>{{ empresa_atual.nome }}</b><span>{{ empresa_atual.cnpj }}</span></p>

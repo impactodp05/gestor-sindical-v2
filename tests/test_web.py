@@ -1044,7 +1044,7 @@ def test_logotipo_tamanho_no_menu_e_recorte_do_atual(servidor):
     assert 'Configurações salvas' in n.pedir('/configuracoes', valores)[2]
     assert 'logo-empresa grande' in n.pedir('/')[2]
     with app.state.banco_de_teste.conectar() as c:
-        cfg = aplicacao.config.carregar(c)
+        cfg = aplicacao.config.carregar(c, com_logo=True)
     from PIL import Image
     import io
     assert cfg['logo_tamanho'] == 'grande'
@@ -1632,7 +1632,7 @@ def test_logotipo_aparece_no_menu_e_sem_versao_2(servidor):
     with app.state.banco_de_teste.conectar() as c:
         aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\n123').decode())
         aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
-    assert 'src="/logo"' in n.pedir('/')[2]
+    assert 'src="/logo?v=' in n.pedir('/')[2]
 
 
 def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
@@ -1708,6 +1708,7 @@ def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
     assert '<b>0</b><span>CCTs a vencer' in n.pedir('/')[2]    # já atualizada: sai do alerta
     with app.state.banco_de_teste.conectar() as c:            # o tempo passa: a nova começa
         c.executar("UPDATE convencoes SET ordem = '2000-01-01' WHERE id = ?", (int(nova),))
+    aplicacao._AGENDADOS_CONFERIDOS.clear()                   # conferido a cada 30 min: a próxima conferência chegou
     n.pedir('/contratos')
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT convencao_id FROM contrato_convencao')['convencao_id'] == int(nova)
@@ -2258,3 +2259,57 @@ def test_abrangencia_do_estado_inteiro_lista_as_cidades_do_ibge(servidor, monkey
     with app.state.banco_de_teste.conectar() as c:
         dados = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
         assert dados['municipios'] == ['ÁGUA PRETA/PE', 'XEXÉU/PE'] and 'estados_inteiros' not in dados
+
+
+def test_logotipo_fica_guardado_no_navegador_ate_mudar(servidor):
+    app, base = servidor
+    n = logado(base)
+    with app.state.banco_de_teste.conectar() as c:
+        aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\n123').decode())
+        aplicacao.config.gravar(c, 'logo_tipo', 'image/png')
+    endereco = re.search(r'src="(/logo\?v=[0-9a-f]+)"', n.pedir('/')[2])[1]
+    r = n.abrir(urllib.request.Request(base + endereco))
+    assert r.read() == b'\x89PNG\r\n\x1a\n123'
+    assert 'immutable' in r.headers['Cache-Control'] and r.headers.get_all('Cache-Control') == [r.headers['Cache-Control']]
+    try:
+        n.abrir(urllib.request.Request(base + endereco, headers={'If-None-Match': r.headers['ETag']}))
+        assert False, 'deveria responder 304'
+    except urllib.error.HTTPError as e:
+        assert e.code == 304
+    with app.state.banco_de_teste.conectar() as c:
+        aplicacao.config.gravar(c, 'logo', __import__("base64").b64encode(b'\x89PNG\r\n\x1a\noutro').decode())
+    assert endereco not in n.pedir('/')[2]          # logotipo novo: endereço novo, o navegador busca de novo
+
+
+def test_listas_nao_baixam_de_novo_a_cct_que_nao_mudou(tmp_path):
+    from gsv2 import db, leves
+    banco = db.Banco(f'sqlite:///{tmp_path / "l.db"}')
+    banco.criar_tabelas()
+    conteudo = {'identificacao': 'ASSEIO', 'beneficios': [], 'funcoes': [{'funcao': 'Zelador'}],
+                'clausulas': [{'numero': 1, 'ordinal': 'PRIMEIRA', 'titulo': 'FÉRIAS', 'grupo': '',
+                               'texto': 'texto longo ' * 500}]}
+    with banco.conectar() as c:
+        sid = c.inserir("INSERT INTO sindicatos (codigo_dominio, apelido, cnpj, busca) VALUES ('1', 'S', '1', '')", ())
+        cid = c.inserir('INSERT INTO convencoes (sindicato_id, nome_completo, registro_mte, vigencia_inicio, '
+                        "vigencia_fim, data_base, ordem, dados, busca, criado_em) VALUES (?, 'N', 'R', '', '', '', '', ?, '', '')",
+                        (sid, json.dumps(conteudo)))
+    baixadas = []
+
+    class Contando:
+        def __init__(self, c):
+            self.c, self.origem = c, c.origem
+
+        def todos(self, sql, parametros=()):
+            linhas = self.c.todos(sql, parametros)
+            baixadas.extend(1 for l in linhas if 'dados' in l)
+            return linhas
+
+    with banco.conectar() as c:
+        v = leves.convencoes(Contando(c))[0]
+        assert v['conteudo']['clausulas'] == [{'numero': 1, 'ordinal': 'PRIMEIRA', 'titulo': 'Férias', 'grupo': ''}]
+        assert 'dados' not in v and v['conteudo']['funcoes'][0]['funcao'] == 'Zelador'
+        v['conteudo']['funcoes'].clear()                       # alterar a cópia não muda o guardado
+        assert leves.convencoes(Contando(c))[0]['conteudo']['funcoes'] and len(baixadas) == 1
+        c.executar('UPDATE convencoes SET dados = ? WHERE id = ?',
+                   (json.dumps({**conteudo, 'identificacao': 'LIMPEZA'}), cid))
+        assert leves.convencoes(Contando(c))[0]['conteudo']['identificacao'] == 'LIMPEZA' and len(baixadas) == 2
