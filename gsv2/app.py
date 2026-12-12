@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 from starlette.middleware import Middleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
@@ -2754,9 +2755,13 @@ class CabecalhosSeguros:
                     (b'content-security-policy',
                      b"default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")]
                 # Arquivos de estilo são revalidados a cada uso, para uma atualização aparecer na hora.
+                # Os pedidos com versão no endereço (?v=N) ficam guardados no navegador: quando o
+                # arquivo muda, a versão no endereço muda junto.
                 estatico = scope.get('path', '').startswith('/static')
+                versionado = estatico and b'v=' in scope.get('query_string', b'')
                 if not any(k.lower() == b'cache-control' for k, _ in mensagem.get('headers', [])):
-                    extras.append((b'cache-control', b'no-cache' if estatico else b'no-store'))
+                    extras.append((b'cache-control', b'public, max-age=31536000, immutable' if versionado
+                                   else b'no-cache' if estatico else b'no-store'))
                 mensagem['headers'] = list(mensagem.get('headers', [])) + extras
             await send(mensagem)
         await self.app(scope, receive, enviar if scope['type'] == 'http' else send)
@@ -2867,7 +2872,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
     ]
     app = Starlette(
         routes=rotas, exception_handlers={HTTPException: erro_http},
-        middleware=[Middleware(CabecalhosSeguros),
+        # Compacta as páginas (HTML, CSS, JS): menos dados trafegados, telas mais rápidas.
+        middleware=[Middleware(GZipMiddleware, minimum_size=1024, compresslevel=6), Middleware(CabecalhosSeguros),
                     Middleware(SessionMiddleware, secret_key=chave, max_age=8 * 3600,
                                same_site='lax', https_only=not desenvolvimento)])
     app.state.central = central

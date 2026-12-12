@@ -1,5 +1,5 @@
-@font-face{font-family:DMS;src:url(fontes/DMSans.ttf);font-weight:100 900;font-display:swap}
-@font-face{font-family:Crimson;src:url(fontes/CrimsonText-SemiBold.ttf);font-weight:600;font-display:swap}
+@font-face{font-family:DMS;src:url(fontes/DMSans.woff2?v=1) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Crimson;src:url(fontes/CrimsonText-SemiBold.woff2?v=1) format('woff2');font-weight:600;font-display:swap}
 :root{--noite:#101d33;--noite2:#1b2c4a;--latao:#b8945a;--latao-claro:#e9dcc1;--fundo:#f3f5f8;--papel:#fff;--linha:#e1e5ec;--texto:#1d2737;--suave:#667085;--verde:#1f7a55;--ambar:#946200;--vermelho:#a83232;--link:#245089;--borda:#c5ccd8;--campo:#fff;--realce:#eef1f6;--forte:var(--noite);--verde-fundo:#e3f3ec;--ambar-fundo:#fdf0d0;--vermelho-fundo:#fbe6e6;--aviso-fundo:#faf4e6;--barra-fundo:#f3f5f8f2;--botao:var(--noite);--botao-texto:#fff;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fundo);color:var(--texto);font:1rem/1.55 DMS,system-ui,sans-serif}
