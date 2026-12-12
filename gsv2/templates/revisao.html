@@ -45,6 +45,15 @@
 <option value="14" data-texto="{{ TEXTO_DO_MES[13] }}" {{ 'selected' if 14 in marcados and 13 not in marcados }}>2ª parcela</option>
 <option value="13,14" {{ 'selected' if 13 in marcados and 14 in marcados }}>1ª e 2ª parcelas</option>
 </select></div>{% endmacro %}
+{% macro linha_adicional(a, m=none) %}
+<tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if a.conferir }}"><td><input name="a_adicional" value="{{ a.adicional }}" list="adicionais" aria-label="Adicional">{% if a.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{% if a.origem == 'ia' %}<span class="selo" title="Lido pelo Gemini">IA</span>{% endif %}{{ destaque(m) }}</td>
+<td><input name="a_valor" value="{{ a|valor_para_editar }}" aria-label="Valor em reais ou percentual" placeholder="Ex.: 20% ou 150,00" size="10"></td>
+<td><input name="a_base" value="{{ a.base }}" list="bases-adicional" aria-label="Sobre o que incide" placeholder="Ex.: salário mínimo"></td>
+<td class="obs"><textarea name="a_quem_recebe" aria-label="Quem recebe" rows="1" data-cresce placeholder="Funções ou condição de trabalho">{{ a.quem_recebe }}</textarea></td>
+<td class="obs"><textarea name="a_observacao" aria-label="Observação" rows="1" data-cresce placeholder="Particularidades">{{ a.observacao }}</textarea></td>
+<td><span class="com-atalho"><input name="a_clausula" value="{{ a.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
+<td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
+{% endmacro %}
 {% macro linha_contribuicao(c, m=none) %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if c.conferir }}"><td><input name="c_tipo" value="{{ c.tipo }}" aria-label="Tipo">{% if c.conferir %}<span class="selo conferir">{{ 'Conferir' if c.origem == 'ia' else 'Conferir quem paga' }}</span>{% endif %}{% if c.origem == 'ia' %}<span class="selo" title="Lido pelo Gemini">IA</span>{% endif %}{{ destaque(m, 'a') }}</td>
 <td><select name="c_devido_por" aria-label="Devida por"><option value="empregado" {{ 'selected' if c.devido_por == 'empregado' }}>Empregado</option><option value="empresa" {{ 'selected' if c.devido_por == 'empresa' }}>Empresa</option></select></td>
@@ -62,7 +71,7 @@
   <p>{{ dados.sindicato.apelido }}, CNPJ {{ dados.sindicato.cnpj }}</p>
 </div></div>
 <nav class="atalhos-revisao sem-impressao" aria-label="Partes da revisão">
-  <a href="#sec-identificacao">Identificação</a><a href="#sec-beneficios">Benefícios ({{ dados.beneficios|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-contribuicoes">Contribuições ({{ dados.contribuicoes|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-funcoes">Funções e salários ({{ dados.funcoes|length }})</a>{% if dados.clausulas %}<a href="#sec-clausulas">Cláusulas ({{ dados.clausulas|length }})</a>{% endif %}
+  <a href="#sec-identificacao">Identificação</a><a href="#sec-beneficios">Benefícios ({{ dados.beneficios|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-adicionais">Adicionais ({{ (dados.adicionais or [])|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-contribuicoes">Contribuições ({{ dados.contribuicoes|rejectattr('aguardando_exclusao')|list|length }})</a><a href="#sec-funcoes">Funções e salários ({{ dados.funcoes|length }})</a>{% if dados.clausulas %}<a href="#sec-clausulas">Cláusulas ({{ dados.clausulas|length }})</a>{% endif %}
   <button type="button" class="secundario pequeno" data-proximo-conferir hidden>Próximo item a conferir (<span data-total-conferir>0</span>)</button>
 </nav>
 {% for e in erros %}<div class="mensagem erro" role="alert">{{ e }}</div>{% endfor %}
@@ -77,7 +86,7 @@
   {% if manual %}<p class="suave">Os campos vêm da CCT anterior. Altere o que mudou e informe a nova vigência.</p>
   {% else %}
   <table class="resumo"><thead><tr><th>O que mudou na leitura</th><th>Novos</th><th>Alterados</th><th>Saíram</th></tr></thead><tbody>
-  {% for nome, rotulo in [('clausulas', 'Cláusulas'), ('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
+  {% for nome, rotulo in [('clausulas', 'Cláusulas'), ('beneficios', 'Benefícios'), ('adicionais', 'Adicionais por função'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
     {% if dif[nome] %}<tr><td>{{ rotulo }}</td><td class="num">{{ dif[nome].novos|length }}</td><td class="num">{{ dif[nome].alterados|length }}</td><td class="num">{{ dif[nome].removidos|length }}</td></tr>
     {% else %}<tr><td>{{ rotulo }}</td><td colspan="3" class="suave">Sem texto na anterior para comparar</td></tr>{% endif %}
   {% endfor %}
@@ -122,6 +131,17 @@
     <template id="beneficios-t-modelo">{{ linha_beneficio({}) }}</template>
     <datalist id="beneficios">{% for n in padrao %}<option value="{{ n }}">{% endfor %}</datalist>
     <p><button type="button" class="secundario pequeno" data-adicionar="beneficios-t">Adicionar benefício</button></p>
+  </section>
+  <section class="cartao editor" id="sec-adicionais"><h2>Adicionais por função</h2>
+    <p class="suave">Insalubridade, periculosidade, adicional noturno, acúmulo de função, ajuda de custo e outras verbas pagas a certas funções ou condições de trabalho.</p>
+    {{ saiu(dif.adicionais if dif else none, 'adicionais' if atualizacao) }}
+    <input type="hidden" name="tem_adicionais" value="1">
+    <div class="rolagem"><table id="adicionais-t"><thead><tr><th>Adicional</th><th>Valor</th><th>Sobre</th><th>Quem recebe</th><th>Observação</th><th>Cláusula</th><th class="col-acao"><span class="oculto">Remover</span></th></tr></thead>
+    <tbody>{% for a in dados.adicionais or [] if not a.aguardando_exclusao %}{{ linha_adicional(a, dif.adicionais.marcas[loop.index0] if dif else none) }}{% endfor %}</tbody></table></div>
+    <template id="adicionais-t-modelo">{{ linha_adicional({}) }}</template>
+    <datalist id="adicionais">{% for n in ['Insalubridade', 'Periculosidade', 'Adicional noturno', 'Acúmulo de função', 'Quebra de caixa', 'Ajuda de custo', 'Gratificação de função'] %}<option value="{{ n }}">{% endfor %}</datalist>
+    <datalist id="bases-adicional">{% for n in ['salário mínimo', 'piso salarial', 'salário contratual', 'remuneração', 'hora normal'] %}<option value="{{ n }}">{% endfor %}</datalist>
+    <p><button type="button" class="secundario pequeno" data-adicionar="adicionais-t">Adicionar adicional</button></p>
   </section>
   <section class="cartao editor" id="sec-contribuicoes"><h2>Contribuições</h2>
     {{ saiu(dif.contribuicoes if dif else none, 'contribuicoes' if atualizacao) }}

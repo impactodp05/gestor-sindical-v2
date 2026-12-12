@@ -253,3 +253,22 @@ def test_dia_do_trabalhador_vira_beneficio_em_data_especifica():
     assert len(outros) == 1
     item = outros[0]['itens'][0]
     assert (item['valor'], item['pagamento'], item['meses_pagamento']) == ('43,60', 'data', 'maio')
+
+
+def test_adicionais_por_funcao_e_teto_da_contribuicao():
+    cls = [clausula(10, 'INSALUBRIDADE', 'As empresas pagarão: 1.) 20% (vinte por cento) do salário mínimo federal aos '
+                    'empregados que prestam serviços de limpeza em hospitais; 2.) 40% (quarenta por cento) do salário '
+                    'mínimo federal aos empregados que prestam serviços em isolamentos.'),
+           clausula(12, 'ADICIONAL POR ACÚMULO DE FUNÇÕES', 'Terá direito ao adicional de 20% (vinte por cento) do '
+                    'respectivo salário contratual.'),
+           clausula(13, 'AJUDA DE CUSTO', 'Ajuda de custo de R$ 150,00 aos encarregados.'),
+           clausula(58, 'CONTRIBUIÇÃO ASSISTENCIAL NEGOCIAL', 'As empresas ficam obrigadas a descontar, mensalmente do '
+                    'salário de cada trabalhador, 1,5% (um e meio por cento), Iimitado a RS55,00 (cinquenta e cinco reais).')]
+    a = leitor.adicionais(cls)
+    assert [(x['adicional'], x['percentual'], x['valor'], x['base'], x['clausula']) for x in a] == [
+        ('INSALUBRIDADE', '20', '', 'salário mínimo', 10), ('INSALUBRIDADE', '40', '', 'salário mínimo', 10),
+        ('ADICIONAL POR ACÚMULO DE FUNÇÕES', '20', '', 'salário contratual', 12), ('AJUDA DE CUSTO', '', '150,00', '', 13)]
+    assert a[0]['quem_recebe'].startswith('prestam serviços de limpeza em hospitais')
+    assert not any(b['beneficio'] == 'AJUDA DE CUSTO' for b in leitor.beneficios(cls))
+    c = leitor.contribuicoes(cls)[0]
+    assert (c['valores'], c['percentuais'], c['teto']) == ([], ['1,5'], '55,00')

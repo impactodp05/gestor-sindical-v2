@@ -17,7 +17,7 @@ LIMITE_SINDICATOS = 500
 LIMITE_CCTS = 200                   # por sindicato
 
 CAMPOS_TEXTO = ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim', 'data_base')
-LISTAS = {'funcoes': d.CAMPOS_FUNCAO, 'beneficios': d.CAMPOS_BENEFICIO, 'contribuicoes': d.CAMPOS_CONTRIBUICAO,
+LISTAS = {'funcoes': d.CAMPOS_FUNCAO, 'beneficios': d.CAMPOS_BENEFICIO, 'adicionais': d.CAMPOS_ADICIONAL, 'contribuicoes': d.CAMPOS_CONTRIBUICAO,
           'clausulas': (), 'partes': (), 'aditivos': (), 'avisos': ()}
 # Ficam fora do arquivo: dados de trabalho da tela de revisão.
 FORA = ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos', 'validacao')

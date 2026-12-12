@@ -95,7 +95,7 @@ def registrar(c, request, acao, alvo=''):
 SECOES = (('identificacao', 'apelido da CCT'), ('nome_completo', 'nome'), ('registro_mte', 'registro'),
           ('vigencia_inicio', 'início da vigência'), ('vigencia_fim', 'fim da vigência'),
           ('data_base', 'data-base'), ('municipios', 'base territorial'), ('funcoes', 'funções e salários'),
-          ('beneficios', 'benefícios'), ('contribuicoes', 'contribuições'))
+          ('beneficios', 'benefícios'), ('adicionais', 'adicionais'), ('contribuicoes', 'contribuições'))
 
 
 def mudancas(antes, depois):
