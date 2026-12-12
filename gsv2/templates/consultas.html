@@ -29,8 +29,8 @@
 {% if tipo == 'beneficios' %}
 <thead><tr><th>CCT</th><th>Benefício</th><th>Valor</th><th>Detalhes</th><th>Cláusula</th></tr></thead><tbody>
 {% for x in linhas %}{% set b = x.r %}<tr><td><a href="/convencoes/{{ x.v.id }}"><b>{{ x.v.identificacao or 'Sem apelido (' ~ x.s.apelido ~ ')' }}</b></a></td>
-<td><b>{{ b.beneficio }}</b></td><td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
-<td>{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado|reais }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
+<td><b>{{ b.beneficio }}</b>{% if b.observacao %}<br><span class="suave">{{ b.observacao }}</span>{% endif %}</td><td class="num valor">{{ b|valor_do_beneficio or 'Sem valor' }}</td>
+<td>{% if b|pagamento_do_beneficio %}<div>Pago: <b>{{ b|pagamento_do_beneficio }}</b></div>{% endif %}{% if b.data_limite %}<div>Pagamento até: <b>{{ b.data_limite }}</b></div>{% endif %}{% if b.parcela_empregado %}<div>Desconto do empregado: <b>{{ b.parcela_empregado|reais }}</b></div>{% endif %}{{ jornada(b.carga_horaria) }}</td>
 <td>{% if b.clausula and b.clausula.isdigit() %}<a href="/convencoes/{{ x.v.id }}/clausulas?n={{ b.clausula }}" target="clausulas">cl. {{ b.clausula }}</a>{% endif %}</td></tr>{% endfor %}
 {% else %}
 <thead><tr><th>CCT</th><th>Contribuição</th><th>Devida por</th><th>Desconta de filiados</th><th>Valor</th><th>Mês do desconto</th><th>13º salário</th><th>Vencimento</th><th>Cláusula</th></tr></thead><tbody>

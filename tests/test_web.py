@@ -2185,3 +2185,25 @@ def test_adicionais_por_funcao_na_revisao_e_na_cct(servidor):
     # editar sem mexer mantém; formulário sem a seção (antigo) não apaga
     editar = n.pedir(caminho + '/editar')[2]
     assert 'value="40%"' in editar and 'Encarregados' in editar
+
+
+def test_consulta_de_beneficios_mostra_observacao_e_pagamento(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    vazio = {'b_percentual': '', 'b_data_limite': '', 'b_parcela_empregado': '', 'b_carga_horaria': '',
+             'b_clausula': '68', 'b_pago_pela_empresa': ''}
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'Recife/PE'),
+              ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '43,60'), ('b_periodicidade', 'dia'),
+              ('b_pagamento', 'data'), ('b_meses_pagamento', 'maio'),
+              ('b_observacao', 'Mais um tíquete a quem trabalhar no Dia do Trabalhador'), *vazio.items()]
+    n.pedir(revisao, campos)
+    html = n.pedir('/consultas?tipo=beneficios')[2]
+    assert 'Mais um tíquete a quem trabalhar no dia do trabalhador' in html
+    assert 'Pago: <b>Data específica (maio)</b>' in html or 'Pago: <b>Data específica (Maio)</b>' in html
+    assert 'R$ 43,60 por dia' not in html and 'R$ 43,60' in html
+    rel = n.pedir('/relatorios?tipo=beneficios')[2]
+    assert '<th>Observação</th>' in rel and 'Mais um tíquete a quem trabalhar no dia do trabalhador' in rel
