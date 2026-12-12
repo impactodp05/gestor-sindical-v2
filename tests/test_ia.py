@@ -89,3 +89,29 @@ def test_erro_do_google_aparece_na_mensagem(monkeypatch):
         monkeypatch.setattr(ia.urllib.request, 'urlopen', recusa)
         with pytest.raises(ia.ErroIA, match=esperado):
             ia.ler(CLAUSULAS)
+
+
+def test_pedido_pede_pouco_raciocinio_e_campos_em_ordem(monkeypatch):
+    monkeypatch.delenv('GEMINI_MODELO', raising=False)
+    corpo = ia.montar_pedido(ia.selecionar(CLAUSULAS))
+    assert corpo['generationConfig']['thinkingConfig'] == {'thinkingLevel': 'low'}
+    beneficio = corpo['generationConfig']['responseSchema']['properties']['beneficios']['items']
+    assert beneficio['propertyOrdering'][:3] == ['nome', 'clausula', 'valor']
+    assert 'somente o número' in beneficio['properties']['valor']['description']
+    monkeypatch.setenv('GEMINI_MODELO', 'gemini-2.5-flash')
+    assert ia.montar_pedido([])['generationConfig']['thinkingConfig'] == {'thinkingBudget': 1024}
+
+
+def test_sobrecarga_tenta_de_novo_uma_vez(monkeypatch):
+    import urllib.error
+    monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
+    monkeypatch.setattr(ia, 'ESPERA', 0)
+    tentativas = []
+
+    def sobrecarregado(*a, **k):
+        tentativas.append(1)
+        raise urllib.error.HTTPError('https://exemplo', 503, 'Service Unavailable', {}, None)
+    monkeypatch.setattr(ia.urllib.request, 'urlopen', sobrecarregado)
+    with pytest.raises(ia.ErroIA, match='sobrecarregado'):
+        ia.ler(CLAUSULAS)
+    assert len(tentativas) == 2

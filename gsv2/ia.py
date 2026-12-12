@@ -8,8 +8,10 @@ O resultado é só comparado com a leitura do sistema e mostrado; nada é preenc
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -61,7 +63,7 @@ def selecionar(clausulas) -> list:
             continue
         texto = _sem_dados_pessoais(texto)
         if total + len(texto) > LIMITE_DE_TEXTO:
-            break
+            continue                  # cláusula grande demais pula; as seguintes ainda entram
         escolhidas.append({'numero': c['numero'], 'titulo': c.get('titulo', ''), 'texto': texto})
         total += len(texto)
     return escolhidas
@@ -98,24 +100,54 @@ funcoes: cada função ou cargo com salário ou piso (funcao, salario no formato
 Em todos os itens: clausula é o número da cláusula de onde saiu; trecho é a frase exata do texto que
 traz o valor principal (até 200 caracteres)."""
 
-_TEXTO = {'type': 'STRING'}
+def _t(descricao):
+    return {'type': 'STRING', 'description': descricao}
+
+
+# Descrição e ordem dos campos: sem elas o modelo junta tudo no primeiro campo ("valor").
 _BENEFICIO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'trecho'], 'properties': {
-    'nome': _TEXTO, 'clausula': {'type': 'INTEGER'}, 'valor': _TEXTO, 'percentual': _TEXTO,
-    'periodicidade': _TEXTO,
-    'pagamento': _TEXTO,
-    'meses': _TEXTO, 'data_limite': _TEXTO, 'desconto_empregado': _TEXTO, 'carga_horaria': _TEXTO,
-    'observacao': _TEXTO, 'trecho': _TEXTO}}
+    'nome': _t('nome do benefício'),
+    'clausula': {'type': 'INTEGER', 'description': 'número da cláusula'},
+    'valor': _t('somente o número em reais, formato 1.234,56; vazio se não houver'),
+    'percentual': _t('somente o número do percentual, sem %; vazio se não houver'),
+    'periodicidade': _t('dia ou mes'),
+    'pagamento': _t('mensal, semestral, anual, data ou ocorrencia'),
+    'meses': _t('meses de pagamento quando não é mensal'),
+    'data_limite': _t('prazo de pagamento ou entrega'),
+    'desconto_empregado': _t('quanto pode ser descontado do empregado'),
+    'carga_horaria': _t('condição de jornada para o valor'),
+    'observacao': _t('particularidades em uma frase curta'),
+    'trecho': _t('frase exata do texto com o valor principal (até 200 caracteres)')},
+    'propertyOrdering': ['nome', 'clausula', 'valor', 'percentual', 'periodicidade', 'pagamento', 'meses',
+                         'data_limite', 'desconto_empregado', 'carga_horaria', 'observacao', 'trecho']}
 _CONTRIBUICAO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'devido_por', 'trecho'], 'properties': {
-    'nome': _TEXTO, 'clausula': {'type': 'INTEGER'},
-    'devido_por': _TEXTO,
-    'valor': _TEXTO, 'percentual': _TEXTO, 'teto': _TEXTO, 'mes_desconto': _TEXTO, 'vencimento': _TEXTO,
-    'trecho': _TEXTO}}
+    'nome': _t('nome da contribuição'),
+    'clausula': {'type': 'INTEGER', 'description': 'número da cláusula'},
+    'devido_por': _t('empregado ou empresa'),
+    'valor': _t('somente o número em reais, formato 1.234,56; vazio se não houver'),
+    'percentual': _t('somente o número do percentual, sem %; vazio se não houver'),
+    'teto': _t('valor máximo do desconto'),
+    'mes_desconto': _t('meses do desconto como estão escritos'),
+    'vencimento': _t('prazo de recolhimento'),
+    'trecho': _t('frase exata do texto com o valor principal (até 200 caracteres)')},
+    'propertyOrdering': ['nome', 'clausula', 'devido_por', 'valor', 'percentual', 'teto', 'mes_desconto',
+                         'vencimento', 'trecho']}
 _FUNCAO = {'type': 'OBJECT', 'required': ['funcao', 'salario', 'clausula'], 'properties': {
-    'funcao': _TEXTO, 'salario': _TEXTO, 'clausula': {'type': 'INTEGER'}}}
+    'funcao': _t('nome da função ou cargo'), 'salario': _t('salário no formato 1.234,56'),
+    'clausula': {'type': 'INTEGER', 'description': 'número da cláusula'}},
+    'propertyOrdering': ['funcao', 'salario', 'clausula']}
 ESQUEMA = {'type': 'OBJECT', 'required': ['beneficios', 'contribuicoes', 'funcoes'], 'properties': {
     'beneficios': {'type': 'ARRAY', 'items': _BENEFICIO},
     'contribuicoes': {'type': 'ARRAY', 'items': _CONTRIBUICAO},
-    'funcoes': {'type': 'ARRAY', 'items': _FUNCAO}}}
+    'funcoes': {'type': 'ARRAY', 'items': _FUNCAO}},
+    'propertyOrdering': ['beneficios', 'contribuicoes', 'funcoes']}
+
+
+def _pensamento() -> dict:
+    """Pouco raciocínio: com o padrão o modelo gastava a cota pensando e devolvia só um item."""
+    if modelo().startswith('gemini-2'):
+        return {'thinkingBudget': 1024}
+    return {'thinkingLevel': 'low'}
 
 
 def montar_pedido(escolhidas, padrao=()) -> dict:
@@ -124,13 +156,32 @@ def montar_pedido(escolhidas, padrao=()) -> dict:
     return {
         'systemInstruction': {'parts': [{'text': INSTRUCOES.replace('{padrao}', nomes)}]},
         'contents': [{'role': 'user', 'parts': [{'text': texto}]}],
-        'generationConfig': {'temperature': 0, 'maxOutputTokens': 32768,
+        'generationConfig': {'temperature': 0, 'maxOutputTokens': 32768, 'thinkingConfig': _pensamento(),
                              'responseMimeType': 'application/json', 'responseSchema': ESQUEMA},
     }
 
 
 # ---------------------------------------------------------------- chamada
 def _enviar(corpo: dict) -> dict:
+    """Envia o pedido; se o Gemini estiver sobrecarregado (503/500), tenta mais uma vez."""
+    try:
+        return _enviar_uma_vez(corpo)
+    except _Sobrecarga:
+        time.sleep(ESPERA)
+        try:
+            return _enviar_uma_vez(corpo)
+        except _Sobrecarga as e:
+            raise ErroIA('O Gemini está sobrecarregado agora. Tente de novo em alguns minutos.') from e
+
+
+class _Sobrecarga(Exception):
+    pass
+
+
+ESPERA = 5
+
+
+def _enviar_uma_vez(corpo: dict) -> dict:
     pedido = urllib.request.Request(
         ENDERECO.format(modelo=modelo()), data=json.dumps(corpo, ensure_ascii=False).encode(),
         headers={'Content-Type': 'application/json', 'x-goog-api-key': chave()}, method='POST')
@@ -148,6 +199,8 @@ def _enviar(corpo: dict) -> dict:
         if e.code in (400, 401, 403):
             raise ErroIA(f'O Gemini recusou o pedido (código {e.code}, modelo "{modelo()}"). '
                          f'Resposta do Google: {mensagem or "sem detalhes"}') from e
+        if e.code in (500, 503):
+            raise _Sobrecarga() from e
         if e.code == 404:
             raise ErroIA(f'O modelo "{modelo()}" não existe mais no Gemini. Ajuste GEMINI_MODELO.') from e
         raise ErroIA(f'O Gemini respondeu com erro {e.code}. Tente de novo mais tarde.') from e
@@ -165,7 +218,16 @@ def _erro_do_google(e) -> tuple:
     return motivo, ' '.join(str(erro.get('message', '')).split())[:300]
 
 
+REGISTRO = logging.getLogger('uvicorn.error')
+
+
 def _ler_resposta(resposta: dict) -> dict:
+    candidato = (resposta.get('candidates') or [{}])[0] if isinstance(resposta, dict) else {}
+    uso = resposta.get('usageMetadata', {}) if isinstance(resposta, dict) else {}
+    REGISTRO.info('Gemini: fim=%s entrada=%s saida=%s raciocinio=%s', candidato.get('finishReason'),
+                  uso.get('promptTokenCount'), uso.get('candidatesTokenCount'), uso.get('thoughtsTokenCount'))
+    if candidato.get('finishReason') == 'MAX_TOKENS':
+        raise ErroIA('A resposta do Gemini ficou grande demais e veio cortada. Tente de novo.')
     try:
         partes = resposta['candidates'][0]['content']['parts']
         dados = json.loads(''.join(p.get('text', '') for p in partes))
@@ -185,6 +247,10 @@ def ler(clausulas, padrao=()) -> dict:
         raise ErroIA('Nenhuma cláusula com valores para enviar.')
     lido = _ler_resposta(_enviar(montar_pedido(escolhidas, padrao)))
     lido['enviadas'] = len(escolhidas)
+    REGISTRO.info('Gemini: %s cláusula(s) enviadas (%s caracteres); voltaram %s benefício(s) das cláusulas %s, '
+                  '%s contribuição(ões) e %s função(ões)', len(escolhidas), sum(len(c['texto']) for c in escolhidas),
+                  len(lido['beneficios']), sorted({str(b.get('clausula')) for b in lido['beneficios']}),
+                  len(lido['contribuicoes']), len(lido['funcoes']))
     return lido
 
 

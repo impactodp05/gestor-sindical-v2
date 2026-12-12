@@ -18,7 +18,7 @@ CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'pagame
                     'parcela_empregado', 'carga_horaria', 'observacao', 'clausula')
 PERIODICIDADES = {'dia': 'por dia', 'mes': 'por mês'}
 # Com que frequência o benefício é pago (o valor pode ser por dia e o pagamento mensal).
-PAGAMENTOS = {'mensal': 'Mensal', 'semestral': 'Semestral', 'anual': 'Anual', 'data': 'Em data específica',
+PAGAMENTOS = {'mensal': 'Mensal', 'semestral': 'Semestral', 'anual': 'Anual', 'data': 'Data específica',
               'ocorrencia': 'Quando ocorrer'}
 # Contribuição: o desconto vale também para os empregados filiados ao sindicato?
 FILIADOS = {'sim': 'Sim', 'nao': 'Não'}
@@ -192,6 +192,18 @@ def valor_do_beneficio(b: dict) -> str:
     return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', valor) if t)
 
 
+def valor_para_editar(b: dict) -> str:
+    """Valor e percentual num campo só: '30%', '21,80', '30% / 150,00'."""
+    return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', b.get('valor') or '') if t)
+
+
+def _separar_valor_e_percentual(b: dict):
+    """Do campo único da revisão: o que tem % vai para o percentual; o resto, para o valor."""
+    partes = [p for p in re.split(r'\s+/\s+', b.get('valor') or '') if p.strip()]
+    b['percentual'] = ' / '.join(p.replace('%', '').strip() for p in partes if '%' in p)
+    b['valor'] = ' / '.join(p for p in partes if '%' not in p)
+
+
 def pagamento_do_beneficio(b: dict) -> str:
     """'Mensal', 'Semestral (janeiro, julho)', 'Em data específica (maio)' ou vazio."""
     nome = PAGAMENTOS.get(b.get('pagamento', ''), '')
@@ -325,6 +337,9 @@ def do_formulario(form, base: dict) -> dict:
     dados['funcoes'] = _linhas(form, 'f', CAMPOS_FUNCAO, 'funcao')
     dados['beneficios'] = _linhas(form, 'b', CAMPOS_BENEFICIO, 'beneficio')
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
+    if not form.getlist('b_percentual'):         # revisão nova: valor e percentual no mesmo campo
+        for b in dados['beneficios']:
+            _separar_valor_e_percentual(b)
     for x in (*dados['beneficios'], *dados['contribuicoes']):
         x['percentual'] = percentual(x['percentual'])          # o sinal é acrescentado na exibição
     sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
