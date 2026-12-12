@@ -229,7 +229,60 @@ def funcoes_salarios(clausulas, tabelas):
                 nome = ' '.join(_LINHA_CBO.sub(' ', texto).split())
                 achados.append({'funcao': nome, 'salario': valores[0][1], 'cbo': valores[0][0],
                                 'clausula': c['numero']})
+    # Sem tabela: funções escritas no texto, uma por item ("A) PORTEIRO:" e o valor "R$ ..." logo abaixo).
+    com_achado = {f['clausula'] for f in achados}
+    for c in clausulas:
+        if _clausula_salarial(c) and c['numero'] not in com_achado:
+            achados.extend(_funcoes_em_texto(c))
     return achados
+
+
+_ITEM_DE_FUNCAO = re.compile(r'^(?:[A-Z]{1,2}\d{0,2}\)|\d{1,2}\s*[.)\-–]|[a-z]\))\s*(.+)$')
+_VALOR_NO_INICIO = re.compile(r'^R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})')
+
+
+def _em_maiusculas(texto) -> bool:
+    letras = [ch for ch in texto if ch.isalpha()]
+    return len(letras) >= 3 and sum(ch.isupper() for ch in letras) / len(letras) > 0.8
+
+
+def _separar_funcoes(nome):
+    """'MECÂNICO, PEDREIRO, GARAGISTA (MANOBRISTA)' vira uma função por vírgula (fora de parênteses)."""
+    partes, atual, nivel = [], '', 0
+    for ch in nome:
+        nivel += (ch == '(') - (ch == ')')
+        if ch == ',' and nivel == 0:
+            partes.append(atual)
+            atual = ''
+        else:
+            atual += ch
+    partes.append(atual)
+    return [p for p in (' '.join(x.split()).strip(' :.;-–') for x in partes) if p]
+
+
+def _funcoes_em_texto(c):
+    """Funções listadas em itens no texto da cláusula de piso. O primeiro valor depois do nome é o
+    salário; linhas de explicação ("Assim considerados...", "Composição: ...") são ignoradas."""
+    achados, nome = [], ''
+    for linha in (l['texto'].strip() for l in c['linhas']):      # linhas do PDF, sem juntar parágrafos
+        item = _ITEM_DE_FUNCAO.match(linha)
+        if item and _em_maiusculas(DINHEIRO.split(item.group(1))[0]):
+            resto = item.group(1)
+            valor = re.search(r'R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})', resto)
+            nome = resto[:valor.start()] if valor else resto
+            if valor:
+                achados += [{'funcao': f, 'salario': valor.group(1), 'cbo': '', 'clausula': c['numero']}
+                            for f in _separar_funcoes(nome)]
+                nome = ''
+            continue
+        valor = _VALOR_NO_INICIO.match(linha)
+        if nome and valor:
+            achados += [{'funcao': f, 'salario': valor.group(1), 'cbo': '', 'clausula': c['numero']}
+                        for f in _separar_funcoes(nome)]
+            nome = ''
+        elif nome and _em_maiusculas(linha) and not DINHEIRO.search(linha):
+            nome += ' ' + linha                     # nome que continua na linha de baixo
+    return achados if len(achados) >= 2 else []
 
 
 # ---------------------------------------------------------------- benefícios
@@ -323,6 +376,50 @@ def jornada_do_premio(texto):
     return junto[:420] if junto else jornada_do_vale(texto)
 
 
+_PRAZO_DIA_UTIL = re.compile(r'at[ée]\s+o\s+(\d{1,2})\s*[º°o]?\s*(?:\([^)]{0,20}\)\s*)?dia\s+[úu]til', re.I)
+_PRAZO_DIA = re.compile(r'at[ée]\s+o\s+dia\s+(\d{1,2})\b', re.I)
+_ENTREGA = re.compile(r'fornec|pag|entreg|cr[ée]dit|concess|conced|disponibiliz|repass', re.I)
+
+
+def data_de_pagamento(texto):
+    """Prazo para pagar ou fornecer o benefício: '5º dia útil' ou 'dia 10'. Só frases que falam
+    em fornecer, pagar, entregar ou creditar contam."""
+    for frase in re.split(r'(?<=[.;])\s+', texto):
+        if not _ENTREGA.search(frase):
+            continue
+        m = _PRAZO_DIA_UTIL.search(frase)
+        if m:
+            return f'{int(m.group(1))}º dia útil'
+        m = _PRAZO_DIA.search(frase)
+        if m and 1 <= int(m.group(1)) <= 31:
+            return f'dia {int(m.group(1))}'
+    return ''
+
+
+def periodicidade_do_valor(texto, valor):
+    """'dia' ou 'mes' quando escrito logo depois do valor ("R$ 33,00/dia", "por mês")."""
+    i = texto.find(valor)
+    if i < 0:
+        return ''
+    depois = sem_acento(texto[i + len(valor):i + len(valor) + 30])
+    if re.match(r'\s*(?:\([^)]*\)\s*)?(?:/\s*DIA|POR DIA|AO DIA|DIARI)', depois):
+        return 'dia'
+    if re.match(r'\s*(?:\([^)]*\)\s*)?(?:/\s*MES|POR MES|AO MES|MENSA)', depois):
+        return 'mes'
+    return ''
+
+
+# "Jornada de 120h mensais (04h diárias) – R$ 20,63/dia": um valor por carga horária.
+_VALOR_POR_JORNADA = re.compile(r'^(.{0,120}?(?:jornada|hora|\d+\s*h\b|12\s*x\s*36).{0,80}?)\s*[–\-:]\s*'
+                                r'R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})', re.I)
+
+
+def valores_por_jornada(c):
+    linhas = [_VALOR_POR_JORNADA.match(l.strip()) for l in c['texto'].split('\n')]
+    achados = [(' '.join(m.group(1).split()).strip(' –-:'), m.group(2)) for m in linhas if m]
+    return achados if len(achados) >= 2 else []
+
+
 def beneficios(clausulas):
     saida = []
     com_titulo_proprio = {c['numero'] for c in clausulas for nome, no_titulo, _ in BENEFICIOS
@@ -339,7 +436,19 @@ def beneficios(clausulas):
         for c in achadas:
             trechos = _trechos_com_valor(_corrido(c))
             principal = _valor_do_beneficio(_corrido(c))
+            prazo = data_de_pagamento(_corrido(c))
+            por_jornada = valores_por_jornada(c) if rotulo.startswith(('Vale', 'Cesta')) else []
+            if por_jornada:
+                for jornada, valor in por_jornada:
+                    itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': valor,
+                                  'periodicidade': periodicidade_do_valor(c['texto'], valor),
+                                  'data_limite': prazo, 'pago_pela_empresa': False, 'parcela_empregado': None,
+                                  'desconto_vale': desconto_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
+                                  'carga_horaria': jornada, 'trechos': trechos[:6], 'conferir': origem == 'texto'})
+                continue
             itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': principal,
+                          'periodicidade': periodicidade_do_valor(_corrido(c), principal) if principal else '',
+                          'data_limite': prazo,
                           'pago_pela_empresa': bool(re.search(r'sa[úu]de|odontol|social|PQM|PAF', rotulo, re.I)
                                                     and _PAGO_PELA_EMPRESA.search(_corrido(c))),
                           'parcela_empregado': _parcela_do_empregado(_corrido(c)),
@@ -363,7 +472,7 @@ def _unir_compartilhados(entradas):
         proprios = []
         for i in e['itens']:
             chave = (i['clausula'], i['valor'])
-            if len(donos[chave]) == 1:
+            if len({nome for nome, _ in donos[chave]}) == 1:      # vários valores iguais do mesmo benefício
                 proprios.append(i)
             elif chave not in feitos:
                 feitos.add(chave)
