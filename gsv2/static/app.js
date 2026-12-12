@@ -28,6 +28,13 @@ document.querySelectorAll('form.revisao').forEach(f => f.addEventListener('keydo
 document.querySelectorAll('form[data-espera]').forEach(f => f.addEventListener('submit', () => {
   const b = f.querySelector('button[type=submit]');
   b.disabled = true; b.textContent = f.dataset.espera;
+  if (f.dataset.fila !== undefined && !f.querySelector('.aviso-fila')) {
+    const aviso = document.createElement('p');
+    aviso.className = 'suave aviso-fila';
+    aviso.textContent = 'Os PDFs são lidos um de cada vez. Se outra pessoa estiver importando, '
+      + 'a leitura espera a vez dela: aguarde sem fechar a página.';
+    b.after(aviso);
+  }
 }));
 
 // Preenchimento automático: o servidor compara sem diferenciar maiúsculas e acentos.

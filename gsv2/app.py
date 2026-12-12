@@ -1505,9 +1505,14 @@ async def _ler_envio(request, form, cnpj):
     if not conteudo.startswith(b'%PDF'):
         raise ValueError('O arquivo enviado não é um PDF.')
     try:
-        # Uma leitura por vez: cada uma usa bastante memória.
+        # Uma leitura por vez (as demais esperam na fila); ao terminar, a memória volta ao sistema,
+        # para que leituras seguidas não somem até passar dos 512 MB do servidor gratuito.
         async with request.app.state.fila:
-            return await run_in_threadpool(ler_cct, conteudo, cnpj)
+            try:
+                return await run_in_threadpool(ler_cct, conteudo, cnpj)
+            finally:
+                del conteudo
+                await run_in_threadpool(ba.devolver_memoria)
     except ValueError:
         raise
     except Exception as e:

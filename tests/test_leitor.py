@@ -287,3 +287,36 @@ def test_abrangencia_so_com_o_estado():
     lista = base('com abrangência territorial em Abreu e Lima/PE, Água Preta/PE e Xexéu/PE')
     assert lista['municipios'] == ['ABREU E LIMA/PE', 'ÁGUA PRETA/PE', 'XEXÉU/PE'] and lista['estados'] == []
     assert base('texto sem nada')['estados'] == []
+
+
+def test_ler_pdf_solta_cada_pagina_lida(monkeypatch):
+    """Sem fechar a página, a memória de um PDF grande passa dos 512 MB do servidor."""
+    fechadas = []
+
+    class Pagina:
+        width = 600
+
+        def __init__(self, n):
+            self.n = n
+
+        def extract_text_lines(self):
+            return [{'text': f'CLÁUSULA PRIMEIRA - TEXTO {self.n} ' + 'x' * 300, 'x0': 40, 'x1': 500, 'top': 10}]
+
+        def find_tables(self):
+            return []
+
+        def close(self):
+            fechadas.append(self.n)
+
+    class Pdf:
+        pages = [Pagina(0), Pagina(1)]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(leitor.pdfplumber, 'open', lambda arquivo: Pdf())
+    linhas, _ = leitor.ler_pdf(b'%PDF')
+    assert len(linhas) == 2 and fechadas == [0, 1]
