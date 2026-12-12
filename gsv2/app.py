@@ -2014,6 +2014,14 @@ async def vincular_municipios(request):
     return ir(volta)
 
 
+@protegido
+async def modelo_postos(request):
+    """Baixa a planilha modelo para importar postos."""
+    conteudo = await run_in_threadpool(pst.modelo_planilha)
+    return Response(conteudo, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'content-disposition': 'attachment; filename="modelo_planilha_postos.xlsx"'})
+
+
 async def _ler_planilha_enviada(request, arquivo):
     conteudo = await arquivo.read(pst.LIMITE + 1)
     await arquivo.close()
@@ -2803,6 +2811,7 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/contratos/{cid:int}/situacao', situacao_contrato, methods=['POST']),
         Route('/contratos/{cid:int}/atualizar', atualizar_ccts, methods=['POST']),
         Route('/relatorios', relatorios),
+        Route('/contratos/modelo-planilha', modelo_postos),
         Route('/contratos/{cid:int}/postos', postos, methods=['GET', 'POST']),
         Route('/contratos/{cid:int}/postos/novo', posto_novo, methods=['GET', 'POST']),
         Route('/contratos/{cid:int}/postos/excluir', excluir_postos, methods=['POST']),

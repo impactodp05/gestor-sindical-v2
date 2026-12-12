@@ -98,6 +98,46 @@ def ler_planilha(conteudo: bytes) -> dict:
     return {'postos': postos, 'avisos': avisos, 'abas': abas, 'ignoradas': ignoradas}
 
 
+MODELO_COLUNAS = ('Cidade', 'UF', 'Prefixo', 'Subprefixo', 'Dependência', 'Tipo', 'Serviço')
+MODELO_INSTRUCOES = (
+    'Como preencher a planilha de postos',
+    '',
+    'Preencha a aba "Postos": uma linha para cada local de trabalho do contrato.',
+    'Cidade e UF são obrigatórias (UF com duas letras, por exemplo PE). As demais colunas são opcionais.',
+    'Prefixo e Subprefixo identificam o posto; juntos viram "prefixo-subprefixo".',
+    'Dependência é o nome do local, Tipo é o tipo do posto e Serviço é o serviço contratado.',
+    'Não coloque aqui quantidades de empregados, e-mails, telefones, CNPJs nem endereços: eles não são importados.',
+    'Pode apagar ou acrescentar abas com as colunas Cidade e UF; abas ocultas e abas sem essas colunas são ignoradas.',
+    'Exemplo de linha: Cidade = Recife, UF = PE, Prefixo = 1234, Subprefixo = 01, Dependência = Agência Centro, '
+    'Tipo = Agência, Serviço = Limpeza.',
+    'Salve como Excel (.xlsx) e envie em Contratos > Importar planilha. Você confere tudo antes de gravar.',
+)
+
+
+def modelo_planilha() -> bytes:
+    """Planilha .xlsx em branco, com as colunas que a importação reconhece."""
+    import openpyxl
+    from openpyxl.styles import Font
+
+    livro = openpyxl.Workbook()
+    aba = livro.active
+    aba.title = 'Postos'
+    aba.append(list(MODELO_COLUNAS))
+    for celula in aba[1]:
+        celula.font = Font(bold=True)
+    for letra, largura in zip('ABCDEFG', (28, 6, 12, 12, 34, 22, 26)):
+        aba.column_dimensions[letra].width = largura
+    aba.freeze_panes = 'A2'
+    ajuda = livro.create_sheet('Instruções')
+    for linha in MODELO_INSTRUCOES:
+        ajuda.append([linha])
+    ajuda['A1'].font = Font(bold=True, size=13)
+    ajuda.column_dimensions['A'].width = 120
+    saida = io.BytesIO()
+    livro.save(saida)
+    return saida.getvalue()
+
+
 def uf_valida(uf):
     return uf in UFS
 

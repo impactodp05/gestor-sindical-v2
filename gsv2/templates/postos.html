@@ -14,6 +14,7 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <p class="suave">Excel (.xlsx) com as colunas Cidade e UF e, se houver, Prefixo, Dependência, Tipo e Serviço. Você confere antes de gravar. Abas ocultas, quantidades de empregados, e-mails, telefones, CNPJs e endereços não são importados.</p>
   {% if lista %}<p class="suave">Importar de novo substitui os {{ lista|length }} postos atuais.</p>{% endif %}
+  <p><a class="botao secundario pequeno" href="/contratos/modelo-planilha">Baixar planilha modelo</a></p>
   <p><input type="file" name="planilha" accept=".xlsx" required aria-label="Planilha de postos"></p>
   <button>Ler planilha</button>
 </form>
