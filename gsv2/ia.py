@@ -26,7 +26,7 @@ class ErroIA(Exception):
 
 
 def chave() -> str:
-    return os.environ.get('GEMINI_API_KEY', '').strip()
+    return os.environ.get('GEMINI_API_KEY', '').strip().strip('"\'').strip()
 
 
 def ativa() -> bool:
@@ -71,7 +71,8 @@ INSTRUCOES = """Você lê cláusulas de uma Convenção Coletiva de Trabalho (CC
 Liste somente o que está escrito no texto; não deduza nem invente valores.
 
 beneficios: cada benefício pago ou fornecido aos empregados (vale-alimentação, cesta básica, prêmio,
-plano de saúde, seguro de vida, auxílios, gratificações etc.) que tenha valor em R$ ou percentual.
+plano de saúde, seguro de vida, auxílios, gratificações, participação nos lucros ou resultados
+(PLR/PPR) etc.) que tenha valor em R$ ou percentual.
 contribuicoes: cada contribuição sindical, assistencial, negocial, confederativa, mensalidade ou
 taxa, a cargo do empregado (descontada em folha) ou da empresa.
 
@@ -120,17 +121,31 @@ def _enviar(corpo: dict) -> dict:
         with urllib.request.urlopen(pedido, timeout=TEMPO) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
+        motivo, mensagem = _erro_do_google(e)
+        if motivo == 'API_KEY_INVALID':
+            raise ErroIA('O Google não aceitou a chave GEMINI_API_KEY. Confira se ela foi colada inteira, '
+                         'sem aspas nem espaços, e se foi criada no Google AI Studio.') from e
         if e.code == 429:
             raise ErroIA('O limite gratuito do Gemini foi atingido. Tente de novo em alguns minutos '
                          '(ou amanhã, se for o limite do dia).') from e
         if e.code in (400, 401, 403):
-            raise ErroIA('O Gemini recusou o pedido. Confira a chave GEMINI_API_KEY e o modelo '
-                         f'"{modelo()}" (código {e.code}).') from e
+            raise ErroIA(f'O Gemini recusou o pedido (código {e.code}, modelo "{modelo()}"). '
+                         f'Resposta do Google: {mensagem or "sem detalhes"}') from e
         if e.code == 404:
             raise ErroIA(f'O modelo "{modelo()}" não existe mais no Gemini. Ajuste GEMINI_MODELO.') from e
         raise ErroIA(f'O Gemini respondeu com erro {e.code}. Tente de novo mais tarde.') from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ErroIA('Não consegui falar com o Gemini (rede ou demora). Tente de novo mais tarde.') from e
+
+
+def _erro_do_google(e) -> tuple:
+    """(motivo, mensagem) do corpo do erro do Google; a mensagem não traz a chave."""
+    try:
+        erro = json.loads(e.read().decode('utf-8', errors='replace')).get('error', {})
+    except (ValueError, OSError, AttributeError):
+        return '', ''
+    motivo = next((d.get('reason', '') for d in erro.get('details') or [] if isinstance(d, dict) and d.get('reason')), '')
+    return motivo, ' '.join(str(erro.get('message', '')).split())[:300]
 
 
 def _ler_resposta(resposta: dict) -> dict:

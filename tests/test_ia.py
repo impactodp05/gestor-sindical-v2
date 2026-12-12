@@ -63,3 +63,22 @@ def test_limite_gratuito_vira_mensagem(monkeypatch):
     monkeypatch.setattr(ia.urllib.request, 'urlopen', recusa)
     with pytest.raises(ia.ErroIA, match='limite gratuito'):
         ia.ler(CLAUSULAS)
+
+
+def test_erro_do_google_aparece_na_mensagem(monkeypatch):
+    import io
+    import urllib.error
+    monkeypatch.setenv('GEMINI_API_KEY', '"chave-de-teste" ')
+    assert ia.chave() == 'chave-de-teste'
+
+    def corpo(reason, message):
+        return io.BytesIO(json.dumps({'error': {'code': 400, 'message': message,
+                                                'details': [{'reason': reason}] if reason else []}}).encode())
+
+    for reason, message, esperado in (('API_KEY_INVALID', 'API key not valid.', 'não aceitou a chave'),
+                                      ('', 'Invalid JSON payload received.', 'Invalid JSON payload')):
+        def recusa(*a, **k):
+            raise urllib.error.HTTPError('https://exemplo', 400, 'Bad Request', {}, corpo(reason, message))
+        monkeypatch.setattr(ia.urllib.request, 'urlopen', recusa)
+        with pytest.raises(ia.ErroIA, match=esperado):
+            ia.ler(CLAUSULAS)

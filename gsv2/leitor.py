@@ -530,7 +530,9 @@ def beneficios(clausulas):
 
 # Auxílios e gratificações com valor que não se encaixam nos benefícios acima viram um benefício
 # com o nome da própria cláusula, marcado para conferir.
-_OUTRO_BENEFICIO = re.compile(r'AUXILIO|AJUDA DE CUSTO|CRECHE|FUNERAL|GRATIFICAC|\bPLR\b|PARTICIPACAO NOS LUCROS|ABONO|'
+# Participação nos lucros ou resultados entra mesmo sem valor escrito (as regras costumam ficar num acordo à parte).
+_PARTICIPACAO = re.compile(r'\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)')
+_OUTRO_BENEFICIO = re.compile(r'AUXILIO|AJUDA DE CUSTO|CRECHE|FUNERAL|GRATIFICAC|\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)|ABONO|'
                               r'EDUCACIONAL|BOLSA DE ESTUDO')
 _NAO_E_BENEFICIO = re.compile(r'CONTRIBUICAO|MENSALIDADE|MULTA|DOENCA|ACIDENTE DE TRABALHO|PREVIDENCI')
 
@@ -543,7 +545,7 @@ def _outros_beneficios(clausulas, usadas):
             continue
         texto = _corrido(c)
         valor, pct = _valor_do_beneficio(texto), _percentual_do_beneficio(texto)
-        if not (valor or pct):
+        if not (valor or pct or _PARTICIPACAO.search(titulo)):
             continue
         saida.append({'beneficio': ' '.join(c['titulo'].split()).strip(' .-–'), 'outro': True, 'itens': [{
             'clausula': c['numero'], 'titulo': c['titulo'], 'valor': valor, 'percentual': pct,
