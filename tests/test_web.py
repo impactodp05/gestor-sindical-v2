@@ -2313,3 +2313,16 @@ def test_listas_nao_baixam_de_novo_a_cct_que_nao_mudou(tmp_path):
         c.executar('UPDATE convencoes SET dados = ? WHERE id = ?',
                    (json.dumps({**conteudo, 'identificacao': 'LIMPEZA'}), cid))
         assert leves.convencoes(Contando(c))[0]['conteudo']['identificacao'] == 'LIMPEZA' and len(baixadas) == 2
+
+
+def test_paginas_compactadas_e_estaticos_versionados_guardados(servidor):
+    app, base = servidor
+    n = logado(base)
+    r = n.abrir(urllib.request.Request(base + '/', headers={'Accept-Encoding': 'gzip'}))
+    assert r.headers['Content-Encoding'] == 'gzip'
+    assert '<html' in __import__('gzip').decompress(r.read()).decode()
+    css = n.abrir(urllib.request.Request(base + '/static/estilo.css?v=21'))
+    assert 'immutable' in css.headers['Cache-Control'] and 'woff2' in css.read().decode()
+    assert n.abrir(urllib.request.Request(base + '/static/estilo.css')).headers['Cache-Control'] == 'no-cache'
+    fonte = n.abrir(urllib.request.Request(base + '/static/fontes/DMSans.woff2?v=1'))
+    assert fonte.read(4) == b'wOF2' and 'immutable' in fonte.headers['Cache-Control']
