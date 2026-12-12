@@ -2111,7 +2111,7 @@ def test_segunda_leitura_com_ia_so_aparece_com_chave_e_nao_altera_nada(servidor,
     assert 'NOME REVISADO' in html                              # o que já foi revisado não se perde
     with app.state.banco_de_teste.conectar() as c:
         assert not c.um('SELECT id FROM convencoes')
-        assert c.um("SELECT acao FROM historico WHERE acao LIKE 'Pediu segunda leitura%'")
+        assert c.um('SELECT acao FROM historico WHERE acao = ?', ('Pediu segunda leitura da CCT com IA',))
     salvar = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'NOME REVISADO'),
               ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2026'),
               ('data_base', '01/01'), ('municipios', 'ÁGUA PRETA/PE')]
