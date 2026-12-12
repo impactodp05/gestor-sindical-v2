@@ -17,7 +17,7 @@
       {% for valor, rotulo in tamanhos.items() %}<label class="marcar"><input type="radio" name="logo_tamanho" value="{{ valor }}" {{ 'checked' if cfg.logo_tamanho == valor }} data-tamanho-logo> {{ rotulo }}</label> {% endfor %}
     </fieldset>
     {% if cfg.logo %}<p class="suave">Prévia no menu (muda ao escolher o tamanho; salve para aplicar):</p>
-    <div class="previa-menu"><div class="logo-empresa {{ cfg.logo_tamanho }}" id="previa-logo"><img src="/logo" alt="Logotipo atual"></div></div>
+    <div class="previa-menu"><div class="logo-empresa {{ cfg.logo_tamanho }}" id="previa-logo"><img src="/logo?v={{ cfg.logo_marca }}" alt="Logotipo atual"></div></div>
     <label class="marcar"><input type="checkbox" name="cortar_atual" value="sim"> Recortar as margens em branco do logotipo atual</label>
     <label class="marcar"><input type="checkbox" name="tirar_logo" value="sim"> Remover o logotipo</label>{% endif %}
   </section>

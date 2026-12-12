@@ -1,4 +1,5 @@
 """Banco de dados: PostgreSQL em produção, SQLite para uso local e testes."""
+import hashlib
 import sqlite3
 import threading
 import time
@@ -121,9 +122,15 @@ TABELAS = (
 )
 
 
+def _md5(texto):
+    """O md5() do PostgreSQL, para o SQLite (uso local e testes)."""
+    return None if texto is None else hashlib.md5(str(texto).encode()).hexdigest()
+
+
 class _Conexao:
-    def __init__(self, con, postgres):
+    def __init__(self, con, postgres, origem=''):
         self._con, self._postgres = con, postgres
+        self.origem = origem        # identifica o banco (para guardar em memória o que já foi lido dele)
 
     def executar(self, sql, parametros=()):
         if self._postgres:
@@ -171,8 +178,9 @@ class Banco:
             con = sqlite3.connect(self.url, timeout=15)
             con.row_factory = sqlite3.Row
             con.execute('PRAGMA foreign_keys = ON')
+            con.create_function('md5', 1, _md5, deterministic=True)
         try:
-            yield _Conexao(con, self.postgres)
+            yield _Conexao(con, self.postgres, self.url)
             con.commit()
         except BaseException:
             try:

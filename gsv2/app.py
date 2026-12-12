@@ -6,6 +6,7 @@ import os
 import secrets
 import tempfile
 import threading
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
@@ -32,6 +33,7 @@ from gsv2 import busca
 from gsv2 import comparar as cmp
 from gsv2 import config
 from gsv2 import ia
+from gsv2 import leves
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
 from gsv2 import transferencia as trf
@@ -113,13 +115,13 @@ def pagina(request, modelo, status=200, **contexto):
     if 'csrf' not in request.session:
         request.session['csrf'] = secrets.token_urlsafe(24)
     logado = getattr(request.state, 'usuario', None)
-    tem_logo, tamanho_logo = False, 'medio'
+    tem_logo, tamanho_logo, logo_marca = False, 'medio', ''
     if logado and getattr(request.state, 'banco', None):
         with request.state.banco.conectar() as c:
             cfg = config.carregar(c)
-        tem_logo, tamanho_logo = bool(cfg['logo']), cfg['logo_tamanho']
+        tem_logo, tamanho_logo, logo_marca = bool(cfg['logo_marca']), cfg['logo_tamanho'], cfg['logo_marca']
     contexto.setdefault('tem_logo', tem_logo)
-    contexto.update(tamanho_logo=tamanho_logo, csrf=request.session['csrf'], usuario=logado,
+    contexto.update(tamanho_logo=tamanho_logo, logo_marca=logo_marca, csrf=request.session['csrf'], usuario=logado,
                     empresa_atual=getattr(request.state, 'empresa', None),
                     geral=getattr(request.state, 'geral', None),
                     pode_editar=bool(logado) and usr.pode_editar(logado),
@@ -282,10 +284,9 @@ def _sindicato(c, sid):
 
 def _convencoes(c, sid=None):
     """CCTs com a identificação dada pelo usuário e a indicação de substituída."""
-    linhas = c.todos('SELECT * FROM convencoes WHERE (? = 0 OR sindicato_id = ?) ORDER BY ordem DESC, id DESC',
-                     (sid or 0, sid or 0))
+    # Sem o texto das cláusulas e sem baixar de novo o que não mudou (ver leves.py).
+    linhas = leves.convencoes(c, 'WHERE sindicato_id = ?', (sid,)) if sid else leves.convencoes(c)
     for v in linhas:
-        v['conteudo'] = d.ler_conteudo(v['dados'])
         v['identificacao'] = v['conteudo'].get('identificacao', '')
     prazo = config.carregar(c)['alerta_dias']
     antigas = d.substituidas(linhas, date.today())
@@ -524,9 +525,20 @@ def _passar_contratos(c, contratos, de, para):
                        (para, k['id'], de))
 
 
+_AGENDADOS_CONFERIDOS = {}         # banco -> (dia, momento) da última conferência
+AGENDADOS_INTERVALO = 30 * 60      # segundos
+
+
 def passar_contratos_agendados(banco):
-    """Passa para a CCT nova os contratos que esperavam a vigência dela começar."""
+    """Passa para a CCT nova os contratos que esperavam a vigência dela começar.
+
+    Conferido na primeira tela do dia e depois a cada 30 minutos, não a cada requisição: a
+    conferência percorre o conteúdo de todas as CCTs no banco."""
     hoje = date.today().isoformat()
+    dia, quando = _AGENDADOS_CONFERIDOS.get(banco.url, ('', 0.0))
+    if dia == hoje and time.monotonic() - quando < AGENDADOS_INTERVALO:
+        return
+    _AGENDADOS_CONFERIDOS[banco.url] = (hoje, time.monotonic())
     with banco.conectar() as c:
         for v in c.todos("SELECT id, dados FROM convencoes WHERE ordem <> '' AND ordem <= ? AND dados LIKE ?",
                          (hoje, '%"mover_ao_iniciar": true%')):
@@ -1207,7 +1219,7 @@ async def relatorios(request):
     return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
                   usa_contrato=usa_contrato, usa_ver=usa_contrato or tipo in ('vencimentos', 'pendencias'),
                   usa_mes=usa_mes, usa_quem=usa_quem, quem=quem, tipo=tipo, grupos=rel.GRUPOS, empresa=cfg['empresa'],
-                  tem_logo=bool(cfg['logo']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
+                  tem_logo=bool(cfg['logo_marca']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
                   ver=ver, mes=mes, meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
                   usa_vinculo=tipo in rel.COM_VINCULO, consulta=consulta, nota=rel.NOTAS.get(tipo),
@@ -1385,9 +1397,10 @@ async def sugestoes(request):
 
         if campo in ('busca', 'sindicato', 'contrato'):
             coluna('SELECT apelido AS v FROM sindicatos')
+        todas = _convencoes(c) if campo in ('busca', 'sindicato') else []
         if campo in ('busca', 'sindicato'):
             coluna('SELECT nome_completo AS v FROM convencoes')
-            valores.extend(v['identificacao'] for v in _convencoes(c) if v['identificacao'])
+            valores.extend(v['identificacao'] for v in todas if v['identificacao'])
         if campo == 'contrato':
             coluna('SELECT nome AS v FROM contratos')
         # Município sempre com a UF (LONDRINA/PR), para não confundir cidades de mesmo nome.
@@ -1397,8 +1410,8 @@ async def sugestoes(request):
             coluna("SELECT DISTINCT m.nome || '/' || m.uf AS v FROM municipios m "
                    'JOIN convencao_municipio x ON x.municipio_id = m.id')
         if campo == 'busca':
-            for v in c.todos('SELECT dados FROM convencoes'):
-                valores.extend(f['funcao'] for f in d.ler_conteudo(v['dados'])['funcoes'])
+            for v in todas:
+                valores.extend(f['funcao'] for f in v['conteudo'].get('funcoes', []))
         if campo == 'clausula' and cid.isdigit():
             _, dados = _convencao(c, int(cid))
             valores.extend(x['titulo'] for x in dados['clausulas'])
@@ -2502,7 +2515,7 @@ async def configuracoes(request):
     banco = request.state.banco
     erro, status = '', 200
     with banco.conectar() as c:
-        cfg = config.carregar(c)
+        cfg = config.carregar(c, com_logo=True)
     if request.method == 'POST':
         form = await formulario(request)
         novos = {}
@@ -2548,10 +2561,17 @@ async def configuracoes(request):
 @protegido
 async def logo(request):
     with request.state.banco.conectar() as c:
-        cfg = config.carregar(c)
+        cfg = config.carregar(c, com_logo=True)
     if not cfg['logo']:
         raise HTTPException(404, 'Sem logotipo.')
-    return Response(base64.b64decode(cfg['logo']), media_type=cfg['logo_tipo'])
+    # As telas pedem /logo?v=<marca>; a marca muda quando o logotipo muda, então o navegador pode
+    # guardar a imagem e não pedir de novo a cada tela.
+    guardar = request.query_params.get('v') == cfg['logo_marca']
+    cabecalhos = {'Cache-Control': 'private, max-age=31536000, immutable' if guardar else 'private, no-cache',
+                  'ETag': f'"{cfg["logo_marca"]}"'}
+    if request.headers.get('if-none-match') == cabecalhos['ETag']:
+        return Response(status_code=304, headers=cabecalhos)
+    return Response(base64.b64decode(cfg['logo']), media_type=cfg['logo_tipo'], headers=cabecalhos)
 
 
 # ---------------------------------------------------------------- administração geral
@@ -2735,7 +2755,8 @@ class CabecalhosSeguros:
                      b"default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")]
                 # Arquivos de estilo são revalidados a cada uso, para uma atualização aparecer na hora.
                 estatico = scope.get('path', '').startswith('/static')
-                extras.append((b'cache-control', b'no-cache' if estatico else b'no-store'))
+                if not any(k.lower() == b'cache-control' for k, _ in mensagem.get('headers', [])):
+                    extras.append((b'cache-control', b'no-cache' if estatico else b'no-store'))
                 mensagem['headers'] = list(mensagem.get('headers', [])) + extras
             await send(mensagem)
         await self.app(scope, receive, enviar if scope['type'] == 'http' else send)

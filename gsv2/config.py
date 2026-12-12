@@ -1,5 +1,6 @@
 """Configurações gerais, alteradas só pelo administrador."""
 import base64
+import hashlib
 from io import BytesIO
 from pathlib import Path
 
@@ -11,15 +12,26 @@ LIMITE_LOGO = 300 * 1024          # o que fica gravado
 LIMITE_ENVIO_LOGO = 5 * 1024 * 1024
 LADO_MAXIMO_LOGO = 800
 TAMANHOS_LOGO = {'pequeno': 'Pequeno', 'medio': 'Médio', 'grande': 'Grande'}
-PADRAO = {'alerta_dias': 60, 'empresa': '', 'logo': '', 'logo_tipo': '', 'logo_tamanho': 'medio',
+PADRAO = {'alerta_dias': 60, 'empresa': '', 'logo': '', 'logo_marca': '', 'logo_tipo': '', 'logo_tamanho': 'medio',
           'pasta_copias': '', 'beneficios': list(BENEFICIOS_PADRAO)}
 
 
-def carregar(c) -> dict:
-    valores = {x['nome']: x['valor'] for x in c.todos('SELECT nome, valor FROM configuracoes')}
+def carregar(c, com_logo=False) -> dict:
+    """O logotipo (até 300 KB) só vem do banco quando pedido; nas demais telas basta a marca dele,
+    que muda quando a imagem muda e serve para o navegador guardar a imagem."""
+    if com_logo:
+        valores = {x['nome']: x['valor'] for x in c.todos('SELECT nome, valor FROM configuracoes')}
+    else:
+        valores = {x['nome']: x['valor'] for x in c.todos(
+            "SELECT nome, CASE WHEN nome = 'logo' AND valor <> '' THEN md5(valor) ELSE valor END AS valor "
+            'FROM configuracoes')}
     cfg = dict(PADRAO)
     for nome in ('empresa', 'logo', 'logo_tipo', 'pasta_copias'):
         cfg[nome] = valores.get(nome, '')
+    marca = valores.get('logo', '')
+    cfg['logo_marca'] = (hashlib.md5(marca.encode()).hexdigest() if com_logo and marca else marca)[:12]
+    if not com_logo:
+        cfg['logo'] = ''
     if valores.get('logo_tamanho') in TAMANHOS_LOGO:
         cfg['logo_tamanho'] = valores['logo_tamanho']
     texto = valores.get('alerta_dias', '')
