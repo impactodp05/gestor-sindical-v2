@@ -1432,7 +1432,7 @@ def test_beneficio_com_percentual_sem_coluna_custeio(servidor):
     n = logado(base)
     sid = novo_sindicato(n)
     _, revisao, tela = enviar_cct(n, sid, 'Asseio')
-    assert 'name="b_percentual"' in tela and '<th>Custeio</th>' not in tela
+    assert 'placeholder="Ex.: 21,80 ou 30%"' in tela and '<th>Custeio</th>' not in tela
     campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
               ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
               ('municipios', 'Recife/PE'), ('b_beneficio', 'Seguro de vida'), ('b_valor', ''), ('b_percentual', '5 %'),
@@ -1852,7 +1852,7 @@ def test_beneficio_por_dia_ou_mes_e_data_limite(servidor):
     n = logado(base)
     sid = novo_sindicato(n)
     _, revisao, html = enviar_cct(n, sid, 'Asseio')
-    assert '<th>Valor por</th><th>Pago</th><th>Pagamento até</th>' in html and 'name="b_periodicidade"' in html
+    assert '<th>Valor</th><th>Pago</th><th>Observação</th><th>Mais</th>' in html and 'name="b_periodicidade"' in html
     n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
                       ('registro_mte', ''), ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'),
                       ('data_base', '01/01'), ('municipios', 'Recife/PE'),
@@ -2133,6 +2133,29 @@ def test_leitura_com_ia_na_importacao_junta_com_as_regras(servidor, monkeypatch)
     assert 'segunda_leitura' not in gravado
     assert [(b['pagamento'], b['meses_pagamento']) for b in gravado['beneficios']] == [('data', 'maio'), ('mensal', '')]
     tela = n.pedir(f'/convencoes/{primeira_cct(app)}')[2]
-    assert tela.index('Pagos todo mês') < tela.index('Pagos em data específica') and 'Em data específica (Maio)' in tela
+    assert tela.index('Pagos todo mês') < tela.index('Pagos em data específica') and 'Data específica (Maio)' in tela
     assert 'Vale em dobro' in n.pedir('/relatorios?tipo=beneficios&mes=5')[2]
     assert 'Vale em dobro' not in n.pedir('/relatorios?tipo=beneficios&mes=6')[2]
+
+
+def test_valor_e_percentual_no_mesmo_campo_da_revisao(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid, 'Asseio')
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'Recife/PE'),
+              ('b_beneficio', 'Auxílio creche'), ('b_valor', '30% / 150'), ('b_pagamento', 'mensal'),
+              ('b_meses_pagamento', ''), ('b_observacao', ''), ('b_periodicidade', ''), ('b_data_limite', ''),
+              ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_clausula', ''), ('b_pago_pela_empresa', ''),
+              ('b_beneficio', 'Vale'), ('b_valor', '21,80'), ('b_pagamento', 'mensal'),
+              ('b_meses_pagamento', ''), ('b_observacao', 'Reduz com faltas'), ('b_periodicidade', 'dia'),
+              ('b_data_limite', ''), ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_clausula', ''),
+              ('b_pago_pela_empresa', '')]
+    _, caminho, _ = n.pedir(revisao, campos)
+    with app.state.banco_de_teste.conectar() as c:
+        b = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['beneficios']
+    assert [(x['valor'], x['percentual'], x['periodicidade']) for x in b] == [('150,00', '30', ''), ('21,80', '', 'dia')]
+    editar = n.pedir(caminho + '/editar')[2]
+    assert 'value="30% / 150,00"' in editar and 'Reduz com faltas' in editar

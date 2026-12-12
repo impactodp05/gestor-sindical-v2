@@ -242,3 +242,14 @@ def test_ppr_e_plr_entram_como_beneficio_mesmo_sem_valor():
     outros = [(b['beneficio'], b['itens'][0]['valor'], b['itens'][0]['conferir']) for b in r if b.get('outro')]
     assert outros == [('PPR - PROGRAMA DE PARTICIPAÇÃO NOS RESULTADOS', '', True),
                       ('PARTICIPAÇÃO NOS LUCROS', '500,00', True)]
+
+
+def test_dia_do_trabalhador_vira_beneficio_em_data_especifica():
+    r = leitor.beneficios([
+        clausula(68, 'DIA DO TRABALHADOR EM ASSEIO E CONSERVAÇÃO',
+                 'Pelo dia 16 de maio, as empresas concederão mais um tíquete refeição, totalizando R$ 43,60.'),
+        clausula(69, 'DIA DO PAGAMENTO', 'O salário será pago até o 5º dia útil, sob pena de multa de R$ 10,00.')])
+    outros = [b for b in r if b.get('outro')]
+    assert len(outros) == 1
+    item = outros[0]['itens'][0]
+    assert (item['valor'], item['pagamento'], item['meses_pagamento']) == ('43,60', 'data', 'maio')

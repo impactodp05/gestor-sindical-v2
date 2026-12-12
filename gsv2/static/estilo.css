@@ -311,3 +311,14 @@ td:has(>textarea[data-cresce]){position:relative}
 @media screen and (max-width:640px){.editor textarea[data-cresce]:focus{position:static;width:100%}.editor .col-acao{width:auto}}
 .grupo-tabela th{color:var(--tinta,inherit);font-size:.95rem;padding-top:18px;border-bottom:1px solid var(--latao-claro)}
 .editor select[name="b_pagamento"]{margin-bottom:4px}
+.editor td.pago,.editor td.obs{min-width:0}.editor td.pago input{margin-top:4px}
+.editor details.mais summary{cursor:pointer;white-space:nowrap;font-size:.9rem;color:var(--suave);padding:7px 0}
+.editor details.mais[open]{min-width:220px}
+.mais-campos{display:grid;gap:6px;padding-top:4px}.mais-campos label{display:grid;gap:2px;font-size:.8rem;color:var(--suave)}
+.mais-campos input,.mais-campos select,.mais-campos textarea{color:var(--tinta,inherit)}
+.editor input[data-meses][hidden]{display:none}
+/* Benefícios na revisão: 7 colunas (valor e % juntos; detalhes recolhidos) */
+.editor #beneficios-t{min-width:900px}
+#beneficios-t th:nth-child(1){width:21%}#beneficios-t th:nth-child(2){width:12%}#beneficios-t th:nth-child(3){width:15%}
+#beneficios-t th:nth-child(4){width:27%}#beneficios-t th:nth-child(5){width:11%}#beneficios-t th:nth-child(6){width:10%}
+#beneficios-t th:nth-child(7){width:4%}

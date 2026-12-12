@@ -8,6 +8,7 @@ O resultado é só comparado com a leitura do sistema e mostrado; nada é preenc
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import urllib.error
@@ -61,7 +62,7 @@ def selecionar(clausulas) -> list:
             continue
         texto = _sem_dados_pessoais(texto)
         if total + len(texto) > LIMITE_DE_TEXTO:
-            break
+            continue                  # cláusula grande demais pula; as seguintes ainda entram
         escolhidas.append({'numero': c['numero'], 'titulo': c.get('titulo', ''), 'texto': texto})
         total += len(texto)
     return escolhidas
@@ -165,7 +166,16 @@ def _erro_do_google(e) -> tuple:
     return motivo, ' '.join(str(erro.get('message', '')).split())[:300]
 
 
+REGISTRO = logging.getLogger('uvicorn.error')
+
+
 def _ler_resposta(resposta: dict) -> dict:
+    candidato = (resposta.get('candidates') or [{}])[0] if isinstance(resposta, dict) else {}
+    uso = resposta.get('usageMetadata', {}) if isinstance(resposta, dict) else {}
+    REGISTRO.info('Gemini: fim=%s entrada=%s saida=%s raciocinio=%s', candidato.get('finishReason'),
+                  uso.get('promptTokenCount'), uso.get('candidatesTokenCount'), uso.get('thoughtsTokenCount'))
+    if candidato.get('finishReason') == 'MAX_TOKENS':
+        raise ErroIA('A resposta do Gemini ficou grande demais e veio cortada. Tente de novo.')
     try:
         partes = resposta['candidates'][0]['content']['parts']
         dados = json.loads(''.join(p.get('text', '') for p in partes))
@@ -185,6 +195,10 @@ def ler(clausulas, padrao=()) -> dict:
         raise ErroIA('Nenhuma cláusula com valores para enviar.')
     lido = _ler_resposta(_enviar(montar_pedido(escolhidas, padrao)))
     lido['enviadas'] = len(escolhidas)
+    REGISTRO.info('Gemini: %s cláusula(s) enviadas (%s caracteres); voltaram %s benefício(s) das cláusulas %s, '
+                  '%s contribuição(ões) e %s função(ões)', len(escolhidas), sum(len(c['texto']) for c in escolhidas),
+                  len(lido['beneficios']), sorted({str(b.get('clausula')) for b in lido['beneficios']}),
+                  len(lido['contribuicoes']), len(lido['funcoes']))
     return lido
 
 

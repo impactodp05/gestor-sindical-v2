@@ -533,16 +533,26 @@ def beneficios(clausulas):
 # com o nome da própria cláusula, marcado para conferir.
 # Participação nos lucros ou resultados entra mesmo sem valor escrito (as regras costumam ficar num acordo à parte).
 _PARTICIPACAO = re.compile(r'\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)')
+# Pagamento extra num dia do ano ("Dia do Trabalhador em Asseio", "Dia do Comerciário").
+_DIA_DA_CATEGORIA = re.compile(r'\bDIA D[OA]S? (?:TRABALHADOR|COMERCIARI|CATEGORIA|PROFISSIONA|VIGILANTE|MOTORISTA|'
+                               r'EMPREGAD|SERVIDOR|BANCARI|METALURGIC|VIGIA|PORTEIR|GARI|FAXINEIR|ZELADOR)')
 _OUTRO_BENEFICIO = re.compile(r'AUXILIO|AJUDA DE CUSTO|CRECHE|FUNERAL|GRATIFICAC|\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)|ABONO|'
                               r'EDUCACIONAL|BOLSA DE ESTUDO')
 _NAO_E_BENEFICIO = re.compile(r'CONTRIBUICAO|MENSALIDADE|MULTA|DOENCA|ACIDENTE DE TRABALHO|PREVIDENCI')
+
+
+def _primeiro_mes(texto):
+    m = re.search(r'\d{1,2}\s*(?:º|°|o)?\s*de\s+(' + _MES + ')', texto, re.I)
+    return m.group(1).lower() if m else ''
 
 
 def _outros_beneficios(clausulas, usadas):
     saida = []
     for c in clausulas:
         titulo = sem_acento(c['titulo'])
-        if c['numero'] in usadas or not _OUTRO_BENEFICIO.search(titulo) or _NAO_E_BENEFICIO.search(titulo):
+        dia_da_categoria = bool(_DIA_DA_CATEGORIA.search(titulo))
+        if c['numero'] in usadas or not (_OUTRO_BENEFICIO.search(titulo) or dia_da_categoria) \
+                or _NAO_E_BENEFICIO.search(titulo):
             continue
         texto = _corrido(c)
         valor, pct = _valor_do_beneficio(texto), _percentual_do_beneficio(texto)
@@ -550,7 +560,9 @@ def _outros_beneficios(clausulas, usadas):
             continue
         saida.append({'beneficio': ' '.join(c['titulo'].split()).strip(' .-–'), 'outro': True, 'itens': [{
             'clausula': c['numero'], 'titulo': c['titulo'], 'valor': valor, 'percentual': pct,
-            'pagamento': 'ocorrencia' if 'FUNERAL' in titulo else 'mensal' if re.search(r'CRECHE|EDUCACIONAL', titulo) else '',
+            'pagamento': ('data' if dia_da_categoria else 'ocorrencia' if 'FUNERAL' in titulo
+                          else 'mensal' if re.search(r'CRECHE|EDUCACIONAL', titulo) else ''),
+            'meses_pagamento': _primeiro_mes(texto) if dia_da_categoria else '',
             'periodicidade': periodicidade_do_valor(texto, valor) if valor else '',
             'data_limite': data_de_pagamento(texto), 'pago_pela_empresa': False, 'parcela_empregado': None,
             'desconto_vale': '', 'carga_horaria': '', 'trechos': _trechos_com_valor(texto)[:6], 'conferir': True}]})

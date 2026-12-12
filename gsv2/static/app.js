@@ -274,3 +274,10 @@ document.querySelectorAll('[data-filtrar-clausulas]').forEach(campo => {
     total.textContent = q ? `${n} de ${itens.length}` : '';
   });
 });
+// Benefício: o campo dos meses só aparece quando o pagamento não é todo mês.
+document.addEventListener('change', e => {
+  const pago = e.target.closest('[data-pago]');
+  if (!pago) return;
+  const meses = pago.parentElement.querySelector('[data-meses]');
+  if (meses) meses.hidden = !['semestral', 'anual', 'data'].includes(pago.value);
+});

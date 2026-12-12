@@ -51,6 +51,7 @@ modelos = Jinja2Templates(directory=PASTA / 'templates')
 modelos.env.filters['resumo_jornada'] = d.resumir_jornada
 modelos.env.filters['valor_do_beneficio'] = d.valor_do_beneficio
 modelos.env.filters['pagamento_do_beneficio'] = d.pagamento_do_beneficio
+modelos.env.filters['valor_para_editar'] = d.valor_para_editar
 modelos.env.filters['grupos_de_beneficios'] = d.grupos_de_beneficios
 modelos.env.filters['valor_da_contribuicao'] = d.valor_da_contribuicao
 modelos.env.filters['valor_e_teto'] = d.valor_e_teto
