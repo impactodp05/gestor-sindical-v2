@@ -65,7 +65,7 @@ def frase(texto) -> str:
         sigla = bool(letras) and parte.isupper() and (
             sem_acento(parte) in SIGLAS or dentro > 0 or (misto and len(letras) >= 2))
         saida.append(parte if sigla else parte.lower())
-    final = ''.join(saida)
+    final = re.sub(r'(?<=\s)i$', 'I', ''.join(saida))     # "Cesta básica I": o I do fim é numeral
     for i, ch in enumerate(final):
         if ch.isalpha():
             return final[:i] + ch.upper() + final[i + 1:]

@@ -138,6 +138,8 @@ def test_adicionais_da_ia_nomes_numerados_e_teto(monkeypatch):
                                 'devido_por': 'empregado', 'conferir': False}]}
     ia.juntar(dados, ia.ler(clausulas))
     assert [b['beneficio'] for b in dados['beneficios']] == ['Cesta básica I', 'Cesta básica II']
+    from gsv2.dados import frase
+    assert frase('CESTA BÁSICA I') == 'Cesta básica I'
     assert [(a['adicional'], a['quem_recebe'], a['conferir']) for a in dados['adicionais']] == [
         ('Insalubridade', 'Limpeza em hospitais', False)]
     c = dados['contribuicoes'][0]
