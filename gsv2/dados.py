@@ -191,7 +191,8 @@ def periodicidade_lida(texto) -> str:
 def valor_do_beneficio(b: dict) -> str:
     """'5%', 'R$ 10,00 por dia', os dois ou vazio."""
     valor = com_reais(b.get('valor'))
-    if valor and b.get('periodicidade') in PERIODICIDADES and not periodicidade_lida(b['valor']):
+    if valor and b.get('periodicidade') in PERIODICIDADES and not periodicidade_lida(b['valor']) \
+            and not (b['periodicidade'] == 'dia' and b.get('pagamento') in ('data', 'semestral', 'anual', 'ocorrencia')):
         valor += ' ' + PERIODICIDADES[b['periodicidade']]
     return ' / '.join(t for t in (com_pct(b['percentual']) if b.get('percentual') else '', valor) if t)
 
@@ -303,9 +304,17 @@ def unificar_adicionais(dados: dict) -> None:
     dados['adicionais'] = saida
 
 
+def pagamento_unico_sem_por_dia(dados: dict) -> None:
+    """Pago uma vez (data, semestre, ano, ocorrência): o valor é o do pagamento, não "por dia"."""
+    for b in dados.get('beneficios', []):
+        if b.get('pagamento') in ('data', 'semestral', 'anual', 'ocorrencia') and b.get('periodicidade') == 'dia':
+            b['periodicidade'] = ''
+
+
 def da_leitura(lido: dict) -> dict:
     dados = _da_leitura(lido)
     distinguir_nomes(dados)
+    pagamento_unico_sem_por_dia(dados)
     unificar_adicionais(dados)
     return padronizar_conteudo(dados)
 
