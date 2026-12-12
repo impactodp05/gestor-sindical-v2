@@ -2,10 +2,11 @@
 <html lang="pt-BR" data-tema="{{ usuario.tema if usuario and usuario.tema else 'claro' }}" data-letra="{{ usuario.letra if usuario and usuario.letra else 'normal' }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block titulo %}Gestor Sindical{% endblock %}</title>
+{% set TITULOS = {'sindicatos': 'Sindicatos', 'novo': 'Novo sindicato', 'contratos': 'Contratos', 'municipios': 'Municípios', 'consultas': 'Benefícios e contribuições', 'relatorios': 'Relatórios', 'usuarios': 'Usuários', 'historico': 'Histórico', 'configuracoes': 'Configurações', 'copia': 'Cópia de segurança', 'aparencia': 'Aparência', 'senha': 'Minha senha', 'busca': 'Busca'} %}
+<title>{% block titulo %}{{ TITULOS[menu] ~ ' | ' if menu in TITULOS }}Gestor Sindical{% endblock %}</title>
 <link rel="stylesheet" href="/static/estilo.css?v=21">
 {% if usuario and (usuario.cor_principal or usuario.cor_destaque) %}<link rel="stylesheet" href="/tema.css?c={{ usuario.cor_principal[1:] }}-{{ usuario.cor_destaque[1:] }}">{% endif %}
-<script src="/static/app.js?v=20" defer></script>
+<script src="/static/app.js?v=21" defer></script>
 {% block cabeca %}{% endblock %}
 </head>
 <body>

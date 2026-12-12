@@ -113,14 +113,19 @@ document.querySelectorAll('[data-abas]').forEach(area => {
   const chave = nome => sem(nome).replace(/[^a-z]+/g, '-');
   const mostrar = nome => {
     secoes.forEach(s => { s.hidden = s.dataset.aba !== nome; });
-    [...barra.children].forEach(b => b.setAttribute('aria-selected', b.textContent === nome));
+    [...barra.children].forEach(b => b.setAttribute('aria-selected', b.dataset.nome === nome));
     ajustarTabelas();
   };
   nomes.forEach(nome => {
     const botao = document.createElement('button');
     botao.type = 'button';
     botao.setAttribute('role', 'tab');
-    botao.textContent = nome;
+    botao.dataset.nome = nome;
+    // Quantidade de itens ao lado do nome; o endereço (#aba) continua só com o nome.
+    const qtd = secoes.filter(s => s.dataset.aba === nome && s.dataset.abaQtd !== undefined)
+      .reduce((soma, s) => soma + Number(s.dataset.abaQtd), 0);
+    const temQtd = secoes.some(s => s.dataset.aba === nome && s.dataset.abaQtd !== undefined);
+    botao.textContent = temQtd ? `${nome} (${qtd})` : nome;
     botao.addEventListener('click', () => { history.replaceState(null, '', `#${chave(nome)}`); mostrar(nome); });
     barra.append(botao);
   });

@@ -2326,3 +2326,28 @@ def test_paginas_compactadas_e_estaticos_versionados_guardados(servidor):
     assert n.abrir(urllib.request.Request(base + '/static/estilo.css')).headers['Cache-Control'] == 'no-cache'
     fonte = n.abrir(urllib.request.Request(base + '/static/fontes/DMSans.woff2?v=1'))
     assert fonte.read(4) == b'wOF2' and 'immutable' in fonte.headers['Cache-Control']
+
+
+def test_telas_mostram_titulo_quantidades_e_situacao_das_ccts(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid)
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2020'),
+                      ('vigencia_fim', '31/12/2020'), ('data_base', '01/01'), ('municipios', 'Xexéu/PE'),
+                      ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
+                      ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1')])
+    cid = primeira_cct(app)
+    n.pedir('/contratos/novo', [('nome', 'Hospital'), ('cct', cid)])
+    assert '<title>Contratos | Gestor Sindical</title>' in n.pedir('/contratos')[2]
+    assert '<title>Relatórios | Gestor Sindical</title>' in n.pedir('/relatorios')[2]
+    lista = n.pedir('/contratos')[2]
+    assert 'class="selo vencida"' in lista and 'CCT vencida em' not in lista
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    painel = n.pedir(f'/convencoes/{cid}')[2]
+    assert f'<a class="selo" href="/contratos/{kid}/ficha">HOSPITAL</a>' in painel
+    assert 'data-aba="Benefícios" data-aba-qtd="1"' in painel and 'data-aba="Municípios" data-aba-qtd="1"' in painel
+    ficha = n.pedir(f'/contratos/{kid}/ficha')[2]
+    assert 'data-aba="CCTs" data-aba-qtd="1"' in ficha and 'data-aba="Postos" data-aba-qtd="0"' in ficha

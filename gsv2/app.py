@@ -988,7 +988,7 @@ async def painel_convencao(request):
             ausentes.append(nome)
     with request.state.banco.conectar() as c:
         irmas = _convencoes(c, s['id'])
-        usam = c.todos('SELECT k.nome, k.ativo FROM contratos k JOIN contrato_convencao x ON x.contrato_id = k.id '
+        usam = c.todos('SELECT k.id, k.nome, k.ativo FROM contratos k JOIN contrato_convencao x ON x.contrato_id = k.id '
                        'WHERE x.convencao_id = ? ORDER BY k.nome', (linha['id'],))
         historico = _historico_da_cct(c, linha['id'], dados)
         anterior = _anterior(c, linha, dados)
