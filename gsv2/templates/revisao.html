@@ -14,14 +14,14 @@
 <td><input name="f_salario" value="{{ f.salario }}" aria-label="Salário" size="10"></td><td><span class="com-atalho"><input name="f_clausula" value="{{ f.clausula }}" aria-label="Cláusula" size="4">{% if dados.clausulas %} <button type="button" class="secundario pequeno abrir-clausula" data-abrir-clausula title="Abrir a cláusula" aria-label="Abrir a cláusula">Ver</button>{% endif %}</span></td>
 <td class="col-acao"><button type="button" class="secundario pequeno icone" data-remover title="Remover esta linha" aria-label="Remover esta linha">✕</button></td></tr>
 {% endmacro %}
-{% macro linha_beneficio(b, m=none) %}{% set extras = [b.periodicidade, b.data_limite, b.parcela_empregado, b.carga_horaria]|select|list|length %}
+{% macro linha_beneficio(b, m=none) %}{% set extras = [b.data_limite, b.parcela_empregado, b.carga_horaria]|select|list|length %}
 <tr class="{{ 'linha-' ~ m.estado if m and m.estado }}{{ ' a-conferir' if b.conferir }}"><td><input name="b_beneficio" value="{{ b.beneficio }}" list="beneficios" aria-label="Benefício">{% if b.conferir %}<span class="selo conferir">Conferir</span>{% endif %}{% if b.origem == 'ia' %}<span class="selo" title="Lido pelo Gemini">IA</span>{% endif %}{{ destaque(m) }}<input type="hidden" name="b_pago_pela_empresa" value="{{ b.pago_pela_empresa }}"></td>
-<td><input name="b_valor" value="{{ b|valor_para_editar }}" aria-label="Valor em reais ou percentual" placeholder="Ex.: 21,80 ou 30%" size="10"></td>
+<td class="valor"><input name="b_valor" value="{{ b|valor_para_editar }}" aria-label="Valor em reais ou percentual" placeholder="Ex.: 21,80 ou 30%" size="10">
+<select name="b_periodicidade" aria-label="O valor é por dia ou por mês"><option value="">—</option><option value="dia" {{ 'selected' if b.periodicidade == 'dia' }}>por dia</option><option value="mes" {{ 'selected' if b.periodicidade == 'mes' }}>por mês</option></select></td>
 <td class="pago"><select name="b_pagamento" aria-label="Com que frequência é pago" data-pago><option value="">—</option>{% for valor, rotulo in PAGAMENTOS.items() %}<option value="{{ valor }}" {{ 'selected' if b.pagamento == valor }}>{{ rotulo }}</option>{% endfor %}</select>
 <input name="b_meses_pagamento" value="{{ b.meses_pagamento }}" aria-label="Em quais meses é pago" placeholder="Em quais meses? Ex.: maio" data-meses {{ 'hidden' if b.pagamento not in ('semestral', 'anual', 'data') }}></td>
 <td class="obs"><textarea name="b_observacao" aria-label="Observação" rows="1" data-cresce placeholder="Particularidades">{{ b.observacao }}</textarea></td>
 <td><details class="mais"><summary>Detalhes{{ ' (' ~ extras ~ ')' if extras }}</summary><div class="mais-campos">
-<label>Valor por<select name="b_periodicidade"><option value="">—</option><option value="dia" {{ 'selected' if b.periodicidade == 'dia' }}>Dia</option><option value="mes" {{ 'selected' if b.periodicidade == 'mes' }}>Mês</option></select></label>
 <label>Pagamento até<input name="b_data_limite" value="{{ b.data_limite }}" placeholder="Ex.: dia 5"></label>
 <label>Desconto do empregado<input name="b_parcela_empregado" value="{{ b.parcela_empregado }}"></label>
 <label>Carga horária<textarea name="b_carga_horaria" rows="1" data-cresce>{{ b.carga_horaria }}</textarea></label>
