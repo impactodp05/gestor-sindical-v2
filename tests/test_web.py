@@ -2232,3 +2232,29 @@ def test_baixa_a_planilha_modelo_de_postos(servidor):
     assert [(p['municipio'], p['uf'], p['prefixo'], p['dependencia'], p['servico']) for p in lido['postos']] == [
         ('RECIFE', 'PE', '1234-01', 'Agência Centro', 'Limpeza')]
     assert lido['ignoradas'] == ['Instruções (sem as colunas esperadas)']
+
+
+def test_abrangencia_do_estado_inteiro_lista_as_cidades_do_ibge(servidor, monkeypatch):
+    from gsv2 import municipios as mun
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+
+    def so_o_estado(conteudo, cnpj):
+        return {**leitura_falsa(conteudo, cnpj), 'avisos': [],
+                'base_territorial': {'municipios': [], 'estados': ['PE'], 'categoria': 'teste', 'clausula': 2}}
+    monkeypatch.setattr(aplicacao, 'ler_cct', so_o_estado)
+    _, revisao, tela = enviar_cct(n, sid, 'Estado')
+    assert 'Importe a base em Municípios' in tela                  # sem a base do IBGE, só o aviso
+    with app.state.banco_de_teste.conectar() as c:
+        mun.importar(c, [('2600203', 'ÁGUA PRETA', 'PE'), ('2616001', 'XEXÉU', 'PE'), ('3550308', 'SÃO PAULO', 'SP')])
+    tela = n.pedir(revisao)[2]
+    assert 'ÁGUA PRETA/PE' in tela and 'XEXÉU/PE' in tela and 'SÃO PAULO/SP' not in tela
+    assert '2 município(s)' in tela and 'estado inteiro (PE)' in tela
+    campos = [('acao', 'salvar'), ('identificacao', 'Estado'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'ÁGUA PRETA/PE\nXEXÉU/PE')]
+    n.pedir(revisao, campos)
+    with app.state.banco_de_teste.conectar() as c:
+        dados = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+        assert dados['municipios'] == ['ÁGUA PRETA/PE', 'XEXÉU/PE'] and 'estados_inteiros' not in dados

@@ -272,3 +272,18 @@ def test_adicionais_por_funcao_e_teto_da_contribuicao():
     assert not any(b['beneficio'] == 'AJUDA DE CUSTO' for b in leitor.beneficios(cls))
     c = leitor.contribuicoes(cls)[0]
     assert (c['valores'], c['percentuais'], c['teto']) == ([], ['1,5'], '55,00')
+
+
+def test_abrangencia_so_com_o_estado():
+    def base(texto):
+        return leitor.base_territorial([clausula(2, 'ABRANGÊNCIA', texto)])
+    assert base('com abrangência territorial em PE.')['estados'] == ['PE']
+    assert base('categoria(s) "x", com abrangência territorial em Todo o Estado de São Paulo.')['estados'] == ['SP']
+    assert base('com abrangência territorial em SP, RJ e MG. Outra frase, SE aplicam.')['estados'] == ['SP', 'RJ', 'MG']
+    assert base('com abrangência territorial em Mato Grosso do Sul')['estados'] == ['MS']
+    assert base('A convenção abrange todo o Estado do Rio Grande do Sul, para a categoria.')['estados'] == ['RS']
+    misto = base('com abrangência territorial em Recife/PE, SP')
+    assert (misto['municipios'], misto['estados']) == (['RECIFE/PE'], ['SP'])
+    lista = base('com abrangência territorial em Abreu e Lima/PE, Água Preta/PE e Xexéu/PE')
+    assert lista['municipios'] == ['ABREU E LIMA/PE', 'ÁGUA PRETA/PE', 'XEXÉU/PE'] and lista['estados'] == []
+    assert base('texto sem nada')['estados'] == []

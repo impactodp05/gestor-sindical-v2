@@ -369,6 +369,7 @@ def _da_leitura(lido: dict) -> dict:
                                 'data_base', 'partes', 'avisos', 'clausulas')},
         'municipios': lido['base_territorial']['municipios'],
         'categoria': lido['base_territorial']['categoria'],
+        'estados_inteiros': lido['base_territorial'].get('estados', []),
         'funcoes': [{**f, 'clausula': str(f['clausula'])} for f in lido['funcoes']],
         'beneficios': beneficios, 'contribuicoes': contribuicoes,
         'adicionais': [{**{k: a.get(k, '') for k in CAMPOS_ADICIONAL}, 'clausula': str(a['clausula']),
@@ -390,6 +391,7 @@ def _linhas(form, prefixo, campos, obrigatorio):
 def do_formulario(form, base: dict) -> dict:
     """Aplica o que o usuário revisou sobre a leitura; cláusulas não mudam."""
     dados = dict(base)
+    dados.pop('estados_inteiros', None)         # a lista de municípios enviada já traz o que foi expandido
     dados['identificacao'] = limpar(form.get('identificacao'), 80)
     for campo in ('nome_completo', 'registro_mte', 'vigencia_inicio', 'vigencia_fim', 'data_base'):
         dados[campo] = limpar(form.get(campo), 400)
