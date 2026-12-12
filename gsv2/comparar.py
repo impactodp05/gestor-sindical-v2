@@ -17,6 +17,9 @@ SECOES = {
         ('pagamento', 'Pago'), ('meses_pagamento', 'Meses de pagamento'),
         ('data_limite', 'Pagamento até'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
+    'adicionais': {'nome': 'adicional', 'chave': ('adicional', 'quem_recebe'), 'campos': (
+        ('valor', 'Valor'), ('percentual', 'Percentual'), ('base', 'Base de cálculo'),
+        ('quem_recebe', 'Quem recebe'))},
     'contribuicoes': {'nome': 'tipo', 'chave': ('tipo', 'devido_por'), 'campos': (
         ('filiados', 'Desconta de filiados'), ('valor', 'Valor'), ('percentual', 'Percentual'), ('teto', 'Teto do desconto'), ('mes_desconto', 'Mês do desconto'),
         ('vencimento', 'Vencimento'))},
@@ -201,7 +204,7 @@ def para_historico(resultado: dict) -> dict:
 def contagem(resultado: dict) -> str:
     """Frase curta para a lista de histórico do sistema."""
     partes = []
-    for nome, rotulo in (('beneficios', 'benefícios'), ('contribuicoes', 'contribuições'),
+    for nome, rotulo in (('beneficios', 'benefícios'), ('adicionais', 'adicionais'), ('contribuicoes', 'contribuições'),
                          ('funcoes', 'funções'), ('clausulas', 'cláusulas')):
         x = resultado.get(nome)
         if x and any(x[k] for k in ('novos', 'alterados', 'removidos')):

@@ -2159,3 +2159,29 @@ def test_valor_e_percentual_no_mesmo_campo_da_revisao(servidor):
     assert [(x['valor'], x['percentual'], x['periodicidade']) for x in b] == [('150,00', '30', ''), ('21,80', '', 'dia')]
     editar = n.pedir(caminho + '/editar')[2]
     assert 'value="30% / 150,00"' in editar and 'Reduz com faltas' in editar
+
+
+def test_adicionais_por_funcao_na_revisao_e_na_cct(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, tela = enviar_cct(n, sid, 'Asseio')
+    assert 'id="sec-adicionais"' in tela and 'name="tem_adicionais"' in tela
+    campos = [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+              ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+              ('municipios', 'Recife/PE'), ('tem_adicionais', '1'),
+              ('a_adicional', 'Insalubridade'), ('a_valor', '40%'), ('a_base', 'salário mínimo'),
+              ('a_quem_recebe', 'Limpeza de banheiros públicos'), ('a_observacao', ''), ('a_clausula', '10'),
+              ('a_adicional', 'Ajuda de custo'), ('a_valor', '150'), ('a_base', ''),
+              ('a_quem_recebe', 'Encarregados'), ('a_observacao', 'Não integra o salário'), ('a_clausula', '13')]
+    _, caminho, _ = n.pedir(revisao, campos)
+    with app.state.banco_de_teste.conectar() as c:
+        a = json.loads(c.um('SELECT dados FROM convencoes')['dados'])['adicionais']
+    assert [(x['adicional'], x['valor'], x['percentual'], x['base']) for x in a] == [
+        ('Insalubridade', '', '40', 'salário mínimo'), ('Ajuda de custo', '150,00', '', '')]
+    pagina_cct = n.pedir(caminho)[2]
+    assert 'data-aba="Adicionais"' in pagina_cct and 'Limpeza de banheiros públicos' in pagina_cct
+    assert 'sobre salário mínimo' in pagina_cct
+    # editar sem mexer mantém; formulário sem a seção (antigo) não apaga
+    editar = n.pedir(caminho + '/editar')[2]
+    assert 'value="40%"' in editar and 'Encarregados' in editar

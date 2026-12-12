@@ -9,7 +9,7 @@
   <table><thead><tr><th>Campo</th><th>Anterior</th><th>Atual</th></tr></thead><tbody>
   {% for x in dif.gerais.values() %}<tr><td>{{ x.rotulo }}</td><td>{{ x.antes }}</td><td><b>{{ x.depois }}</b></td></tr>{% endfor %}
   </tbody></table></section>{% endif %}
-{% for nome, titulo in [('beneficios', 'Benefícios'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
+{% for nome, titulo in [('beneficios', 'Benefícios'), ('adicionais', 'Adicionais por função'), ('contribuicoes', 'Contribuições'), ('funcoes', 'Funções e salários')] %}
 {% set x = dif[nome] %}
 <section class="cartao rolagem"><h2>{{ titulo }}</h2>
   {% if x.novos or x.alterados or x.removidos %}

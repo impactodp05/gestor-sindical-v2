@@ -322,3 +322,13 @@ td:has(>textarea[data-cresce]){position:relative}
 #beneficios-t th:nth-child(1){width:21%}#beneficios-t th:nth-child(2){width:12%}#beneficios-t th:nth-child(3){width:15%}
 #beneficios-t th:nth-child(4){width:27%}#beneficios-t th:nth-child(5){width:11%}#beneficios-t th:nth-child(6){width:10%}
 #beneficios-t th:nth-child(7){width:4%}
+
+/* valor e "por dia/por mês" juntos na mesma célula */
+#beneficios-t td.valor select{margin-top:4px;width:100%}
+#beneficios-t th:nth-child(2){width:13%}#beneficios-t th:nth-child(4){width:26%}
+
+/* adicionais por função */
+.editor #adicionais-t{min-width:900px}
+#adicionais-t th:nth-child(1){width:18%}#adicionais-t th:nth-child(2){width:9%}#adicionais-t th:nth-child(3){width:17%}
+#adicionais-t th:nth-child(4){width:25%}#adicionais-t th:nth-child(5){width:17%}#adicionais-t th:nth-child(6){width:10%}
+#adicionais-t th:nth-child(7){width:4%}

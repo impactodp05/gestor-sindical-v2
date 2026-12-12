@@ -22,6 +22,8 @@ PAGAMENTOS = {'mensal': 'Mensal', 'semestral': 'Semestral', 'anual': 'Anual', 'd
               'ocorrencia': 'Quando ocorrer'}
 # Contribuição: o desconto vale também para os empregados filiados ao sindicato?
 FILIADOS = {'sim': 'Sim', 'nao': 'Não'}
+# Adicionais pagos a certas funções ou condições (insalubridade, periculosidade, noturno, ajuda de custo...).
+CAMPOS_ADICIONAL = ('adicional', 'valor', 'percentual', 'base', 'quem_recebe', 'observacao', 'clausula')
 CAMPOS_CONTRIBUICAO = ('tipo', 'devido_por', 'filiados', 'valor', 'percentual', 'teto', 'mes_desconto', 'vencimento', 'clausula')
 
 
@@ -120,6 +122,8 @@ def padronizar_conteudo(dados: dict) -> dict:
         'beneficios': {'beneficio': frase, 'valor': dinheiro, 'percentual': percentual,
                        'parcela_empregado': dinheiro, 'carga_horaria': frase, 'observacao': frase,
                        'data_limite': frase},
+        'adicionais': {'adicional': frase, 'valor': dinheiro, 'percentual': percentual, 'quem_recebe': frase,
+                       'observacao': frase},
         'contribuicoes': {'tipo': frase, 'valor': dinheiro, 'teto': dinheiro, 'percentual': percentual,
                           'vencimento': frase},
         'clausulas': {'titulo': frase},
@@ -277,7 +281,28 @@ def separar_municipio(texto: str):
 
 
 def da_leitura(lido: dict) -> dict:
-    return padronizar_conteudo(_da_leitura(lido))
+    dados = _da_leitura(lido)
+    distinguir_nomes(dados)
+    return padronizar_conteudo(dados)
+
+
+_SUFIXO = re.compile(r'^(.*?)\s*[-–]?\s*\b(I{1,3}|IV|V|VI{1,3}|[A-D]|\d{1,2})\s*$')
+
+
+def distinguir_nomes(dados: dict) -> None:
+    """Benefícios com o mesmo nome vindos de cláusulas numeradas ("Cesta básica I" e "Cesta básica II")
+    ganham o número da cláusula no nome, para não parecerem repetidos."""
+    titulos = {str(c.get('numero')): ' '.join(str(c.get('titulo', '')).split()) for c in dados.get('clausulas', [])}
+    grupos = {}
+    for b in dados.get('beneficios', []):
+        grupos.setdefault(chave(b.get('beneficio')), []).append(b)
+    for itens in grupos.values():
+        if len({str(b.get('clausula')) for b in itens}) < 2:
+            continue
+        for b in itens:
+            m = _SUFIXO.match(titulos.get(str(b.get('clausula')), ''))
+            if m and m.group(1) and not chave(b['beneficio']).endswith(chave(m.group(2))):
+                b['beneficio'] = f"{b['beneficio']} {m.group(2).upper()}"
 
 
 def _da_leitura(lido: dict) -> dict:
@@ -303,7 +328,7 @@ def _da_leitura(lido: dict) -> dict:
                 'clausula': str(i['clausula']), 'conferir': i['conferir']})
     contribuicoes = [{
         'tipo': c['tipo'], 'devido_por': c['devido_por'],
-        'valor': ' / '.join(c['valores']), 'percentual': ' / '.join(c['percentuais']),
+        'valor': ' / '.join(c['valores']), 'percentual': ' / '.join(c['percentuais']), 'teto': c.get('teto', ''),
         'mes_desconto': c['mes_desconto'], 'vencimento': c['vencimento'],
         'clausula': str(c['clausula']), 'conferir': c['conferir']} for c in lido['contribuicoes']]
     return {
@@ -313,6 +338,8 @@ def _da_leitura(lido: dict) -> dict:
         'categoria': lido['base_territorial']['categoria'],
         'funcoes': [{**f, 'clausula': str(f['clausula'])} for f in lido['funcoes']],
         'beneficios': beneficios, 'contribuicoes': contribuicoes,
+        'adicionais': [{**{k: a.get(k, '') for k in CAMPOS_ADICIONAL}, 'clausula': str(a['clausula']),
+                        'conferir': a.get('conferir', True)} for a in lido.get('adicionais', [])],
     }
 
 
@@ -337,11 +364,17 @@ def do_formulario(form, base: dict) -> dict:
     dados['funcoes'] = _linhas(form, 'f', CAMPOS_FUNCAO, 'funcao')
     dados['beneficios'] = _linhas(form, 'b', CAMPOS_BENEFICIO, 'beneficio')
     dados['contribuicoes'] = _linhas(form, 'c', CAMPOS_CONTRIBUICAO, 'tipo')
+    if form.get('tem_adicionais'):          # formulário com a seção de adicionais
+        dados['adicionais'] = _linhas(form, 'a', CAMPOS_ADICIONAL, 'adicional')
+        for a in dados['adicionais']:
+            _separar_valor_e_percentual(a)
+    else:
+        dados['adicionais'] = list(base.get('adicionais', []))
     if not form.getlist('b_percentual'):         # revisão nova: valor e percentual no mesmo campo
         for b in dados['beneficios']:
             _separar_valor_e_percentual(b)
-    for x in (*dados['beneficios'], *dados['contribuicoes']):
-        x['percentual'] = percentual(x['percentual'])          # o sinal é acrescentado na exibição
+    for x in (*dados['beneficios'], *dados['contribuicoes'], *dados['adicionais']):
+        x['percentual'] = percentual(x.get('percentual', ''))          # o sinal é acrescentado na exibição
     sem_teto = not form.getlist('c_teto')     # formulário antigo: mantém a leitura de antes
     for b in dados['beneficios']:
         b['periodicidade'] = b['periodicidade'] if b['periodicidade'] in PERIODICIDADES else ''
@@ -365,7 +398,7 @@ def do_formulario(form, base: dict) -> dict:
 
 
 # Itens que sumiram de uma CCT nova ficam à espera de a pessoa validar a exclusão.
-SECOES_VALIDAVEIS = ('beneficios', 'contribuicoes')
+SECOES_VALIDAVEIS = ('beneficios', 'adicionais', 'contribuicoes')
 
 
 def sem_aguardando(itens):

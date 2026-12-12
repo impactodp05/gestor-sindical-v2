@@ -536,7 +536,7 @@ _PARTICIPACAO = re.compile(r'\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTAD
 # Pagamento extra num dia do ano ("Dia do Trabalhador em Asseio", "Dia do Comerciário").
 _DIA_DA_CATEGORIA = re.compile(r'\bDIA D[OA]S? (?:TRABALHADOR|COMERCIARI|CATEGORIA|PROFISSIONA|VIGILANTE|MOTORISTA|'
                                r'EMPREGAD|SERVIDOR|BANCARI|METALURGIC|VIGIA|PORTEIR|GARI|FAXINEIR|ZELADOR)')
-_OUTRO_BENEFICIO = re.compile(r'AUXILIO|AJUDA DE CUSTO|CRECHE|FUNERAL|GRATIFICAC|\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)|ABONO|'
+_OUTRO_BENEFICIO = re.compile(r'AUXILIO|CRECHE|FUNERAL|\bPLR\b|\bPPR\b|PARTICIPACAO NOS (?:LUCROS|RESULTADOS)|ABONO|'
                               r'EDUCACIONAL|BOLSA DE ESTUDO')
 _NAO_E_BENEFICIO = re.compile(r'CONTRIBUICAO|MENSALIDADE|MULTA|DOENCA|ACIDENTE DE TRABALHO|PREVIDENCI')
 
@@ -566,6 +566,56 @@ def _outros_beneficios(clausulas, usadas):
             'periodicidade': periodicidade_do_valor(texto, valor) if valor else '',
             'data_limite': data_de_pagamento(texto), 'pago_pela_empresa': False, 'parcela_empregado': None,
             'desconto_vale': '', 'carga_horaria': '', 'trechos': _trechos_com_valor(texto)[:6], 'conferir': True}]})
+    return saida
+
+
+# ---------------------------------------------------------------- adicionais por função
+# Verbas pagas a quem exerce certa função ou trabalha em certa condição: insalubridade,
+# periculosidade, adicional noturno, acúmulo de função, quebra de caixa, ajuda de custo etc.
+_ADICIONAL = re.compile(r'INSALUBR|PERICULOS|\bADICIONA|NOTURNO|ACUMULO DE FUNC|QUEBRA DE CAIXA|AJUDA DE CUSTO|'
+                        r'GRATIFICAC|DUPLA FUNC|DESVIO DE FUNC|TRABALHO EM ALTURA|PENOSIDADE|SOBREAVISO')
+_NAO_E_ADICIONAL = re.compile(r'CONTRIBUICAO|MULTA|HORAS? EXTRA|BANCO DE HORAS')
+_BASES = (('salário mínimo', r'SALARIO MINIMO'), ('piso salarial', r'\bPISO'),
+          ('salário contratual', r'SALARIO CONTRATUAL|SALARIO BASE|SALARIO NOMINAL|PROPRIO SALARIO|RESPECTIVO SALARIO'),
+          ('remuneração', r'REMUNERACAO'), ('hora normal', r'HORA (?:NORMAL|DIURNA)'))
+_QUEM = re.compile(r'\b(?:aos?|as|para (?:os|as)?)\s+(?:empregad[oa]s?|trabalhador(?:es|as)?|funcion[aá]ri[oa]s?)\s+'
+                   r'(?:que\s+)?([^;:.]{10,180})', re.I)
+
+
+def _base_de_calculo(trecho):
+    t = sem_acento(trecho)
+    return next((nome for nome, rx in _BASES if re.search(rx, t)), '')
+
+
+def _partes_do_adicional(texto):
+    """Divide a cláusula nos itens numerados ("1.)", "2)") ou em frases; cada parte com % ou R$ vira um item."""
+    partes = re.split(r'(?:^|\s)\d{1,2}(?:\.\d)?\s?\.?\)\s|;\s', texto)
+    return [p.strip() for p in partes if p and (PERCENTUAL.search(p) or DINHEIRO.search(p))]
+
+
+def adicionais(clausulas) -> list:
+    saida = []
+    for c in clausulas:
+        titulo = sem_acento(c['titulo'])
+        if not _ADICIONAL.search(titulo) or _NAO_E_ADICIONAL.search(titulo):
+            continue
+        nome = ' '.join(c['titulo'].split()).strip(' .-–')
+        texto = _corrido(c)
+        vistos = set()
+        for parte in _partes_do_adicional(texto)[:8]:
+            pct = PERCENTUAL.search(parte)
+            din = DINHEIRO.search(parte)
+            valor = (din.group(1) or din.group(2)) if din else ''
+            percentual = pct.group(1) if pct else ''
+            quem = _QUEM.search(parte)
+            chave_item = (valor, percentual, quem.group(1)[:60] if quem else '')
+            if chave_item in vistos:
+                continue
+            vistos.add(chave_item)
+            saida.append({'adicional': nome, 'valor': valor, 'percentual': percentual,
+                          'base': _base_de_calculo(parte) if percentual else '',
+                          'quem_recebe': ' '.join(quem.group(1).split()) if quem else '',
+                          'observacao': '', 'clausula': c['numero'], 'conferir': True})
     return saida
 
 
@@ -634,6 +684,10 @@ def _desconta_do_empregado(texto: str) -> bool:
     return bool(re.search(r'descont(?:ar(?:[ãa]o)?|ad[oa]s?|o)\b[^.]{0,160}?(?:empregad|trabalhador|folha|sal[áa]rio)', texto, re.I))
 
 
+_TETO = re.compile(r'(?:[il]{1,2}mit\w*|teto|m[aá]xim\w*|n[aã]o (?:podendo|poder[aá]) (?:ultrapassar|exceder))[^.;]{0,40}?'
+                   r'(?:' + DINHEIRO.pattern + ')', re.I)
+
+
 def contribuicoes(clausulas):
     """Contribuições, separadas por quem deve: 'empregado' (desconto) ou 'empresa'."""
     de_beneficio = {i['clausula'] for b in beneficios(clausulas) for i in b['itens']}
@@ -653,13 +707,18 @@ def contribuicoes(clausulas):
         base = re.search(r'[^.]*?(?:descontar|recolher|pagar)[^.]*(?:\.\d{3}[^.]*)*(?:,\d{2}[^.]*)*', texto, re.I)
         frase = base.group(0) if base else texto[:600]
         valores = [a or b for a, b in DINHEIRO.findall(frase)] or [a or b for a, b in DINHEIRO.findall(texto)][:1]
+        pcts = percentuais(frase)[:1]
+        teto = _TETO.search(texto)
+        teto = (teto.group(1) or teto.group(2)) if teto else ''
+        if teto:          # "1,5% ... limitado a R$ 55,00": o valor é o teto, não um valor fixo
+            valores = [v for v in valores if v != teto]
         saida.append({
             'clausula': c['numero'], 'tipo': c['titulo'],
             'devido_por': 'empregado' if do_empregado else 'empresa',
             # Título de contribuição sem "patronal" e sem desconto reconhecido: confirmar quem paga.
             'conferir': pelo_titulo and not patronal and not do_empregado,
             'valores': valores[:2],
-            'percentuais': percentuais(frase)[:1],
+            'percentuais': pcts, 'teto': teto,
             'mes_desconto': _meses_de_desconto(texto) if do_empregado else '',
             'vencimento': _vencimento(texto),
         })
@@ -675,6 +734,7 @@ def valores_nao_aproveitados(clausulas, resultado) -> list:
     usadas = {f['clausula'] for f in resultado['funcoes']}
     usadas |= {i['clausula'] for b in resultado['beneficios'] for i in b['itens']}
     usadas |= {c['clausula'] for c in resultado['contribuicoes']}
+    usadas |= {a['clausula'] for a in resultado.get('adicionais', [])}
     saida = []
     for c in clausulas:
         if c['numero'] in usadas or _SEM_ITEM.search(sem_acento(c['titulo'])):
@@ -700,6 +760,7 @@ def analisar(resultado: dict, clausulas, tabelas) -> dict:
     resultado['funcoes'] = funcoes_salarios(clausulas, tabelas)
     resultado['beneficios'] = beneficios(clausulas)
     resultado['contribuicoes'] = contribuicoes(clausulas)
+    resultado['adicionais'] = adicionais(clausulas)
     resultado['clausulas'] = [{k: c[k] for k in ('numero', 'ordinal', 'titulo', 'grupo', 'texto')} for c in clausulas]
     avisos = []
     # Conferência: todo valor presente na cláusula de piso deve virar uma função.
@@ -721,7 +782,7 @@ def analisar(resultado: dict, clausulas, tabelas) -> dict:
         avisos.append('Tabela de funções e salários não reconhecida.')
     sobra = valores_nao_aproveitados(clausulas, resultado)
     if sobra:
-        avisos.append('Cláusulas com valor em R$ que não entraram em benefícios, contribuições nem funções '
+        avisos.append('Cláusulas com valor em R$ que não entraram em benefícios, adicionais, contribuições nem funções '
                       '(confira se falta algum item): ' + '; '.join(sobra) + '.')
     resultado['avisos'] = avisos
     return resultado

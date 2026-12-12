@@ -115,3 +115,30 @@ def test_sobrecarga_tenta_de_novo_uma_vez(monkeypatch):
     with pytest.raises(ia.ErroIA, match='sobrecarregado'):
         ia.ler(CLAUSULAS)
     assert len(tentativas) == 2
+
+
+def test_adicionais_da_ia_nomes_numerados_e_teto(monkeypatch):
+    monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
+    clausulas = [{'numero': 10, 'titulo': 'INSALUBRIDADE', 'texto': '20% do salário mínimo aos empregados de hospitais.'},
+                 {'numero': 15, 'titulo': 'CESTA BÁSICA I', 'texto': 'Cesta de R$ 151,91.'},
+                 {'numero': 16, 'titulo': 'CESTA BÁSICA II', 'texto': 'Cesta de R$ 315,00.'},
+                 {'numero': 58, 'titulo': 'CONTRIBUIÇÃO NEGOCIAL', 'texto': '1,5% limitado a R$ 55,00.'}]
+    monkeypatch.setattr(ia, '_enviar', lambda corpo: resposta({
+        'beneficios': [{'nome': 'Cesta básica', 'clausula': 15, 'valor': '151,91', 'trecho': 'Cesta de R$ 151,91.'},
+                       {'nome': 'Cesta básica', 'clausula': 16, 'valor': '315,00', 'trecho': 'Cesta de R$ 315,00.'}],
+        'adicionais': [{'nome': 'Insalubridade', 'clausula': 10, 'percentual': '20', 'base': 'salário mínimo',
+                        'quem_recebe': 'Limpeza em hospitais', 'trecho': '20% do salário mínimo'}],
+        'contribuicoes': [{'nome': 'Negocial', 'clausula': 58, 'percentual': '1,5', 'teto': '55,00',
+                           'devido_por': 'empregado', 'trecho': '1,5% limitado a R$ 55,00.'}],
+        'funcoes': []}))
+    dados = {'clausulas': clausulas, 'funcoes': [], 'beneficios': [],
+             'adicionais': [{'adicional': 'INSALUBRIDADE', 'percentual': '20', 'clausula': '10', 'conferir': True},
+                            {'adicional': 'INSALUBRIDADE', 'percentual': '20', 'clausula': '10', 'conferir': True}],
+             'contribuicoes': [{'tipo': 'Negocial', 'clausula': '58', 'valor': '55,00', 'percentual': '1,5',
+                                'devido_por': 'empregado', 'conferir': False}]}
+    ia.juntar(dados, ia.ler(clausulas))
+    assert [b['beneficio'] for b in dados['beneficios']] == ['Cesta básica I', 'Cesta básica II']
+    assert [(a['adicional'], a['quem_recebe'], a['conferir']) for a in dados['adicionais']] == [
+        ('Insalubridade', 'Limpeza em hospitais', False)]
+    c = dados['contribuicoes'][0]
+    assert (c['valor'], c['percentual'], c['teto']) == ('', '1,5', '55,00')
