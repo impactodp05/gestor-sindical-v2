@@ -31,6 +31,7 @@ from gsv2 import backup as bkp
 from gsv2 import busca
 from gsv2 import comparar as cmp
 from gsv2 import config
+from gsv2 import ia
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
 from gsv2 import transferencia as trf
@@ -436,7 +437,7 @@ def _tela_revisao(request, dados, acao, editando=False, erros=(), status=200, su
             atualizacao = {'id': linha['id'], 'antiga': antiga, 'dif': cmp.comparar(antiga, dados),
                            'contratos': _contratos_da_cct(c, linha['id']), 'mover': mover,
                            'futura': atualizacao_futura}
-    return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando,
+    return pagina(request, 'revisao.html', status, dados=dados, acao=acao, editando=editando, ia_ativa=ia.ativa(),
                   erros=erros, padrao=padrao, menu='sindicatos', fora_do_ibge=fora_do_ibge, ajustes_ibge=ajustes_ibge,
                   sugestao=sugestao, manual=manual, atualizacao=atualizacao, versao=versao)
 
@@ -786,7 +787,8 @@ def _gravar_convencao(c, sid, dados, cid=None):
                              f"{outra['vigencia_fim']}. Use em Apelido da CCT um nome diferente para esta.")
     dados['municipios'] = mun.oficializar(c, dados['municipios'], aproximar=False)[0]   # grafia do IBGE
     guardar = {k: v for k, v in dados.items()
-               if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos', 'validacao')}
+               if k not in ('sindicato', 'sindicato_id', 'convencao_id', 'substitui', 'mover_contratos', 'validacao',
+                            'segunda_leitura')}
     valores = (dados['nome_completo'], registro, dados['vigencia_inicio'], dados['vigencia_fim'],
                dados['data_base'], d.data_iso(dados['vigencia_inicio']),
                json.dumps(guardar, ensure_ascii=False), d.busca_da_convencao(dados))
@@ -804,6 +806,27 @@ def _gravar_convencao(c, sid, dados, cid=None):
 
 def _busca_sindicato(s):
     return '|'.join(d.chave(x) for x in (s['apelido'], s['codigo_dominio'], s['cnpj']))
+
+
+async def _segunda_leitura(request, token, form, rascunho, dados):
+    """Guarda o que já foi revisado, pede a leitura da IA e volta para a revisão com a comparação."""
+    if rascunho.get('substitui'):        # mantém as escolhas da atualização feitas até aqui
+        escolha = str(form.get('mover_contratos', ''))
+        dados['mover_contratos'] = escolha if escolha in ('sim', 'ao_iniciar') else ''
+        dados['validacao'] = {str(k)[8:]: str(v) for k, v in form.multi_items()
+                              if str(k).startswith('validar_') and v in ('excluir', 'manter')}
+    try:
+        lido = await run_in_threadpool(ia.ler, dados.get('clausulas', []))
+        dados['segunda_leitura'] = {**ia.comparar(dados, lido), 'modelo': ia.modelo(), 'erro': ''}
+    except ia.ErroIA as e:
+        dados['segunda_leitura'] = {'erro': str(e)}
+    with request.state.banco.conectar() as c:
+        c.executar('UPDATE rascunhos SET dados = ? WHERE token = ? AND usuario_id = ?',
+                   (json.dumps(dados, ensure_ascii=False), token, request.state.usuario['id']))
+        if not dados['segunda_leitura']['erro']:
+            registrar(c, request, 'Pediu segunda leitura da CCT com IA',
+                      f"{dados.get('sindicato', {}).get('apelido', '')}: {dados['segunda_leitura']['enviadas']} cláusula(s) enviadas")
+    return ir(f'/revisao/{token}#sec-ia')
 
 
 @protegido
@@ -824,6 +847,9 @@ async def revisao(request):
         request.session['ok'] = 'Leitura descartada. Nada foi gravado.'
         return ir('/')
     dados = d.do_formulario(form, rascunho)
+    if form.get('acao') == 'ia':
+        return await _segunda_leitura(request, token, form, rascunho, dados)
+    dados.pop('segunda_leitura', None)
     if rascunho.get('substitui'):
         dados['identificacao'] = rascunho['identificacao'] or dados['identificacao']
         escolha = str(form.get('mover_contratos', ''))

@@ -164,7 +164,9 @@ def test_funcoes_e_salarios_escritos_no_texto_sem_tabela():
                        ('GARAGISTA COM HABILITAÇÃO (MANOBRISTA)', '1.977,73'),
                        ('MARCENEIRO DE MANUTENÇÃO E CONSERVAÇÃO', '1.977,73'),
                        ('INSTRUTOR DE INFORMÁTICA', '3.948,20')]
-    assert leitor.funcoes_salarios([clausula_com_linhas(4, 'PISO SALARIAL', ['a) zelador: R$ 1.000,00'])], []) == []
+    # Um item só não vira lista de funções; com valor único, vira o piso da cláusula.
+    assert leitor.funcoes_salarios([clausula_com_linhas(4, 'PISO SALARIAL', ['a) zelador: R$ 1.000,00'])], []) == \
+        [{'funcao': 'PISO SALARIAL', 'salario': '1.000,00', 'cbo': '', 'clausula': 4}]
 
 
 def test_data_de_pagamento_e_valor_por_jornada_do_vale():
@@ -182,3 +184,51 @@ def test_data_de_pagamento_e_valor_por_jornada_do_vale():
         ('Jornada superior a 180h mensais (8h diárias)', '33,00', 'dia', '5º dia útil'),
         ('Jornada 12x36', '33,00', 'dia', '5º dia útil'),
         ('Jornada de 120h mensais (04h diárias)', '20,63', 'dia', '5º dia útil')]
+
+
+def test_valores_sem_ponto_no_milhar_ou_sem_centavos_e_percentual_por_extenso():
+    assert [a or b for a, b in leitor.DINHEIRO.findall('R$ 1234,56 e R$ 1.500 e R$ 30.')] == ['1234,56', '1.500', '30']
+    assert not leitor.DINHEIRO.findall('R$ 1.234,567')
+    assert leitor.percentuais('10% (dez por cento)') == ['10']
+    assert leitor.percentuais('vinte e cinco por cento do salário') == ['25']
+
+
+def test_percentual_do_beneficio_sobre_o_salario():
+    r = leitor.beneficios([clausula(1, 'PRÊMIO ASSIDUIDADE',
+                                    'Será pago prêmio de 10% (dez por cento) sobre o salário-base.')])
+    premio = next(b for b in r if b['beneficio'] == 'Prêmio assiduidade')['itens'][0]
+    assert (premio['valor'], premio['percentual'], premio['conferir']) == ('', '10', False)
+    # desconto do empregado não é o percentual do benefício
+    r = leitor.beneficios([clausula(1, 'VALE ALIMENTAÇÃO',
+                                    'Valor de R$ 25,00, com desconto de até 20% do valor do salário.')])
+    assert next(b for b in r if b['beneficio'].startswith('Vale'))['itens'][0]['percentual'] == ''
+
+
+def test_auxilios_fora_da_lista_viram_outros_beneficios():
+    r = leitor.beneficios([
+        clausula(1, 'AUXÍLIO CRECHE', 'As empresas pagarão auxílio-creche de R$ 150,00 por mês.'),
+        clausula(2, 'AUXÍLIO DOENÇA', 'Complementação de R$ 100,00.'),
+        clausula(3, 'AUXÍLIO FUNERAL', 'Em caso de falecimento, a empresa prestará assistência.')])
+    outros = [b for b in r if b.get('outro')]
+    assert [(b['beneficio'], b['itens'][0]['valor'], b['itens'][0]['conferir']) for b in outros] == \
+        [('AUXÍLIO CRECHE', '150,00', True)]
+
+
+def test_aviso_de_clausula_com_valor_nao_aproveitado():
+    clausulas = [clausula(1, 'DIÁRIAS DE VIAGEM', 'Será paga diária de R$ 80,00.'),
+                 clausula(2, 'MULTA', 'Multa de R$ 500,00 por infração.'),
+                 clausula(3, 'CESTA BÁSICA', 'Cesta no valor de R$ 120,00.')]
+    for c in clausulas:
+        c.update(linhas=[], ordinal='', grupo='')
+    r = leitor.analisar({'nome_completo': 'X', 'vigencia_inicio': '01/01/2026', 'data_base': '01/01'}, clausulas, [])
+    aviso = next(a for a in r['avisos'] if a.startswith('Cláusulas com valor'))
+    assert '1. Diárias de viagem (R$ 80,00)' in aviso
+    assert 'Multa' not in aviso and 'Cesta' not in aviso
+
+
+def test_piso_com_valor_unico_vira_funcao():
+    c = clausula(4, 'PISO SALARIAL', 'Os pisos salariais de admissão serão de R$ 1.700,00 (mil e setecentos reais).')
+    c['linhas'] = [{'pag': 1, 'top': 10, 'x0': 40, 'texto': c['texto'], 'centrada': False}]
+    assert leitor.funcoes_salarios([c], []) == [{'funcao': 'PISO SALARIAL', 'salario': '1.700,00', 'cbo': '', 'clausula': 4}]
+    c['texto'] += ' Para os demais, R$ 1.800,00.'
+    assert leitor.funcoes_salarios([c], []) == []

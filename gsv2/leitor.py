@@ -11,8 +11,19 @@ import unicodedata
 
 import pdfplumber
 
-DINHEIRO = re.compile(r'R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})|(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?=\s*\([^)]*?rea(?:l|is))')
+# Depois de "R$" o valor pode vir sem ponto no milhar ("R$ 1234,56") ou sem centavos ("R$ 1.234").
+DINHEIRO = re.compile(r'R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+(?:,\d{2})?)(?!\d|[.,]\d)'
+                      r'|(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?=\s*\([^)]*?rea(?:l|is))')
 PERCENTUAL = re.compile(r'(\d{1,3}(?:,\d+)?)\s*%')
+# Percentual só por extenso ("dez por cento"); quando há "10%" na mesma frase, vale o número.
+_UNIDADES = {'um': 1, 'uma': 1, 'dois': 2, 'duas': 2, 'tres': 3, 'quatro': 4, 'cinco': 5, 'seis': 6, 'sete': 7,
+             'oito': 8, 'nove': 9}
+_DEZ_A_DEZENOVE = {'dez': 10, 'onze': 11, 'doze': 12, 'treze': 13, 'catorze': 14, 'quatorze': 14, 'quinze': 15,
+                   'dezesseis': 16, 'dezessete': 17, 'dezoito': 18, 'dezenove': 19}
+_DEZENAS = {'vinte': 20, 'trinta': 30, 'quarenta': 40, 'cinquenta': 50, 'sessenta': 60, 'setenta': 70,
+            'oitenta': 80, 'noventa': 90}
+_PALAVRA_NUMERO = '|'.join(sorted({*_UNIDADES, *_DEZ_A_DEZENOVE, *_DEZENAS, 'cem'}, key=len, reverse=True))
+_POR_EXTENSO = re.compile(rf'\b((?:{_PALAVRA_NUMERO})(?:\s+e\s+(?:{_PALAVRA_NUMERO}))?)\s+por\s+cento\b', re.I)
 CNPJ = re.compile(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}')
 # O mesmo CNPJ quando a linha do PDF quebra no meio dele ("00.000.000/0000-" e "00" na linha de baixo):
 # aceita espaço entre qualquer dígito ou sinal. Depois de achado, os espaços são retirados.
@@ -20,6 +31,25 @@ CNPJ_QUEBRADO = r'\s*'.join(re.escape(ch) if not ch.isdigit() else r'\d' for ch 
 MESES = ('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
          'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
 _MES = '|'.join(MESES)
+
+
+def _numero_por_extenso(texto: str):
+    total = 0
+    for palavra in re.split(r'\s+e\s+', sem_acento(texto).lower()):
+        valor = {**_UNIDADES, **_DEZ_A_DEZENOVE, **_DEZENAS, 'cem': 100}.get(palavra.strip())
+        if valor is None:
+            return None
+        total += valor
+    return total if 0 < total <= 100 else None
+
+
+def percentuais(texto: str) -> list:
+    """'10%' -> ['10']; só 'dez por cento' (sem número) -> ['10']."""
+    achados = PERCENTUAL.findall(texto)
+    if achados:
+        return achados
+    numeros = (_numero_por_extenso(m.group(1)) for m in _POR_EXTENSO.finditer(texto))
+    return [str(n) for n in numeros if n]
 
 
 def sem_acento(texto: str) -> str:
@@ -233,8 +263,18 @@ def funcoes_salarios(clausulas, tabelas):
     com_achado = {f['clausula'] for f in achados}
     for c in clausulas:
         if _clausula_salarial(c) and c['numero'] not in com_achado:
-            achados.extend(_funcoes_em_texto(c))
+            achados.extend(_funcoes_em_texto(c) or _piso_unico(c))
     return achados
+
+
+def _piso_unico(c):
+    """Cláusula de piso com um único valor ("o piso salarial será de R$ 1.700,00") vira uma função
+    com o nome da cláusula."""
+    valores = {a or b for a, b in DINHEIRO.findall(_corrido(c))}
+    if len(valores) != 1:
+        return []
+    return [{'funcao': ' '.join(c['titulo'].split()).strip(' .-–'), 'salario': valores.pop(), 'cbo': '',
+             'clausula': c['numero']}]
 
 
 _ITEM_DE_FUNCAO = re.compile(r'^(?:[A-Z]{1,2}\d{0,2}\)|\d{1,2}\s*[.)\-–]|[a-z]\))\s*(.+)$')
@@ -288,13 +328,13 @@ def _funcoes_em_texto(c):
 # ---------------------------------------------------------------- benefícios
 BENEFICIOS = (
     # rótulo, padrão no título, padrão no texto (usado só se nenhum título servir)
-    ('Vale alimentação / refeição', r'ALIMENTACAO(?! PARA)|REFEICAO(?! E DESCANSO)|LANCHE', None),
+    ('Vale alimentação / refeição', r'ALIMENTACAO(?! PARA)|REFEIC(?:AO|OES)(?! E DESCANSO)|LANCHE', None),
     ('Cesta básica', r'CESTA', None),
     ('Prêmio assiduidade', r'ASSIDUIDADE', r'PREMIO (?:DE )?ASSIDUIDADE'),
     ('Plano de saúde', r'SAUDE(?! E SEGURANCA)|PLANO MEDICO|ASSISTENCIA MEDICA|CONSULTA MEDICA|PROTECAO SOCIAL',
      r'PLANO DE SAUDE|ASSISTENCIA MEDICA'),
     ('Plano odontológico', r'ODONTO', r'(?:PLANO|ASSISTENCIA) ODONTOLOGIC'),
-    ('Seguro de vida', r'SEGURO DE VIDA', r'CONTRATAR(?:AO)? .{0,20}SEGURO DE VIDA'),
+    ('Seguro de vida', r'SEGURO (?:DE VIDA|OBRIGATORIO|EM GRUPO|DE ACIDENTES PESSOAIS)', r'CONTRATAR(?:AO)? .{0,20}SEGURO DE VIDA'),
     ('Benefício social (familiar / sindical)', r'BENEFICIO SOCIAL|BENEFICIO FAMILIAR|PLANO DE BENEFICIO', None),
     ('PQM', r'\bPQM\b|QUALIFICACAO PROFISSIONAL E MARKETING', None),
     ('PAF', r'\bPAF\b|(?:PROGRAMA|PLANO) DE (?:ASSISTENCIA|AMPARO|APOIO) (?:AO )?FAMILIAR', None),
@@ -309,9 +349,9 @@ def _trechos_com_valor(texto):
     trechos = []
     for frase in re.split(r'(?<=[.;:])\s+(?=[A-ZÀ-Ú•a-z])', texto):
         valores = [a or b for a, b in DINHEIRO.findall(frase)]
-        percentuais = PERCENTUAL.findall(frase)
-        if valores or percentuais:
-            trechos.append({'valores': valores, 'percentuais': percentuais, 'trecho': frase[:320]})
+        achados = percentuais(frase)
+        if valores or achados:
+            trechos.append({'valores': valores, 'percentuais': achados, 'trecho': frase[:320]})
     return trechos
 
 
@@ -324,6 +364,30 @@ def _valor_do_beneficio(texto):
     for m in DINHEIRO.finditer(texto):
         if not _TETO_SALARIAL.search(texto[max(0, m.start() - 90):m.start()]):
             return m.group(1) or m.group(2)
+    return ''
+
+
+# "10% do salário", "5% (cinco por cento) sobre o piso": percentual calculado sobre uma base.
+_BASE_DO_PERCENTUAL = re.compile(r'^\s*(?:\([^)]{0,40}\)\s*)?(?:sobre|d[oae]s?|calculad[oa] sobre)\s+(?:o |a |os |as )?'
+                                 r'(?:valor |respectiv[oa] )?(?:sal[áa]rio|piso|remunera|folha|vencimento|menor)', re.I)
+
+
+def _percentual_do_beneficio(texto):
+    """Percentual do benefício quando a redação diz sobre o que ele incide. Desconto do empregado,
+    reajuste e multa não contam."""
+    for frase in re.split(r'(?<=[.;])\s+', texto):
+        for m in PERCENTUAL.finditer(frase):
+            antes = frase[max(0, m.start() - 80):m.start()]
+            if re.search(r'descont|reajust|multa|corrig|limitad|at[ée]\s*$', antes, re.I):
+                continue
+            if _BASE_DO_PERCENTUAL.match(frase[m.end():]):
+                return m.group(1)
+        if not PERCENTUAL.search(frase):
+            for m in _POR_EXTENSO.finditer(frase):
+                numero = _numero_por_extenso(m.group(1))
+                if numero and _BASE_DO_PERCENTUAL.match(frase[m.end():]) \
+                        and not re.search(r'descont|reajust|multa', frase[max(0, m.start() - 80):m.start()], re.I):
+                    return str(numero)
     return ''
 
 
@@ -444,9 +508,11 @@ def beneficios(clausulas):
                                   'periodicidade': periodicidade_do_valor(c['texto'], valor),
                                   'data_limite': prazo, 'pago_pela_empresa': False, 'parcela_empregado': None,
                                   'desconto_vale': desconto_do_vale(_corrido(c)) if rotulo.startswith('Vale') else '',
-                                  'carga_horaria': jornada, 'trechos': trechos[:6], 'conferir': origem == 'texto'})
+                                  'carga_horaria': jornada, 'percentual': '', 'trechos': trechos[:6],
+                                  'conferir': origem == 'texto'})
                 continue
-            itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': principal,
+            pct = '' if rotulo.startswith('Vale') else _percentual_do_beneficio(_corrido(c))
+            itens.append({'clausula': c['numero'], 'titulo': c['titulo'], 'valor': principal, 'percentual': pct,
                           'periodicidade': periodicidade_do_valor(_corrido(c), principal) if principal else '',
                           'data_limite': prazo,
                           'pago_pela_empresa': bool(re.search(r'sa[úu]de|odontol|social|PQM|PAF', rotulo, re.I)
@@ -456,9 +522,35 @@ def beneficios(clausulas):
                           'carga_horaria': (jornada_do_vale(_corrido(c)) if rotulo.startswith('Vale')
                                             else jornada_do_premio(_corrido(c)) if rotulo.startswith('Prêmio') else ''),
                           'trechos': trechos[:6],
-                          'conferir': origem == 'texto' or not principal})
+                          'conferir': origem == 'texto' or not (principal or pct)})
         saida.append({'beneficio': rotulo, 'itens': itens})
-    return _unir_compartilhados(saida)
+    usadas = {i['clausula'] for e in saida for i in e['itens']}
+    return _unir_compartilhados(saida) + _outros_beneficios(clausulas, usadas)
+
+
+# Auxílios e gratificações com valor que não se encaixam nos benefícios acima viram um benefício
+# com o nome da própria cláusula, marcado para conferir.
+_OUTRO_BENEFICIO = re.compile(r'AUXILIO|AJUDA DE CUSTO|CRECHE|FUNERAL|GRATIFICAC|\bPLR\b|PARTICIPACAO NOS LUCROS|ABONO|'
+                              r'EDUCACIONAL|BOLSA DE ESTUDO')
+_NAO_E_BENEFICIO = re.compile(r'CONTRIBUICAO|MENSALIDADE|MULTA|DOENCA|ACIDENTE DE TRABALHO|PREVIDENCI')
+
+
+def _outros_beneficios(clausulas, usadas):
+    saida = []
+    for c in clausulas:
+        titulo = sem_acento(c['titulo'])
+        if c['numero'] in usadas or not _OUTRO_BENEFICIO.search(titulo) or _NAO_E_BENEFICIO.search(titulo):
+            continue
+        texto = _corrido(c)
+        valor, pct = _valor_do_beneficio(texto), _percentual_do_beneficio(texto)
+        if not (valor or pct):
+            continue
+        saida.append({'beneficio': ' '.join(c['titulo'].split()).strip(' .-–'), 'outro': True, 'itens': [{
+            'clausula': c['numero'], 'titulo': c['titulo'], 'valor': valor, 'percentual': pct,
+            'periodicidade': periodicidade_do_valor(texto, valor) if valor else '',
+            'data_limite': data_de_pagamento(texto), 'pago_pela_empresa': False, 'parcela_empregado': None,
+            'desconto_vale': '', 'carga_horaria': '', 'trechos': _trechos_com_valor(texto)[:6], 'conferir': True}]})
+    return saida
 
 
 def _unir_compartilhados(entradas):
@@ -551,10 +643,29 @@ def contribuicoes(clausulas):
             # Título de contribuição sem "patronal" e sem desconto reconhecido: confirmar quem paga.
             'conferir': pelo_titulo and not patronal and not do_empregado,
             'valores': valores[:2],
-            'percentuais': PERCENTUAL.findall(frase)[:1],
+            'percentuais': percentuais(frase)[:1],
             'mes_desconto': _meses_de_desconto(texto) if do_empregado else '',
             'vencimento': _vencimento(texto),
         })
+    return saida
+
+
+# ---------------------------------------------------------------- conferência
+_SEM_ITEM = re.compile(r'MULTA|PENALIDADE|DESCUMPRIMENTO|REAJUSTE|CORRECAO SALARIAL')
+
+
+def valores_nao_aproveitados(clausulas, resultado) -> list:
+    """'12. Auxílio creche (R$ 150,00)' para cada cláusula com R$ que nenhuma lista usou."""
+    usadas = {f['clausula'] for f in resultado['funcoes']}
+    usadas |= {i['clausula'] for b in resultado['beneficios'] for i in b['itens']}
+    usadas |= {c['clausula'] for c in resultado['contribuicoes']}
+    saida = []
+    for c in clausulas:
+        if c['numero'] in usadas or _SEM_ITEM.search(sem_acento(c['titulo'])):
+            continue
+        valores = [a or b for a, b in DINHEIRO.findall(_corrido(c))]
+        if valores:
+            saida.append(f"{c['numero']}. {' '.join(c['titulo'].split()).capitalize()} (R$ {valores[0]})")
     return saida
 
 
@@ -592,5 +703,9 @@ def analisar(resultado: dict, clausulas, tabelas) -> dict:
         avisos.append('Base territorial não individualizada (confira a cláusula de abrangência).')
     if not resultado['funcoes']:
         avisos.append('Tabela de funções e salários não reconhecida.')
+    sobra = valores_nao_aproveitados(clausulas, resultado)
+    if sobra:
+        avisos.append('Cláusulas com valor em R$ que não entraram em benefícios, contribuições nem funções '
+                      '(confira se falta algum item): ' + '; '.join(sobra) + '.')
     resultado['avisos'] = avisos
     return resultado
