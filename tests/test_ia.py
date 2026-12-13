@@ -161,3 +161,10 @@ def test_adicionais_repetidos_viram_uma_linha():
     assert [(a['percentual'], a['quem_recebe'], a['observacao'], a['conferir']) for a in dados['adicionais']] == [
         ('20', 'Limpeza em hospitais; Desentupimento', 'Exceto áreas administrativas', True),
         ('40', 'Isolamentos; Coveiros', 'Não cumulativo', False)]
+
+
+def test_forma_de_pagamento_da_ia_so_aceita_valores_conhecidos():
+    from gsv2 import ia
+    b = ia._beneficio_da_ia({'nome': 'Vale', 'forma_pagamento': 'cartao_gift'}, '10')
+    assert b['forma_pagamento'] == 'cartao_gift'
+    assert ia._beneficio_da_ia({'nome': 'Vale', 'forma_pagamento': 'pix'}, '10')['forma_pagamento'] == ''

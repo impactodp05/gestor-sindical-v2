@@ -2199,15 +2199,17 @@ def test_consulta_de_beneficios_mostra_observacao_e_pagamento(servidor):
               ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
               ('municipios', 'Recife/PE'),
               ('b_beneficio', 'Vale alimentação / refeição'), ('b_valor', '43,60'), ('b_periodicidade', 'dia'),
-              ('b_pagamento', 'data'), ('b_meses_pagamento', 'maio'),
+              ('b_pagamento', 'data'), ('b_meses_pagamento', 'maio'), ('b_forma_pagamento', 'cartao_alimentacao'),
               ('b_observacao', 'Mais um tíquete a quem trabalhar no Dia do Trabalhador'), *vazio.items()]
     n.pedir(revisao, campos)
     html = n.pedir('/consultas?tipo=beneficios')[2]
     assert 'Mais um tíquete a quem trabalhar no dia do trabalhador' in html
     assert 'Pago: <b>Data específica (maio)</b>' in html or 'Pago: <b>Data específica (Maio)</b>' in html
+    assert 'Forma: <b>Cartão alimentação</b>' in html
     assert 'R$ 43,60 por dia' not in html and 'R$ 43,60' in html
     rel = n.pedir('/relatorios?tipo=beneficios')[2]
     assert '<th>Observação</th>' in rel and 'Mais um tíquete a quem trabalhar no dia do trabalhador' in rel
+    assert '<th>Forma de pagamento</th>' in rel and 'Cartão alimentação' in rel
 
 
 def test_baixa_a_planilha_modelo_de_postos(servidor):

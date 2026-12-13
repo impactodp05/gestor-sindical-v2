@@ -4,7 +4,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
-from gsv2.dados import PAGAMENTOS, chave, com_pct, meses_do_texto, sem_acento, valor_e_teto
+from gsv2.dados import FORMAS_PAGAMENTO, PAGAMENTOS, chave, com_pct, meses_do_texto, sem_acento, valor_e_teto
 
 CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro no MTE'),
                  ('vigencia_inicio', 'Início da vigência'), ('vigencia_fim', 'Fim da vigência'),
@@ -14,7 +14,7 @@ CAMPOS_GERAIS = (('nome_completo', 'Nome completo'), ('registro_mte', 'Registro 
 SECOES = {
     'beneficios': {'nome': 'beneficio', 'chave': ('beneficio',), 'campos': (
         ('valor', 'Valor'), ('percentual', 'Percentual'), ('periodicidade', 'Valor por'),
-        ('pagamento', 'Pago'), ('meses_pagamento', 'Meses de pagamento'),
+        ('pagamento', 'Pago'), ('forma_pagamento', 'Forma de pagamento'), ('meses_pagamento', 'Meses de pagamento'),
         ('data_limite', 'Pagamento até'), ('parcela_empregado', 'Desconto do empregado'),
         ('carga_horaria', 'Carga horária'))},
     'adicionais': {'nome': 'adicional', 'chave': ('adicional', 'quem_recebe'), 'campos': (
@@ -56,6 +56,8 @@ def _mostrar(campo, valor):
         return {'sim': 'Sim', 'nao': 'Não'}.get(valor, 'Não informado')
     if campo == 'periodicidade':
         return {'dia': 'Dia', 'mes': 'Mês'}.get(valor, 'Não informado')
+    if campo == 'forma_pagamento':
+        return FORMAS_PAGAMENTO.get(valor, 'Não informado')
     if campo == 'pagamento':
         return PAGAMENTOS.get(valor, 'Não informado')
     return str(valor or '') or 'Não informado'

@@ -65,6 +65,7 @@ modelos.env.filters['meses_do_texto'] = d.meses_do_texto
 modelos.env.globals['TEXTO_DO_MES'] = d.TEXTO_DO_MES
 modelos.env.globals['FILIADOS'] = d.FILIADOS
 modelos.env.globals['PAGAMENTOS'] = d.PAGAMENTOS
+modelos.env.globals['FORMAS_PAGAMENTO'] = d.FORMAS_PAGAMENTO
 # Consulta pública do Mediador (MTE). Fica atrás de proteção anti-robô, então o sistema só abre
 # a página no navegador de quem usa, com o CNPJ do sindicato já copiado.
 modelos.env.globals['MEDIADOR_URL'] = 'https://mediador.trabalho.gov.br/sistemas/mediador/ConsultarInstColetivo'
