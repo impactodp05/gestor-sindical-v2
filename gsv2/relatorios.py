@@ -6,7 +6,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from gsv2.postos import cobre_o_posto
-from gsv2.dados import (FILIADOS, PERIODICIDADES, beneficio_no_mes, pagamento_do_beneficio, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
+from gsv2.dados import (FILIADOS, PERIODICIDADES, beneficio_no_mes, forma_do_beneficio, pagamento_do_beneficio, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
                         valor_da_contribuicao, valor_e_teto)
 
 # código: (nome, usa filtro de contrato, usa filtro de mês)
@@ -53,7 +53,7 @@ def _beneficios(v, mes):
         unico = b.get('pagamento') in ('data', 'semestral', 'anual', 'ocorrencia') and b.get('periodicidade') == 'dia'
         yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
                '' if unico else PERIODICIDADES.get(b.get('periodicidade', ''), '').replace('por ', '').capitalize(),
-               pagamento_do_beneficio(b), b.get('data_limite', ''),
+               pagamento_do_beneficio(b), forma_do_beneficio(b), b.get('data_limite', ''),
                com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('observacao', ''),
                b.get('clausula', '')]
 
@@ -76,7 +76,7 @@ def _pisos(v, mes):
 
 
 DETALHES = {
-    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Observação', 'Cláusula'),
+    'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Forma de pagamento', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Observação', 'Cláusula'),
                    _beneficios),
     'contribuicoes': (('Contribuição', 'Devida por', 'Desconta de filiados', 'Valor (R$)', '%', 'Teto (R$)', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),

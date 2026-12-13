@@ -84,6 +84,9 @@ resultados PLR/PPR etc.).
 - periodicidade: "dia" se o valor é por dia, "mes" se é por mês.
 - pagamento: com que frequência é pago: "mensal", "semestral", "anual", "data" (uma data específica do
   ano, como o Dia do Trabalhador) ou "ocorrencia" (só quando acontece algo, como falecimento ou nascimento).
+- forma_pagamento: como o benefício chega ao empregado, só se o texto disser: "folha" (pago na folha de
+  pagamento ou junto com o salário), "dinheiro", "cartao_alimentacao" (cartão ou ticket alimentação/refeição)
+  ou "cartao_gift" (cartão presente/gift/multibenefício). Vazio se não disser.
 - meses: os meses de pagamento quando não é mensal (ex.: "janeiro e julho", "maio").
 - data_limite: prazo de pagamento ou entrega (ex.: "5º dia útil", "dia 20").
 - desconto_empregado: quanto pode ser descontado do empregado (ex.: "até 20%", "R$ 1,46").
@@ -125,13 +128,14 @@ _BENEFICIO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'trecho'], 'pro
     'percentual': _t('somente o número do percentual, sem %; vazio se não houver'),
     'periodicidade': _t('dia ou mes'),
     'pagamento': _t('mensal, semestral, anual, data ou ocorrencia'),
+    'forma_pagamento': _t('folha, dinheiro, cartao_alimentacao ou cartao_gift; vazio se não disser'),
     'meses': _t('meses de pagamento quando não é mensal'),
     'data_limite': _t('prazo de pagamento ou entrega'),
     'desconto_empregado': _t('quanto pode ser descontado do empregado'),
     'carga_horaria': _t('condição de jornada para o valor'),
     'observacao': _t('particularidades em uma frase curta'),
     'trecho': _t('frase exata do texto com o valor principal (até 200 caracteres)')},
-    'propertyOrdering': ['nome', 'clausula', 'valor', 'percentual', 'periodicidade', 'pagamento', 'meses',
+    'propertyOrdering': ['nome', 'clausula', 'valor', 'percentual', 'periodicidade', 'pagamento', 'forma_pagamento', 'meses',
                          'data_limite', 'desconto_empregado', 'carga_horaria', 'observacao', 'trecho']}
 _CONTRIBUICAO = {'type': 'OBJECT', 'required': ['nome', 'clausula', 'devido_por', 'trecho'], 'properties': {
     'nome': _t('nome da contribuição'),
@@ -301,6 +305,7 @@ def _trecho_confere(trecho, clausula_texto) -> bool:
     return bool(trecho) and limpo(trecho)[:120] in limpo(clausula_texto)
 
 
+_FORMAS = ('folha', 'dinheiro', 'cartao_alimentacao', 'cartao_gift')
 _PAGAMENTOS = ('mensal', 'semestral', 'anual', 'data', 'ocorrencia')
 
 
@@ -310,6 +315,7 @@ def _beneficio_da_ia(x, clausula) -> dict:
             'percentual': _texto(x.get('percentual')).replace('%', '').strip(),
             'periodicidade': x.get('periodicidade') if x.get('periodicidade') in ('dia', 'mes') else '',
             'pagamento': pagamento,
+            'forma_pagamento': x.get('forma_pagamento') if x.get('forma_pagamento') in _FORMAS else '',
             'meses_pagamento': _texto(x.get('meses')) if pagamento in ('semestral', 'anual', 'data') else '',
             'data_limite': _texto(x.get('data_limite')), 'pago_pela_empresa': '',
             'parcela_empregado': _texto(x.get('desconto_empregado')), 'carga_horaria': _texto(x.get('carga_horaria')),

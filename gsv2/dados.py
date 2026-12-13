@@ -14,12 +14,15 @@ BENEFICIOS_PADRAO = (
 
 CAMPOS_FUNCAO = ('funcao', 'cbo', 'salario', 'clausula')
 CAMPOS_BENEFICIO = ('beneficio', 'valor', 'percentual', 'periodicidade', 'pagamento', 'meses_pagamento', 'data_limite',
-                    'pago_pela_empresa',
+                    'forma_pagamento', 'pago_pela_empresa',
                     'parcela_empregado', 'carga_horaria', 'observacao', 'clausula')
 PERIODICIDADES = {'dia': 'por dia', 'mes': 'por mês'}
 # Com que frequência o benefício é pago (o valor pode ser por dia e o pagamento mensal).
 PAGAMENTOS = {'mensal': 'Mensal', 'semestral': 'Semestral', 'anual': 'Anual', 'data': 'Data específica',
               'ocorrencia': 'Quando ocorrer'}
+# Como o benefício chega ao empregado.
+FORMAS_PAGAMENTO = {'folha': 'Em folha de pagamento', 'dinheiro': 'Em dinheiro',
+                    'cartao_alimentacao': 'Cartão alimentação', 'cartao_gift': 'Cartão gift'}
 # Contribuição: o desconto vale também para os empregados filiados ao sindicato?
 FILIADOS = {'sim': 'Sim', 'nao': 'Não'}
 # Adicionais pagos a certas funções ou condições (insalubridade, periculosidade, noturno, ajuda de custo...).
@@ -216,6 +219,10 @@ def pagamento_do_beneficio(b: dict) -> str:
     return f'{nome} ({meses})' if nome and meses else nome
 
 
+def forma_do_beneficio(b: dict) -> str:
+    return FORMAS_PAGAMENTO.get(b.get('forma_pagamento', ''), '')
+
+
 GRUPOS_DE_PAGAMENTO = (('mensal', 'Pagos todo mês'), ('semestral', 'Pagos por semestre'),
                        ('anual', 'Pagos uma vez por ano'), ('data', 'Pagos em data específica'),
                        ('ocorrencia', 'Pagos quando ocorre o fato'), ('', 'Forma de pagamento não informada'))
@@ -355,6 +362,7 @@ def _da_leitura(lido: dict) -> dict:
                 'periodicidade': i.get('periodicidade') or periodicidade_lida(i['valor']),
                 'pagamento': i.get('pagamento', ''), 'meses_pagamento': i.get('meses_pagamento', ''),
                 'data_limite': i.get('data_limite', ''),
+                'forma_pagamento': i.get('forma_pagamento', ''),
                 'pago_pela_empresa': 'sim' if i['pago_pela_empresa'] else '',
                 'parcela_empregado': texto, 'carga_horaria': i.get('carga_horaria', ''),
                 'observacao': i['titulo'],
@@ -414,6 +422,7 @@ def do_formulario(form, base: dict) -> dict:
     for b in dados['beneficios']:
         b['periodicidade'] = b['periodicidade'] if b['periodicidade'] in PERIODICIDADES else ''
         b['pagamento'] = b['pagamento'] if b['pagamento'] in PAGAMENTOS else ''
+        b['forma_pagamento'] = b['forma_pagamento'] if b['forma_pagamento'] in FORMAS_PAGAMENTO else ''
         b['meses_pagamento'] = b['meses_pagamento'] if b['pagamento'] in ('semestral', 'anual', 'data') else ''
     for c in dados['contribuicoes']:
         c['filiados'] = c['filiados'] if c['filiados'] in FILIADOS else ''
