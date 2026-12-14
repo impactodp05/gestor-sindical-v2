@@ -1096,9 +1096,6 @@ async def contrato(request):
             'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (cid or 0,))}
         unidos = {x['sindicato_id'] for x in c.todos(
             'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (cid or 0,))}
-        k_atual = next((k for k in vinc.montar(c, convencoes, config.carregar(c)['alerta_dias'])
-                        if k['id'] == cid), None) if cid else None
-    itens = itc.itens_do_contrato(k_atual) if k_atual else []
     versao = versao_de(atual, sorted(marcadas), sorted(unidos)) if atual else ''
     com_cct = {v['sindicato_id'] for v in convencoes}
     # Vínculo antigo com sindicato que ainda não tem CCT não pode se perder ao salvar.
@@ -1140,12 +1137,15 @@ async def contrato(request):
                 token = _guardar_rascunho(request, {
                     'tipo': 'postos', 'novo': {'nome': nome, 'extras': extras, 'ccts': sorted(marcadas)}, **lido})
                 return ir(f'/postos/{token}')
+        elif not erro and not cid:
+            # Contrato novo: antes de salvar, a pessoa vê os benefícios e adicionais das CCTs escolhidas.
+            token = _guardar_rascunho(request, {'tipo': 'contrato_itens', 'nome': nome, 'extras': extras,
+                                                'ccts': sorted(marcadas)})
+            return ir(f'/contratos/novo/itens/{token}')
         elif not erro:
             with banco.conectar() as c:
                 novo_id = _criar_ou_atualizar_contrato(c, cid, nome, extras)
                 _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
-                if cid and form.get('itens_enviados') and itens:
-                    itc.gravar(c, cid, itens, set(form.getlist('usa')))
                 registrar(c, request, 'Editou contrato' if cid else 'Cadastrou contrato', nome)
             request.session['ok'] = 'Contrato salvo.'
             return ir('/contratos')
@@ -1156,7 +1156,7 @@ async def contrato(request):
                      if not v['substituida'] or v['id'] in marcadas),
                     key=lambda p: (d.chave(p[0]['apelido']), d.chave(p[1]['identificacao'])))
     return pagina(request, 'contrato.html', status, atual=atual, nome=nome, extras=extras, opcoes=opcoes,
-                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos', versao=versao, itens=itens)
+                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos', versao=versao)
 
 
 @protegido
@@ -2475,6 +2475,79 @@ async def ficha_contrato(request):
                   itens=itc.itens_do_contrato(k), menu='contratos')
 
 
+def _contrato_das_ccts(c, ccts, fora=()):
+    """Contrato ainda não gravado, só com o que a página de benefícios precisa."""
+    sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
+    vinculos = {}
+    for v in _convencoes(c):
+        if v['id'] in ccts:
+            vinculos.setdefault(v['sindicato_id'], {'sindicato': sindicatos[v['sindicato_id']], 'ccts': []})['ccts'].append(v)
+    return {'id': None, 'vinculos': sorted(vinculos.values(), key=lambda x: d.chave(x['sindicato']['apelido'])),
+            'fora': set(fora)}
+
+
+@protegido
+async def itens_contrato(request):
+    """Página própria: quais benefícios e adicionais das CCTs o contrato cota."""
+    kid = request.path_params['cid']
+    banco = request.state.banco
+    with banco.conectar() as c:
+        k = next((k for k in vinc.montar(c, _convencoes(c), config.carregar(c)['alerta_dias']) if k['id'] == kid), None)
+    if not k:
+        raise HTTPException(404, 'Contrato não encontrado.')
+    itens = itc.itens_do_contrato(k)
+    if request.method == 'POST':
+        form = await formulario(request)
+        with banco.conectar() as c:
+            fora = itc.gravar(c, kid, itens, set(form.getlist('usa')))
+            registrar(c, request, 'Definiu benefícios e adicionais do contrato', k['nome'])
+        request.session['ok'] = ('Todos os benefícios e adicionais estão valendo neste contrato.' if not fora
+                                 else f'Salvo: {fora} item(ns) fora da cotação neste contrato.')
+        return ir(f'/contratos/{kid}/ficha#beneficios')
+    return pagina(request, 'contrato_itens.html', k=k, itens=itens, novo=False, menu='contratos')
+
+
+@protegido
+async def itens_contrato_novo(request):
+    """Segundo passo do contrato novo: escolhe os benefícios e adicionais antes de salvar."""
+    banco, token = request.state.banco, request.path_params['token']
+    with banco.conectar() as c:
+        linha = c.um('SELECT dados FROM rascunhos WHERE token = ? AND usuario_id = ?',
+                     (token, request.state.usuario['id']))
+        rascunho = json.loads(linha['dados']) if linha else {}
+        if rascunho.get('tipo') != 'contrato_itens':
+            raise HTTPException(404, 'Este cadastro já foi salvo, descartado ou expirou.')
+        k = _contrato_das_ccts(c, set(rascunho['ccts']))
+    itens = itc.itens_do_contrato(k)
+    erro, status = '', 200
+    if request.method == 'POST':
+        form = await formulario(request)
+        if form.get('acao') == 'descartar':
+            with banco.conectar() as c:
+                c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+            request.session['ok'] = 'Cadastro descartado. Nenhum contrato foi criado.'
+            return ir('/contratos/novo')
+        nome = rascunho['nome']
+        with banco.conectar() as c:
+            convencoes = _convencoes(c)
+            marcadas = set(rascunho['ccts']) & {v['id'] for v in convencoes}
+            if c.um('SELECT id FROM contratos WHERE chave = ?', (d.chave(nome),)):
+                erro, status = 'Já existe um contrato com este nome. Descarte e cadastre com outro.', 400
+            elif not marcadas:
+                erro, status = 'As CCTs escolhidas não existem mais. Descarte e cadastre de novo.', 400
+            else:
+                novo_id = _criar_ou_atualizar_contrato(c, None, nome, rascunho['extras'])
+                _gravar_vinculos(c, novo_id, convencoes, marcadas)
+                fora = itc.gravar(c, novo_id, itens, set(form.getlist('usa')))
+                c.executar('DELETE FROM rascunhos WHERE token = ?', (token,))
+                registrar(c, request, 'Cadastrou contrato', nome)
+        if not erro:
+            request.session['ok'] = 'Contrato salvo.' + (f' {fora} item(ns) ficaram fora da cotação.' if fora else '')
+            return ir('/contratos')
+    return pagina(request, 'contrato_itens.html', status, k={**k, 'nome': rascunho['nome']}, itens=itens, novo=True,
+                  erro=erro, menu='contratos')
+
+
 # ---------------------------------------------------------------- busca geral
 @protegido
 async def busca_geral(request):
@@ -2869,6 +2942,8 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
         Route('/postos/{token}', conferir_postos, methods=['GET', 'POST']),
         Route('/historico', historico),
         Route('/contratos/{cid:int}/ficha', ficha_contrato),
+        Route('/contratos/{cid:int}/itens', itens_contrato, methods=['GET', 'POST']),
+        Route('/contratos/novo/itens/{token}', itens_contrato_novo, methods=['GET', 'POST']),
         Route('/busca', busca_geral),
         Route('/configuracoes', configuracoes, methods=['GET', 'POST']),
         Route('/configuracoes/padronizar', padronizar_existentes, methods=['POST']),
