@@ -161,6 +161,17 @@ def _postos(escolhidos, sindicato, postos, cobre, indicados):
             'CCT do contrato que cobre o município'], linhas
 
 
+def _linhas_por_cotacao(k, sid, v, sindicato, linhas_de, mes, itens, antes):
+    """Linhas de benefícios ou adicionais da CCT só com o que o contrato cota, só com o que não cota, ou todas."""
+    saida = []
+    for situacao in ((True, False) if itens == 'todos' else (itens == 'cotados',)):
+        def entra(t, x_, situacao=situacao):
+            return itc.usado(k, sid, t, x_) == situacao
+        saida += [[*antes, *_cct(sindicato, v), *linha, *(['Sim' if situacao else 'Não'] if itens == 'todos' else [])]
+                  for linha in linhas_de(v, mes, entra)]
+    return saida
+
+
 def _itens(v):
     """{(tipo, nome, repetição): (rótulo, valor)} para ligar uma CCT à outra."""
     saida, vistos = {}, {}
@@ -204,7 +215,7 @@ def _reajuste(unioes, convencoes, sindicato):
 
 
 def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None,
-          quem='', itens='cotados'):
+          quem='', itens='cotados', vinculado=None):
     """`convencoes` já traz 'substituida' e 'situacao'; `contratos` já filtrados por situação."""
     unioes = {s['id']: s for s in sindicatos}
     atuais = sorted((v for v in convencoes if not v['substituida'] and (not sindicato or v['sindicato_id'] == sindicato)),
@@ -229,6 +240,13 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
 
     if tipo in DETALHES:
         colunas, linhas_de = detalhe(tipo)
+        if vinculado and tipo in ('beneficios', 'adicionais'):        # contrato escolhido no filtro
+            itens = itens if itens in dict(ITENS) else 'cotados'
+            linhas = []
+            for v in atuais:
+                linhas += _linhas_por_cotacao(vinculado, v['sindicato_id'], v, unioes[v['sindicato_id']], linhas_de, mes,
+                                              itens, [])
+            return [*CCT, *colunas, *(['Cotado no contrato'] if itens == 'todos' else [])], linhas
         return [*CCT, *colunas], [[*_cct(unioes[v['sindicato_id']], v), *linha]
                                   for v in atuais for linha in linhas_de(v, mes)]
 
@@ -262,12 +280,7 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
                     if not separa:
                         linhas += [[k['nome'], *_cct(x['sindicato'], v), *linha] for linha in linhas_de(v, mes)]
                         continue
-                    for situacao in ((True, False) if itens == 'todos' else (itens == 'cotados',)):
-                        def entra(t, x_, situacao=situacao, k=k, sid=sid):
-                            return itc.usado(k, sid, t, x_) == situacao
-                        linhas += [[k['nome'], *_cct(x['sindicato'], v), *linha,
-                                    *(['Sim' if situacao else 'Não'] if itens == 'todos' else [])]
-                                   for linha in linhas_de(v, mes, entra)]
+                    linhas += _linhas_por_cotacao(k, sid, v, x['sindicato'], linhas_de, mes, itens, [k['nome']])
         return ['Contrato', *CCT, *colunas, *(['Cotado no contrato'] if separa and itens == 'todos' else [])], linhas
 
     if tipo == 'vencimentos':

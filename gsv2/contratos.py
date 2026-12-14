@@ -65,16 +65,29 @@ def montar(c, convencoes, prazo=60):
     return contratos
 
 
-VINCULOS = (('', 'Todas as CCTs'), ('ativos', 'Com contrato ativo'), ('inativos', 'Com contrato inativo'),
-            ('todos', 'Com qualquer contrato'))
+VINCULOS = (('', 'Todas as CCTs'), ('ativos', 'De qualquer contrato ativo'), ('inativos', 'De qualquer contrato inativo'),
+            ('todos', 'De qualquer contrato'))
+
+
+def contrato_do_filtro(contratos, vinculo):
+    """O contrato escolhido no filtro (o valor é o id dele); None se o filtro não for um contrato."""
+    return next((k for k in contratos if str(k['id']) == str(vinculo)), None) if str(vinculo).isdigit() else None
+
+
+def filtro_valido(contratos, vinculo) -> bool:
+    return vinculo in dict(VINCULOS) or contrato_do_filtro(contratos, vinculo) is not None
 
 
 def ccts_com_contrato(contratos, convencoes, situacao='todos') -> set:
-    """Ids das CCTs escolhidas em algum contrato (ativos, inativos ou todos). Quando o contrato ainda
-    aponta para uma CCT já substituída, a CCT nova que a substituiu também conta."""
+    """Ids das CCTs escolhidas em algum contrato (ativos, inativos ou todos) ou num contrato específico (situacao
+    com o id dele). Quando o contrato ainda aponta para uma CCT já substituída, a CCT nova que a substituiu também conta."""
     ids = set()
+    unico = contrato_do_filtro(contratos, situacao)
     for k in contratos:
-        if situacao != 'todos' and bool(k['ativo']) != (situacao == 'ativos'):
+        if unico:
+            if k is not unico:
+                continue
+        elif situacao != 'todos' and bool(k['ativo']) != (situacao == 'ativos'):
             continue
         for x in k['vinculos']:
             for v in x['ccts']:
