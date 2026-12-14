@@ -24,6 +24,6 @@
   </div>
   {% else %}<p class="suave">As CCTs deste contrato não têm benefícios nem adicionais cadastrados.</p>{% endif %}
   <p class="acoes">{% if pode %}<button>{{ 'Salvar contrato' if novo else 'Salvar escolha' }}</button>{% endif %}
-    {% if novo %}<button class="secundario" name="acao" value="descartar" formnovalidate>Descartar e voltar</button>{% else %}<a class="botao secundario" href="/contratos/{{ k.id }}/ficha">Voltar</a>{% endif %}</p>
+    {% if novo %}<button class="secundario" name="acao" value="descartar" formnovalidate>Descartar e voltar</button>{% else %}<a class="botao secundario" href="/contratos/{{ k.id }}/ficha">Cancelar</a>{% endif %}</p>
 </form>
 {% endblock %}
