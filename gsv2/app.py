@@ -34,6 +34,7 @@ from gsv2 import busca
 from gsv2 import comparar as cmp
 from gsv2 import config
 from gsv2 import ia
+from gsv2 import itens_contrato as itc
 from gsv2 import leves
 from gsv2 import contratos as vinc
 from gsv2 import relatorios as rel
@@ -1095,6 +1096,9 @@ async def contrato(request):
             'SELECT convencao_id FROM contrato_convencao WHERE contrato_id = ?', (cid or 0,))}
         unidos = {x['sindicato_id'] for x in c.todos(
             'SELECT sindicato_id FROM contrato_sindicato WHERE contrato_id = ?', (cid or 0,))}
+        k_atual = next((k for k in vinc.montar(c, convencoes, config.carregar(c)['alerta_dias'])
+                        if k['id'] == cid), None) if cid else None
+    itens = itc.itens_do_contrato(k_atual) if k_atual else []
     versao = versao_de(atual, sorted(marcadas), sorted(unidos)) if atual else ''
     com_cct = {v['sindicato_id'] for v in convencoes}
     # Vínculo antigo com sindicato que ainda não tem CCT não pode se perder ao salvar.
@@ -1140,6 +1144,8 @@ async def contrato(request):
             with banco.conectar() as c:
                 novo_id = _criar_ou_atualizar_contrato(c, cid, nome, extras)
                 _gravar_vinculos(c, novo_id, convencoes, marcadas, manter)
+                if cid and form.get('itens_enviados') and itens:
+                    itc.gravar(c, cid, itens, set(form.getlist('usa')))
                 registrar(c, request, 'Editou contrato' if cid else 'Cadastrou contrato', nome)
             request.session['ok'] = 'Contrato salvo.'
             return ir('/contratos')
@@ -1150,7 +1156,7 @@ async def contrato(request):
                      if not v['substituida'] or v['id'] in marcadas),
                     key=lambda p: (d.chave(p[0]['apelido']), d.chave(p[1]['identificacao'])))
     return pagina(request, 'contrato.html', status, atual=atual, nome=nome, extras=extras, opcoes=opcoes,
-                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos', versao=versao)
+                  marcadas=marcadas, sem_cct=sem_cct, erro=erro, menu='contratos', versao=versao, itens=itens)
 
 
 @protegido
@@ -1209,13 +1215,14 @@ async def relatorios(request):
         mes = date.today().month
     usa_quem = tipo.startswith('contribuicoes')
     quem = p.get('quem') if usa_quem and p.get('quem') in ('empregado', 'empresa') else ''
+    itens = p.get('itens') if p.get('itens') in dict(rel.ITENS) else 'cotados'
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
-                                postos_todos, cobre, indicados, quem)
+                                postos_todos, cobre, indicados, quem, itens)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
     consulta = urlencode({'tipo': tipo, 'sindicato': sindicato or '', 'contrato': contrato_id or '',
-                          'ver': ver, 'mes': mes or '', 'quem': quem, 'vinculo': vinculo})
+                          'ver': ver, 'mes': mes or '', 'quem': quem, 'vinculo': vinculo, 'itens': itens})
     escolhido = next((k['nome'] for k in todos if k['id'] == contrato_id), '')
     cabecalho, corpo = rel.para_tela(colunas, linhas, bool(escolhido))
     return pagina(request, 'relatorios.html', cabecalho=cabecalho, corpo=corpo, escolhido=escolhido,
@@ -1224,7 +1231,8 @@ async def relatorios(request):
                   tem_logo=bool(cfg['logo_marca']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
                   ver=ver, mes=mes, meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
-                  usa_vinculo=tipo in rel.COM_VINCULO, consulta=consulta, nota=rel.NOTAS.get(tipo),
+                  usa_vinculo=tipo in rel.COM_VINCULO, usa_itens=tipo in rel.COM_ITENS, itens=itens, lista_itens=rel.ITENS,
+                  consulta=consulta, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
 
@@ -1479,11 +1487,13 @@ async def excluir(request):
             for v in c.todos('SELECT id FROM convencoes WHERE sindicato_id = ?', (ident,)):
                 _excluir_convencao(c, v['id'])
             c.executar('DELETE FROM contrato_sindicato WHERE sindicato_id = ?', (ident,))
+            c.executar('DELETE FROM contrato_item_fora WHERE sindicato_id = ?', (ident,))
             c.executar('DELETE FROM sindicatos WHERE id = ?', (ident,))
         elif tipo == 'convencoes':
             _excluir_convencao(c, ident)
         else:
             c.executar('DELETE FROM folha_conferida WHERE contrato_id = ?', (ident,))
+            c.executar('DELETE FROM contrato_item_fora WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_municipio_cct WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_posto WHERE contrato_id = ?', (ident,))
             c.executar('DELETE FROM contrato_convencao WHERE contrato_id = ?', (ident,))
@@ -2462,7 +2472,7 @@ async def ficha_contrato(request):
     return pagina(request, 'ficha.html', k=k, ano=ano, mes=mes, meses=d.MESES_FILTRO,
                   anos=range(hoje.year - 2, hoje.year + 2), cabecalho=cabecalho, corpo=corpo,
                   lista=lista, resumo=resumo, sugeridas=sugeridas, apelidos=apelidos, visiveis=lista,
-                  menu='contratos')
+                  itens=itc.itens_do_contrato(k), menu='contratos')
 
 
 # ---------------------------------------------------------------- busca geral

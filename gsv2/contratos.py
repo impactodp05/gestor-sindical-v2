@@ -1,6 +1,7 @@
 """Vínculo entre contratos e a CCT específica que cada um segue."""
 from datetime import date
 
+from gsv2 import itens_contrato
 from gsv2.dados import anterior_de, chave, data_iso, situacao
 
 
@@ -36,9 +37,11 @@ def montar(c, convencoes, prazo=60):
     sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
     unioes = c.todos('SELECT contrato_id, sindicato_id FROM contrato_sindicato')
     escolhas = c.todos('SELECT contrato_id, convencao_id FROM contrato_convencao')
+    fora = itens_contrato.carregar(c)
     for k in contratos:
         ids = {x['convencao_id'] for x in escolhas if x['contrato_id'] == k['id']}
         k['vinculos'], k['pendencias'], k['pode_atualizar'] = [], [], False
+        k['fora'] = fora.get(k['id'], set())
         for s in sorted((sindicatos[x['sindicato_id']] for x in unioes if x['contrato_id'] == k['id']),
                         key=lambda s: chave(s['apelido'])):
             ccts = [v for v in convencoes if v['id'] in ids and v['sindicato_id'] == s['id']]

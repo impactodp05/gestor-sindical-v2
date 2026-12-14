@@ -2350,3 +2350,55 @@ def test_telas_mostram_titulo_e_situacao_das_ccts(servidor):
         kid = c.um('SELECT id FROM contratos')['id']
     painel = n.pedir(f'/convencoes/{cid}')[2]
     assert f'<a class="selo" href="/contratos/{kid}/ficha">HOSPITAL</a>' in painel
+
+
+def test_contrato_escolhe_beneficios_e_adicionais_cotados(servidor):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid)
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'SINDICATO X'),
+                      ('registro_mte', 'XX000001/2026'), ('vigencia_inicio', '01/01/2026'),
+                      ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'), ('municipios', 'Xexéu/PE'),
+                      ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
+                      ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1'),
+                      ('b_beneficio', 'Plano odontológico'), ('b_valor', '19,90'), ('b_pago_pela_empresa', 'sim'),
+                      ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '2'),
+                      ('tem_adicionais', '1'), ('a_adicional', 'Quebra de caixa'), ('a_valor', '150,00'), ('a_base', ''),
+                      ('a_quem_recebe', 'Caixa'), ('a_observacao', ''), ('a_clausula', '3')])
+    cid = primeira_cct(app)
+    n.pedir('/contratos/novo', [('nome', 'Hospital'), ('cct', cid)])
+    with app.state.banco_de_teste.conectar() as c:
+        kid = c.um('SELECT id FROM contratos')['id']
+    edicao = n.pedir(f'/contratos/{kid}')[2]
+    assert 'Benefícios e adicionais cotados neste contrato' in edicao and 'Quebra de caixa' in edicao
+    assert edicao.count('name="usa"') == 3 and 'name="usa" value' in edicao
+
+    def relatorio(tipo, extra=''):
+        return n.pedir(f'/relatorios?tipo={tipo}&contrato={kid}{extra}')[2]
+
+    assert 'Plano odontológico' in relatorio('beneficios_contrato')       # tudo vale até desmarcar
+    marcados = [('usa', m) for m in re.findall(r'name="usa" value="([^"]+)"', edicao)
+                if 'planoodontologico' not in m.lower() and 'quebradecaixa' not in m.lower()]
+    assert len(marcados) == 1
+    status, _, _ = n.pedir(f'/contratos/{kid}', [('nome', 'Hospital'), ('cct', cid), ('itens_enviados', '1'),
+                                                   *marcados])
+    assert status == 200
+    beneficios = relatorio('beneficios_contrato')
+    assert 'PAF' in beneficios and 'Plano odontológico' not in beneficios
+    assert 'Quebra de caixa' not in relatorio('adicionais_contrato')
+    assert 'Plano odontológico' in relatorio('beneficios_contrato', '&itens=fora')
+    assert 'PAF' not in relatorio('beneficios_contrato', '&itens=fora')
+    todos = relatorio('beneficios_contrato', '&itens=todos')
+    assert 'PAF' in todos and 'Plano odontológico' in todos and 'Cotado no contrato' in todos
+    assert 'Quebra de caixa' in relatorio('adicionais_contrato', '&itens=todos')
+    assert 'name="itens"' in n.pedir('/relatorios?tipo=adicionais_contrato')[2]
+    assert 'name="itens"' not in n.pedir('/relatorios?tipo=beneficios')[2]
+    ficha = n.pedir(f'/contratos/{kid}/ficha')[2]
+    assert '3 fora' not in ficha and 'fora da cotação' in ficha
+    # A escolha continua valendo ao reabrir o contrato.
+    assert n.pedir(f'/contratos/{kid}')[2].count(' checked') < n.pedir(f'/contratos/{kid}')[2].count('name="usa"') + 5
+    n.pedir(f'/contratos/{kid}/excluir')
+    assert n.pedir(f'/contratos/{kid}/excluir', {})[0] == 200
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM contrato_item_fora')['n'] == 0
