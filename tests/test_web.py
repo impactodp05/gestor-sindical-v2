@@ -2402,6 +2402,18 @@ def test_contrato_escolhe_beneficios_e_adicionais_cotados(servidor):
     assert 'Quebra de caixa' not in relatorio('adicionais_contrato')
     assert 'Plano odontológico' in relatorio('beneficios_contrato', '&itens=fora')
     assert 'PAF' not in relatorio('beneficios_contrato', '&itens=fora')
+    # O filtro dos relatórios por sindicato e das consultas lista os contratos para escolher um.
+    por_contrato = n.pedir(f'/relatorios?tipo=beneficios&vinculo={kid}')[2]
+    assert f'<option value="{kid}" selected>HOSPITAL</option>' in por_contrato
+    assert 'PAF' in por_contrato and 'Plano odontológico' not in por_contrato
+    assert 'Plano odontológico' in n.pedir(f'/relatorios?tipo=beneficios&vinculo={kid}&itens=fora')[2]
+    assert 'Quebra de caixa' not in n.pedir(f'/relatorios?tipo=adicionais&vinculo={kid}')[2]
+    assert 'Quebra de caixa' in n.pedir(f'/relatorios?tipo=adicionais&vinculo={kid}&itens=todos')[2]
+    assert 'Plano odontológico' in n.pedir('/relatorios?tipo=beneficios&vinculo=todos')[2]
+    assert '<td><b>Plano odontológico</b>' not in n.pedir('/consultas?vinculo=%s' % kid)[2]
+    assert '<td><b>PAF</b>' in n.pedir('/consultas?vinculo=%s' % kid)[2]
+    assert '>HOSPITAL<' in n.pedir('/consultas')[2] and 'Contratos vinculados' not in n.pedir('/consultas')[2]
+    assert 'PAF' in n.pedir('/relatorios?tipo=beneficios&vinculo=9999')[2]        # contrato que não existe: sem filtro
     tudo = relatorio('beneficios_contrato', '&itens=todos')
     assert 'PAF' in tudo and 'Plano odontológico' in tudo and 'Cotado no contrato' in tudo
     assert 'Quebra de caixa' in relatorio('adicionais_contrato', '&itens=todos')

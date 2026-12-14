@@ -1191,7 +1191,6 @@ async def relatorios(request):
     tipo = p.get('tipo') if p.get('tipo') in rel.TIPOS else 'beneficios'
     ver = p.get('ver') if p.get('ver') in ('ativos', 'inativos', 'todos') else 'ativos'
     vinculo = p.get('vinculo', '') if tipo in rel.COM_VINCULO else ''
-    vinculo = vinculo if vinculo in dict(vinc.VINCULOS) else ''
 
     def numero(nome):
         valor = p.get(nome, '')
@@ -1204,6 +1203,8 @@ async def relatorios(request):
         convencoes = _convencoes(c)
         todos = vinc.montar(c, convencoes, cfg['alerta_dias'])
         postos_todos, cobre, indicados = pst.carregar(c), pst.cobertura(c), pst.manuais(c)
+    vinculo = vinculo if vinc.filtro_valido(todos, vinculo) else ''
+    vinculado = vinc.contrato_do_filtro(todos, vinculo)
     filtrados = [k for k in todos if ver == 'todos' or bool(k['ativo']) == (ver == 'ativos')]
     if vinculo:         # só as CCTs escolhidas em contratos; as substituídas ficam para comparação
         ligadas = vinc.ccts_com_contrato(todos, convencoes, vinculo)
@@ -1217,7 +1218,7 @@ async def relatorios(request):
     quem = p.get('quem') if usa_quem and p.get('quem') in ('empregado', 'empresa') else ''
     itens = p.get('itens') if p.get('itens') in dict(rel.ITENS) else 'cotados'
     colunas, linhas = rel.gerar(tipo, sindicatos, convencoes, filtrados, sindicato, contrato_id, mes,
-                                postos_todos, cobre, indicados, quem, itens)
+                                postos_todos, cobre, indicados, quem, itens, vinculado)
     if p.get('formato') == 'csv':
         return Response(rel.planilha(colunas, linhas), media_type='text/csv; charset=utf-8', headers={
             'content-disposition': f'attachment; filename="{tipo}_{date.today().isoformat()}.csv"'})
@@ -1231,7 +1232,9 @@ async def relatorios(request):
                   tem_logo=bool(cfg['logo_marca']), tipos=rel.TIPOS, colunas=colunas, linhas=linhas,
                   sindicatos=sindicatos, lista_contratos=todos, sindicato=sindicato, contrato=contrato_id,
                   ver=ver, mes=mes, meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
-                  usa_vinculo=tipo in rel.COM_VINCULO, usa_itens=tipo in rel.COM_ITENS, itens=itens, lista_itens=rel.ITENS,
+                  usa_vinculo=tipo in rel.COM_VINCULO, itens=itens,
+                  usa_itens=tipo in rel.COM_ITENS or (bool(vinculado) and tipo in ('beneficios', 'adicionais')),
+                  contratos_filtro=todos, lista_itens=rel.ITENS,
                   consulta=consulta, nota=rel.NOTAS.get(tipo),
                   hoje=date.today().strftime('%d/%m/%Y'), menu='relatorios')
 
@@ -1348,15 +1351,18 @@ async def consultas(request):
     uf = p.get('uf', '')
     uf = uf if uf in d.UFS else ''
     vinculo = p.get('vinculo', '')
-    vinculo = vinculo if vinculo in dict(vinc.VINCULOS) else ''
+    vinculado, contratos_filtro = None, []
     with request.state.banco.conectar() as c:
         sindicatos = {s['id']: s for s in c.todos('SELECT * FROM sindicatos')}
         convencoes = _convencoes(c)
         atuais = [v for v in convencoes if not v['substituida']]
         cfg = config.carregar(c)
         padrao = cfg['beneficios']
+        contratos_filtro = vinc.montar(c, convencoes, cfg['alerta_dias'])
+        vinculo = vinculo if vinc.filtro_valido(contratos_filtro, vinculo) else ''
+        vinculado = vinc.contrato_do_filtro(contratos_filtro, vinculo)
         if vinculo:
-            ligadas = vinc.ccts_com_contrato(vinc.montar(c, convencoes, cfg['alerta_dias']), convencoes, vinculo)
+            ligadas = vinc.ccts_com_contrato(contratos_filtro, convencoes, vinculo)
             atuais = [v for v in atuais if v['id'] in ligadas]
     linhas, opcoes = [], set(padrao) if tipo == 'beneficios' else set()
     for v in atuais:
@@ -1374,6 +1380,8 @@ async def consultas(request):
             continue
         for r in dados[tipo]:
             texto = r['beneficio'] if tipo == 'beneficios' else r['tipo']
+            if vinculado and tipo == 'beneficios' and not itc.usado(vinculado, s['id'], 'beneficio', r):
+                continue            # o contrato escolhido não cota este benefício
             if item and item not in d.chave(texto) and not (
                     item == d.chave('Plano odontológico') and 'ODONTOLOGIC' in d.chave(texto)):
                 continue
@@ -1389,7 +1397,8 @@ async def consultas(request):
             linhas.append({'s': s, 'v': v, 'r': r})
     linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
     return pagina(request, 'consultas.html', uf=uf, ufs=d.UFS, tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
-                  menu='consultas', meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS, **filtros)
+                  menu='consultas', meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
+                  contratos_filtro=contratos_filtro, **filtros)
 
 
 # ---------------------------------------------------------------- preenchimento automático
