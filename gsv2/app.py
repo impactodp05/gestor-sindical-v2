@@ -1343,6 +1343,21 @@ async def municipio(request):
 
 
 # ---------------------------------------------------------------- consultas
+def _unir_beneficios_iguais(linhas):
+    """Benefícios iguais (mesmo nome, valor e detalhes) de CCTs diferentes ficam numa linha só, com as CCTs e as
+    cláusulas de cada uma."""
+    grupos = {}
+    for x in linhas:
+        igual = {k: v for k, v in x['r'].items() if k not in ('clausula', 'aguardando_exclusao')}
+        igual['beneficio'] = d.chave(igual.get('beneficio'))
+        grupos.setdefault(json.dumps(igual, sort_keys=True, ensure_ascii=False), []).append(x)
+    saida = []
+    for lista in grupos.values():
+        ccts = list({x['v']['id']: x['v'] for x in lista}.values())
+        saida.append({**lista[0], 'ccts': ccts, 'clausulas': [(x['v'], x['r'].get('clausula', '')) for x in lista]})
+    return sorted(saida, key=lambda x: (x['s']['apelido'], d.chave(x['r']['beneficio'])))
+
+
 @protegido
 async def consultas(request):
     p = request.query_params
@@ -1396,6 +1411,8 @@ async def consultas(request):
                     continue
             linhas.append({'s': s, 'v': v, 'r': r})
     linhas.sort(key=lambda x: (x['s']['apelido'], x['r'].get('beneficio') or x['r'].get('tipo')))
+    if tipo == 'beneficios':
+        linhas = _unir_beneficios_iguais(linhas)
     return pagina(request, 'consultas.html', uf=uf, ufs=d.UFS, tipo=tipo, linhas=linhas, opcoes=sorted(opcoes, key=d.chave),
                   menu='consultas', meses=d.MESES_FILTRO, vinculo=vinculo, vinculos=vinc.VINCULOS,
                   contratos_filtro=contratos_filtro, **filtros)

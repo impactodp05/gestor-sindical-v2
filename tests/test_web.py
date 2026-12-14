@@ -2429,3 +2429,29 @@ def test_contrato_escolhe_beneficios_e_adicionais_cotados(servidor):
     assert n.pedir(f'/contratos/{kid}/excluir', {})[0] == 200
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT COUNT(*) AS n FROM contrato_item_fora')['n'] == 0
+
+
+def test_consulta_une_beneficios_iguais_de_ccts_diferentes(servidor, monkeypatch):
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+
+    def salvar(apelido, valor_extra):
+        monkeypatch.setattr(aplicacao, 'ler_cct', lambda c, k: {**leitura_falsa(c, k), 'registro_mte': ''})
+        _, revisao, _ = enviar_cct(n, sid, apelido)
+        n.pedir(revisao, [
+            ('acao', 'salvar'), ('identificacao', apelido), ('nome_completo', 'SINDICATO X'), ('registro_mte', ''),
+            ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+            ('municipios', ''), ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', ''),
+            ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '7'),
+            ('b_beneficio', 'Cesta básica'), ('b_valor', valor_extra), ('b_pago_pela_empresa', ''),
+            ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '8')])
+
+    salvar('Campinas', '100,00')
+    salvar('Capital', '200,00')
+    html = n.pedir('/consultas')[2]
+    assert '3 resultado(s)' in html                                  # PAF igual nas duas, as cestas diferem
+    linha_paf = next(l for l in html.split('<tr>') if '<b>PAF</b>' in l)
+    assert 'Campinas' in linha_paf.upper().title() or 'CAMPINAS' in linha_paf.upper()
+    assert 'CAPITAL' in linha_paf.upper() and linha_paf.count('cl. 7') == 2
+    assert html.count('<b>PAF</b>') == 1 and html.count('<b>Cesta básica</b>') == 2
