@@ -18,7 +18,7 @@
 </section>
 <section class="cartao rolagem" data-aba="Benefícios e adicionais" id="beneficios"><h2>Benefícios e adicionais</h2>
   {% set fora = itens|rejectattr('usado')|list %}
-  <p class="suave">{{ itens|length - fora|length }} cotado(s) neste contrato{% if fora %} e {{ fora|length }} fora da cotação (em cinza){% endif %}.{% if pode_editar %} <a href="/contratos/{{ k.id }}#itens-contrato">Escolher quais o contrato cota</a>{% endif %}</p>
+  <p class="suave">{{ itens|length - fora|length }} cotado(s) neste contrato{% if fora %} e {{ fora|length }} fora da cotação (em cinza){% endif %}.{% if pode_editar %} <a href="/contratos/{{ k.id }}/itens">Escolher quais o contrato cota</a>{% endif %}</p>
   <table><thead><tr><th>Tipo</th><th>Item</th><th>Valor</th><th>Sindicato / CCT</th><th>No contrato</th></tr></thead><tbody>
   {% for i in itens %}<tr {{ 'class=suave'|safe if not i.usado }}><td>{{ 'Benefício' if i.tipo == 'beneficio' else 'Adicional' }}</td><td>{{ i.nome }}{% if i.detalhe %}<br><span class="suave">{{ i.detalhe }}</span>{% endif %}</td><td>{{ i.valor or 'Sem valor' }}</td><td>{{ i.sindicato.apelido }}<br><span class="suave">{{ i.cct.nome_curto }}</span></td><td>{{ 'Cotado' if i.usado else 'Fora' }}</td></tr>
   {% else %}<tr><td colspan="5" class="suave">As CCTs do contrato não têm benefícios nem adicionais.</td></tr>{% endfor %}

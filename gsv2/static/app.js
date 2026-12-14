@@ -21,6 +21,11 @@ document.querySelectorAll('[data-filtra]').forEach(campo => campo.addEventListen
   const q = sem(campo.value);
   document.querySelectorAll(`#${campo.dataset.filtra} tbody tr`).forEach(tr => { tr.hidden = !sem(tr.textContent).includes(q); });
 }));
+// Página de benefícios do contrato: marcar ou desmarcar todos; Enter no filtro não salva.
+document.querySelectorAll('[data-marcar]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#itens-pagina tbody tr:not([hidden]) input[name=usa]').forEach(i => { i.checked = b.dataset.marcar === 'todos'; });
+}));
+document.querySelectorAll('[data-sem-enviar]').forEach(c => c.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); }));
 // Enter num campo da revisão não deve salvar nem descartar sem querer.
 document.querySelectorAll('form.revisao').forEach(f => f.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();

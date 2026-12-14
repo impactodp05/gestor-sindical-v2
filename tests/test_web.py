@@ -75,6 +75,15 @@ class Navegador:
         return status, urllib.parse.urlparse(r.url).path, html
 
 
+def contrato_novo(n, campos):
+    """Cadastro de contrato em dois passos: dados e CCTs, depois a página de benefícios e adicionais."""
+    r = n.pedir('/contratos/novo', campos)
+    if r[1].startswith('/contratos/novo/itens/'):
+        padrao = re.findall(r'name="usa" value="([^"]+)" id="[^"]+" checked', r[2])
+        r = n.pedir(r[1], [('usa', v) for v in padrao])
+    return r
+
+
 def limpar_postgres(url):
     """Só no banco descartável dos testes: apaga os bancos de empresas e o cadastro central."""
     import psycopg
@@ -194,8 +203,8 @@ def test_percurso_completo(servidor):
     assert 'já está cadastrada' in n.pedir(outra, formulario)[2]
 
     contrato = [('nome', 'Prefeitura Água Preta'), ('cct', cid)]
-    assert n.pedir('/contratos/novo', contrato)[1] == '/contratos'
-    assert 'Já existe' in n.pedir('/contratos/novo', [('nome', 'PREFEITURA AGUA PRETA'), ('cct', cid)])[2]
+    assert contrato_novo(n, contrato)[1] == '/contratos'
+    assert 'Já existe' in contrato_novo(n, [('nome', 'PREFEITURA AGUA PRETA'), ('cct', cid)])[2]
     assert 'PREFEITURA ÁGUA PRETA' in n.pedir('/contratos?q=exemplo')[2]
     assert 'PREFEITURA ÁGUA PRETA' in n.pedir(f'/sindicatos/{sid}')[2]
 
@@ -388,7 +397,7 @@ def test_alerta_sugestoes_inativar_e_excluir(servidor):
     assert 'ÁGUA PRETA/PE' in n.pedir(f'/busca?q={sugerido}')[2]
 
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
+    contrato_novo(n, [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     n.pedir('/contratos')
@@ -570,7 +579,7 @@ def test_usuarios_leitura_e_edicao(servidor):
     assert 'maria' in admin.pedir('/usuarios', novo)[2]
     assert 'Já existe' in admin.pedir('/usuarios', novo)[2]
     admin.pedir('/contratos/novo')
-    admin.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
+    contrato_novo(admin, [('nome', 'Contrato A'), ('cct', primeira_cct(app))])
     with app.state.banco_de_teste.conectar() as c:
         uid = c.um("SELECT id FROM usuarios WHERE usuario = 'maria'")['id']
         cid = c.um('SELECT id FROM convencoes')['id']
@@ -698,8 +707,8 @@ def test_contrato_segue_cct_e_relatorios(servidor, monkeypatch):
     velha = salvar('Interior', '01/01/2020', '31/12/2020', '111,00')
     outra = salvar('Capital', '01/01/2020', '31/12/2099', '222,00')
     n.pedir('/contratos/novo')
-    assert n.pedir('/contratos/novo', [('nome', 'Obra Um')])[0] == 400         # exige CCT
-    assert n.pedir('/contratos/novo', [('nome', 'Obra Um'), ('cct', velha)])[1] == '/contratos'
+    assert contrato_novo(n, [('nome', 'Obra Um')])[0] == 400         # exige CCT
+    assert contrato_novo(n, [('nome', 'Obra Um'), ('cct', velha)])[1] == '/contratos'
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     relatorio = n.pedir('/relatorios?tipo=beneficios_contrato')[2]
@@ -819,7 +828,7 @@ def test_postos_folha_e_historico(servidor):
               ('c_mes_desconto', 'maio'), ('c_vencimento', 'dia 10'), ('c_clausula', '')]
     assert n.pedir(revisao, campos)[1].startswith('/convencoes/')
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Banco'), ('cct', primeira_cct(app))])
+    contrato_novo(n, [('nome', 'Banco'), ('cct', primeira_cct(app))])
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
 
@@ -943,8 +952,8 @@ def test_configuracoes_contrato_folha_busca_e_letra(servidor, tmp_path):
     n.pedir('/contratos/novo')
     campos = [('nome', 'Banco'), ('numero', 'CTR 118'), ('cliente', 'Cliente Ágil'), ('inicio', '01/01/2020'),
               ('fim', '01/01/2021'), ('cct', cid)]
-    assert n.pedir('/contratos/novo', [('nome', 'Banco'), ('fim', '31/02/2026'), ('cct', cid)])[0] == 400
-    assert n.pedir('/contratos/novo', campos)[1] == '/contratos'
+    assert contrato_novo(n, [('nome', 'Banco'), ('fim', '31/02/2026'), ('cct', cid)])[0] == 400
+    assert contrato_novo(n, campos)[1] == '/contratos'
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     ficha = f'/contratos/{kid}/ficha'
@@ -1340,7 +1349,7 @@ def test_atualizar_cct_destaca_guarda_historico_e_passa_contratos(servidor, monk
               ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '')]
     antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
     n.pedir('/contratos/novo')
-    assert n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', antiga)])[0] == 200
+    assert contrato_novo(n, [('nome', 'Contrato A'), ('cct', antiga)])[0] == 200
     with app.state.banco_de_teste.conectar() as c:
         contrato = c.um('SELECT contrato_id FROM contrato_convencao WHERE convencao_id = ?', (int(antiga),))
     assert contrato
@@ -1498,7 +1507,7 @@ def test_vincula_cct_cadastrada_depois_do_contrato(servidor):
     sid = cadastrar(n, '31/12/2099')                   # base: somente Água Preta
     primeira = primeira_cct(app)
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Obra'), ('cct', str(primeira))])
+    contrato_novo(n, [('nome', 'Obra'), ('cct', str(primeira))])
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
         aplicacao._gravar_postos(c, kid, [{'municipio': m, 'uf': 'PE', 'prefixo': '', 'dependencia': '',
@@ -1526,7 +1535,7 @@ def test_cadastra_e_exclui_posto_no_contrato(servidor):
     cadastrar(n, '31/12/2099')
     cct = primeira_cct(app)
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Obra'), ('cct', str(cct))])
+    contrato_novo(n, [('nome', 'Obra'), ('cct', str(cct))])
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     novo = f'/contratos/{kid}/postos/novo'
@@ -1670,7 +1679,7 @@ def test_edicao_simultanea_avisa_e_nao_sobrescreve(servidor):
 
     # contrato
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Banco'), ('cct', cid)])
+    contrato_novo(n, [('nome', 'Banco'), ('cct', cid)])
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
     k1 = versao(n.pedir(f'/contratos/{kid}')[2])
@@ -1695,7 +1704,7 @@ def test_contratos_passam_sozinhos_quando_a_nova_comeca(servidor):
              ('f_salario', '2.000,00'), ('f_clausula', '')]
     antiga = n.pedir(revisao, linha)[1].rsplit('/', 1)[1]
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Contrato A'), ('cct', antiga)])
+    contrato_novo(n, [('nome', 'Contrato A'), ('cct', antiga)])
     assert 'CCTs a vencer em 60 dias' in n.pedir('/')[2] and '<b>1</b><span>CCTs a vencer' in n.pedir('/')[2]
     caminho = f'/convencoes/{antiga}/atualizar/manual'
     tela = n.pedir(caminho)[2]
@@ -1809,7 +1818,7 @@ def test_padrao_ao_gravar_e_nos_cadastros_antigos(servidor):
     assert 'value="2%"' in n.pedir(f'/convencoes/{cct}/editar')[2]
     assert '<td>2%</td>' in n.pedir('/relatorios?tipo=contribuicoes')[2]
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'prefeitura de olinda'), ('cliente', 'município'), ('cct', str(cct))])
+    contrato_novo(n, [('nome', 'prefeitura de olinda'), ('cliente', 'município'), ('cct', str(cct))])
     with app.state.banco_de_teste.conectar() as c:
         assert c.um('SELECT nome, cliente FROM contratos') == {'nome': 'PREFEITURA DE OLINDA', 'cliente': 'MUNICÍPIO'}
 
@@ -2006,7 +2015,7 @@ def test_exportar_e_importar_sindicatos_entre_empresas(servidor):
               ('c_mes_desconto', 'maio'), ('c_vencimento', ''), ('c_clausula', '1')]
     antiga = n.pedir(revisao, campos)[1].rsplit('/', 1)[1]
     n.pedir('/contratos/novo')
-    n.pedir('/contratos/novo', [('nome', 'Contrato Secreto'), ('cct', antiga)])
+    contrato_novo(n, [('nome', 'Contrato Secreto'), ('cct', antiga)])
     n.pedir(f'/convencoes/{antiga}/atualizar')
     _, revisao, _ = n.pedir(f'/convencoes/{antiga}/atualizar', {}, TEXTO_PDF)
     n.pedir(revisao)
@@ -2341,7 +2350,7 @@ def test_telas_mostram_titulo_e_situacao_das_ccts(servidor):
                       ('b_beneficio', 'PAF'), ('b_valor', '55,77'), ('b_pago_pela_empresa', 'sim'),
                       ('b_parcela_empregado', ''), ('b_carga_horaria', ''), ('b_observacao', ''), ('b_clausula', '1')])
     cid = primeira_cct(app)
-    n.pedir('/contratos/novo', [('nome', 'Hospital'), ('cct', cid)])
+    contrato_novo(n, [('nome', 'Hospital'), ('cct', cid)])
     assert '<title>Contratos | Gestor Sindical</title>' in n.pedir('/contratos')[2]
     assert '<title>Relatórios | Gestor Sindical</title>' in n.pedir('/relatorios')[2]
     lista = n.pedir('/contratos')[2]
@@ -2367,37 +2376,43 @@ def test_contrato_escolhe_beneficios_e_adicionais_cotados(servidor):
                       ('tem_adicionais', '1'), ('a_adicional', 'Quebra de caixa'), ('a_valor', '150,00'), ('a_base', ''),
                       ('a_quem_recebe', 'Caixa'), ('a_observacao', ''), ('a_clausula', '3')])
     cid = primeira_cct(app)
-    n.pedir('/contratos/novo', [('nome', 'Hospital'), ('cct', cid)])
+    # Passo 1: dados e CCTs. Nada é salvo ainda; o passo 2 mostra os benefícios e adicionais.
+    status, caminho, passo2 = n.pedir('/contratos/novo', [('nome', 'Hospital'), ('cct', cid)])
+    assert caminho.startswith('/contratos/novo/itens/') and 'Salvar contrato' in passo2
+    assert 'Quebra de caixa' in passo2 and 'Plano odontológico' in passo2 and passo2.count('name="usa"') == 3
+    with app.state.banco_de_teste.conectar() as c:
+        assert c.um('SELECT COUNT(*) AS n FROM contratos')['n'] == 0
+    todos = re.findall(r'name="usa" value="([^"]+)"', passo2)
+    assert len(todos) == 3
+    deixa = [('usa', m) for m in todos if 'planoodontologico' not in m.lower() and 'quebradecaixa' not in m.lower()]
+    assert len(deixa) == 1
+    assert n.pedir(caminho, deixa)[1] == '/contratos'
     with app.state.banco_de_teste.conectar() as c:
         kid = c.um('SELECT id FROM contratos')['id']
-    edicao = n.pedir(f'/contratos/{kid}')[2]
-    assert 'Benefícios e adicionais cotados neste contrato' in edicao and 'Quebra de caixa' in edicao
-    assert edicao.count('name="usa"') == 3 and 'name="usa" value' in edicao
+        assert c.um('SELECT COUNT(*) AS n FROM contrato_item_fora')['n'] == 2
+    assert n.pedir(caminho)[0] == 404                              # o rascunho foi usado
+    marcas = n.pedir(f'/contratos/{kid}/itens')[2]
+    assert marcas.count('name="usa"') == 3 and marcas.count(' checked') == 1
 
     def relatorio(tipo, extra=''):
         return n.pedir(f'/relatorios?tipo={tipo}&contrato={kid}{extra}')[2]
 
-    assert 'Plano odontológico' in relatorio('beneficios_contrato')       # tudo vale até desmarcar
-    marcados = [('usa', m) for m in re.findall(r'name="usa" value="([^"]+)"', edicao)
-                if 'planoodontologico' not in m.lower() and 'quebradecaixa' not in m.lower()]
-    assert len(marcados) == 1
-    status, _, _ = n.pedir(f'/contratos/{kid}', [('nome', 'Hospital'), ('cct', cid), ('itens_enviados', '1'),
-                                                   *marcados])
-    assert status == 200
     beneficios = relatorio('beneficios_contrato')
     assert 'PAF' in beneficios and 'Plano odontológico' not in beneficios
     assert 'Quebra de caixa' not in relatorio('adicionais_contrato')
     assert 'Plano odontológico' in relatorio('beneficios_contrato', '&itens=fora')
     assert 'PAF' not in relatorio('beneficios_contrato', '&itens=fora')
-    todos = relatorio('beneficios_contrato', '&itens=todos')
-    assert 'PAF' in todos and 'Plano odontológico' in todos and 'Cotado no contrato' in todos
+    tudo = relatorio('beneficios_contrato', '&itens=todos')
+    assert 'PAF' in tudo and 'Plano odontológico' in tudo and 'Cotado no contrato' in tudo
     assert 'Quebra de caixa' in relatorio('adicionais_contrato', '&itens=todos')
     assert 'name="itens"' in n.pedir('/relatorios?tipo=adicionais_contrato')[2]
     assert 'name="itens"' not in n.pedir('/relatorios?tipo=beneficios')[2]
     ficha = n.pedir(f'/contratos/{kid}/ficha')[2]
-    assert '3 fora' not in ficha and 'fora da cotação' in ficha
-    # A escolha continua valendo ao reabrir o contrato.
-    assert n.pedir(f'/contratos/{kid}')[2].count(' checked') < n.pedir(f'/contratos/{kid}')[2].count('name="usa"') + 5
+    assert 'fora da cotação' in ficha
+    # Pela página do contrato já salvo: voltar a cotar tudo.
+    assert n.pedir(f'/contratos/{kid}/itens', [('usa', m) for m in todos])[1] == f'/contratos/{kid}/ficha'
+    assert 'Plano odontológico' in relatorio('beneficios_contrato') and 'Quebra de caixa' in relatorio('adicionais_contrato')
+    assert f'/contratos/{kid}/itens' in n.pedir(f'/contratos/{kid}')[2]
     n.pedir(f'/contratos/{kid}/excluir')
     assert n.pedir(f'/contratos/{kid}/excluir', {})[0] == 200
     with app.state.banco_de_teste.conectar() as c:

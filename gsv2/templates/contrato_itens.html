@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block caminho %}<a href="/contratos">Contratos</a>{% if novo %}<span>Novo contrato</span>{% else %}<a href="/contratos/{{ k.id }}/ficha">{{ k.nome }}</a><span>Benefícios e adicionais</span>{% endif %}{% endblock %}
+{% block conteudo %}
+<div class="topo"><div><h1>Benefícios e adicionais{{ ' do contrato' if not novo }}</h1>
+  <p>{{ 'Contrato ' ~ k.nome ~ ' (ainda não salvo)' if novo else k.nome }}. Nem tudo o que a CCT traz é cotado no contrato: desmarque o que <b>não</b> vale aqui. A escolha vale também quando a CCT for atualizada.</p></div></div>
+{% if erro %}<div class="mensagem erro" role="alert">{{ erro }}</div>{% endif %}
+{% set pode = novo or pode_editar %}
+<form class="cartao" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if itens %}
+  <p class="acoes sem-impressao"><input data-filtra="itens-pagina" data-sem-enviar placeholder="Filtrar por sindicato, benefício ou adicional" aria-label="Filtrar benefícios e adicionais">
+    {% if pode %}<button type="button" class="secundario pequeno" data-marcar="todos">Marcar todos</button><button type="button" class="secundario pequeno" data-marcar="nenhum">Desmarcar todos</button>{% endif %}</p>
+  <div id="itens-pagina">
+  {% for x in k.vinculos %}{% set lista = itens|selectattr('sindicato.id', 'equalto', x.sindicato.id)|list %}
+  <h2>{{ x.sindicato.apelido }} <span class="suave">{% for v in x.ccts %}{{ v.nome_curto }}{{ ', ' if not loop.last }}{% endfor %}</span></h2>
+  {% if lista %}<div class="rolagem"><table class="itens-tabela"><thead><tr><th>Cotado</th><th>Tipo</th><th>Item</th><th>Valor</th><th>CCT</th><th>Cláusula</th></tr></thead><tbody>
+  {% for i in lista %}<tr><td><input class="caixa" type="checkbox" name="usa" value="{{ i.valor_marca }}" id="u{{ i.sindicato.id }}-{{ loop.index }}" {{ 'checked' if i.usado }} {{ 'disabled' if not pode }}></td>
+    <td>{{ 'Benefício' if i.tipo == 'beneficio' else 'Adicional' }}</td>
+    <td><label for="u{{ i.sindicato.id }}-{{ loop.index }}">{{ i.nome }}</label>{% if i.detalhe %}<br><span class="suave">{{ i.detalhe }}</span>{% endif %}{% if i.aguardando %} <span class="selo conferir">Aguardando exclusão</span>{% endif %}</td>
+    <td>{{ i.valor or 'Sem valor' }}</td><td>{{ i.cct.nome_curto }}</td><td class="num">{{ i.clausula }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}<p class="suave">Esta CCT não tem benefícios nem adicionais cadastrados.</p>{% endif %}
+  {% endfor %}
+  </div>
+  {% else %}<p class="suave">As CCTs deste contrato não têm benefícios nem adicionais cadastrados.</p>{% endif %}
+  <p class="acoes">{% if pode %}<button>{{ 'Salvar contrato' if novo else 'Salvar escolha' }}</button>{% endif %}
+    {% if novo %}<button class="secundario" name="acao" value="descartar" formnovalidate>Descartar e voltar</button>{% else %}<a class="botao secundario" href="/contratos/{{ k.id }}/ficha">Voltar</a>{% endif %}</p>
+</form>
+{% endblock %}
