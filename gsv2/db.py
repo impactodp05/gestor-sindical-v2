@@ -85,6 +85,11 @@ TABELAS = (
         contrato_id INTEGER NOT NULL REFERENCES contratos(id),
         convencao_id INTEGER NOT NULL REFERENCES convencoes(id),
         PRIMARY KEY (contrato_id, convencao_id))''',
+    # Benefícios e adicionais das CCTs que o contrato NÃO cota (o que não está aqui vale).
+    '''CREATE TABLE IF NOT EXISTS contrato_item_fora (
+        contrato_id INTEGER NOT NULL REFERENCES contratos(id), sindicato_id INTEGER NOT NULL,
+        tipo TEXT NOT NULL, item TEXT NOT NULL,
+        PRIMARY KEY (contrato_id, sindicato_id, tipo, item))''',
     '''CREATE TABLE IF NOT EXISTS municipios (
         id {pk}, codigo_ibge TEXT NOT NULL, nome TEXT NOT NULL, uf TEXT NOT NULL,
         chave TEXT NOT NULL UNIQUE)''',

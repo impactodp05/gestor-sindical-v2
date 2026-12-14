@@ -8,7 +8,7 @@ from pathlib import Path
 
 TABELAS = ('usuarios', 'sindicatos', 'convencoes', 'contratos', 'municipios', 'contrato_sindicato',
            'contrato_convencao', 'convencao_municipio', 'contrato_posto', 'contrato_municipio_cct', 'historico',
-           'configuracoes', 'folha_conferida')
+           'configuracoes', 'folha_conferida', 'contrato_item_fora')
 
 
 def _copiar(origem, destino):

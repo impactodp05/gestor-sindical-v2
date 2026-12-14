@@ -5,6 +5,7 @@ import io
 import re
 from decimal import Decimal, InvalidOperation
 
+from gsv2 import itens_contrato as itc
 from gsv2.postos import cobre_o_posto
 from gsv2.dados import (FILIADOS, PERIODICIDADES, beneficio_no_mes, forma_do_beneficio, pagamento_do_beneficio, chave, com_pct, com_reais, data_iso, decimo_terceiro, meses_da_contribuicao, meses_do_ano, valor_do_beneficio,
                         valor_da_contribuicao, valor_e_teto)
@@ -12,11 +13,13 @@ from gsv2.dados import (FILIADOS, PERIODICIDADES, beneficio_no_mes, forma_do_ben
 # código: (nome, usa filtro de contrato, usa filtro de mês)
 TIPOS = {
     'beneficios': ('Benefícios por sindicato', False, True),
+    'adicionais': ('Adicionais por sindicato', False, False),
     'contribuicoes': ('Contribuições por sindicato', False, True),
     'pisos': ('Funções e salários por sindicato', False, False),
     'folha': ('Folha do mês', True, True),
     'sindicatos_contrato': ('Sindicatos e CCTs por contrato', True, False),
     'beneficios_contrato': ('Benefícios por contrato', True, True),
+    'adicionais_contrato': ('Adicionais por contrato', True, False),
     'contribuicoes_contrato': ('Contribuições por contrato', True, True),
     'pisos_contrato': ('Funções e salários por contrato', True, False),
     'postos': ('Postos e municípios por contrato', True, False),
@@ -31,13 +34,16 @@ NOTAS = {
                 'benefícios são ligados pelo nome.',
 }
 GRUPOS = (
-    ('Sindicatos e CCTs', ('beneficios', 'contribuicoes', 'pisos', 'reajuste')),
-    ('Contratos', ('folha', 'sindicatos_contrato', 'beneficios_contrato', 'contribuicoes_contrato',
+    ('Sindicatos e CCTs', ('beneficios', 'adicionais', 'contribuicoes', 'pisos', 'reajuste')),
+    ('Contratos', ('folha', 'sindicatos_contrato', 'beneficios_contrato', 'adicionais_contrato', 'contribuicoes_contrato',
                    'pisos_contrato', 'postos')),
     ('Prazos e acompanhamento', ('vencimentos', 'pendencias')),
 )
 # Relatórios por sindicato que podem mostrar só as CCTs escolhidas em contratos.
-COM_VINCULO = ('beneficios', 'contribuicoes', 'pisos')
+COM_VINCULO = ('beneficios', 'adicionais', 'contribuicoes', 'pisos')
+# Relatórios por contrato que separam o que o contrato cota do que a CCT traz e ele não usa.
+COM_ITENS = ('beneficios_contrato', 'adicionais_contrato')
+ITENS = (('cotados', 'Só os cotados no contrato'), ('fora', 'Só os não cotados'), ('todos', 'Todos da CCT'))
 CCT = ('Sindicato', 'CCT', 'Registro MTE', 'Vigência')
 
 
@@ -46,9 +52,9 @@ def _cct(s, v):
             f"{v['vigencia_inicio']} a {v['vigencia_fim']}"]
 
 
-def _beneficios(v, mes):
+def _beneficios(v, mes, entra=None):
     for b in v['conteudo']['beneficios']:
-        if not beneficio_no_mes(b, mes):
+        if not beneficio_no_mes(b, mes) or (entra and not entra('beneficio', b)):
             continue
         unico = b.get('pagamento') in ('data', 'semestral', 'anual', 'ocorrencia') and b.get('periodicidade') == 'dia'
         yield [b['beneficio'], b['valor'], com_pct(b.get('percentual', '')),
@@ -56,6 +62,14 @@ def _beneficios(v, mes):
                pagamento_do_beneficio(b), forma_do_beneficio(b), b.get('data_limite', ''),
                com_reais(b.get('parcela_empregado', '')), b.get('carga_horaria', ''), b.get('observacao', ''),
                b.get('clausula', '')]
+
+
+def _adicionais(v, mes, entra=None):
+    for a in v['conteudo'].get('adicionais') or []:
+        if entra and not entra('adicional', a):
+            continue
+        yield [a['adicional'], a.get('quem_recebe', ''), valor_do_beneficio(a), com_pct(a.get('percentual', '')),
+               a.get('base', ''), a.get('observacao', ''), a.get('clausula', '')]
 
 
 def _contribuicoes(v, mes, quem=''):
@@ -78,6 +92,8 @@ def _pisos(v, mes):
 DETALHES = {
     'beneficios': (('Benefício', 'Valor (R$)', '%', 'Valor por', 'Pago', 'Forma de pagamento', 'Pagamento até', 'Desconto do empregado', 'Carga horária', 'Observação', 'Cláusula'),
                    _beneficios),
+    'adicionais': (('Adicional', 'Quem recebe', 'Valor', '%', 'Base de cálculo', 'Observação', 'Cláusula'),
+                   _adicionais),
     'contribuicoes': (('Contribuição', 'Devida por', 'Desconta de filiados', 'Valor (R$)', '%', 'Teto (R$)', 'Mês do desconto', '13º salário', 'Vencimento',
                        'Cláusula'), _contribuicoes),
     'pisos': (('Função', 'CBO', 'Salário (R$)'), _pisos),
@@ -121,7 +137,8 @@ def _folha(escolhidos, sindicato, mes):
                                    c.get('clausula', '')])
                 if mes <= 12:
                     for b in v['conteudo']['beneficios']:
-                        if b.get('parcela_empregado') and beneficio_no_mes(b, mes):
+                        if b.get('parcela_empregado') and beneficio_no_mes(b, mes) \
+                                and itc.usado(k, s['id'], 'beneficio', b):
                             linhas.append([*inicio, 'Desconto de benefício', b['beneficio'],
                                            com_reais(b['parcela_empregado']), '', b.get('clausula', '')])
     return ['Contrato', 'Sindicato', 'CCT', 'Situação da CCT', 'O que fazer', 'Item', 'Valor', 'Vencimento',
@@ -187,7 +204,7 @@ def _reajuste(unioes, convencoes, sindicato):
 
 
 def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=0, postos=(), cobre=None, indicados=None,
-          quem=''):
+          quem='', itens='cotados'):
     """`convencoes` já traz 'substituida' e 'situacao'; `contratos` já filtrados por situação."""
     unioes = {s['id']: s for s in sindicatos}
     atuais = sorted((v for v in convencoes if not v['substituida'] and (not sindicato or v['sindicato_id'] == sindicato)),
@@ -234,13 +251,24 @@ def gerar(tipo, sindicatos, convencoes, contratos, sindicato=0, contrato=0, mes=
     if base in DETALHES:
         colunas, linhas_de = detalhe(base)
         linhas = []
+        itens = itens if itens in dict(ITENS) else 'cotados'
+        separa = tipo in COM_ITENS
         for k in escolhidos:
             for x in k['vinculos']:
                 if sindicato and x['sindicato']['id'] != sindicato:
                     continue
+                sid = x['sindicato']['id']
                 for v in x['ccts']:
-                    linhas += [[k['nome'], *_cct(x['sindicato'], v), *linha] for linha in linhas_de(v, mes)]
-        return ['Contrato', *CCT, *colunas], linhas
+                    if not separa:
+                        linhas += [[k['nome'], *_cct(x['sindicato'], v), *linha] for linha in linhas_de(v, mes)]
+                        continue
+                    for situacao in ((True, False) if itens == 'todos' else (itens == 'cotados',)):
+                        def entra(t, x_, situacao=situacao, k=k, sid=sid):
+                            return itc.usado(k, sid, t, x_) == situacao
+                        linhas += [[k['nome'], *_cct(x['sindicato'], v), *linha,
+                                    *(['Sim' if situacao else 'Não'] if itens == 'todos' else [])]
+                                   for linha in linhas_de(v, mes, entra)]
+        return ['Contrato', *CCT, *colunas, *(['Cotado no contrato'] if separa and itens == 'todos' else [])], linhas
 
     if tipo == 'vencimentos':
         linhas = []
