@@ -199,11 +199,18 @@ def _enviar(corpo: dict) -> dict:
         try:
             return _enviar_uma_vez(corpo)
         except _Sobrecarga as e:
+            if e.rede:
+                raise ErroIA('Não consegui falar com o Gemini (rede ou demora), mesmo tentando duas vezes. '
+                             'Use "Ler com IA" de novo em alguns minutos.') from e
             raise ErroIA('O Gemini está sobrecarregado agora. Tente de novo em alguns minutos.') from e
 
 
 class _Sobrecarga(Exception):
-    pass
+    """Falha passageira (503/500 ou rede): vale tentar de novo."""
+
+    def __init__(self, rede=False):
+        super().__init__()
+        self.rede = rede
 
 
 ESPERA = 5
@@ -233,7 +240,9 @@ def _enviar_uma_vez(corpo: dict) -> dict:
             raise ErroIA(f'O modelo "{modelo()}" não existe mais no Gemini. Ajuste GEMINI_MODELO.') from e
         raise ErroIA(f'O Gemini respondeu com erro {e.code}. Tente de novo mais tarde.') from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ErroIA('Não consegui falar com o Gemini (rede ou demora). Tente de novo mais tarde.') from e
+        # O motivo vai para o registro do servidor (sem a chave, que só vai no cabeçalho).
+        REGISTRO.warning('Gemini: falha de rede (%s: %s)', type(e).__name__, getattr(e, 'reason', e))
+        raise _Sobrecarga(rede=True) from e
 
 
 def _erro_do_google(e) -> tuple:
