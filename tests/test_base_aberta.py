@@ -127,6 +127,10 @@ def test_busca_na_tela_e_revisao(servidor, monkeypatch):
     assert 'value="atualizar:' in tela and ' selected>Atualizar a CCT ASSEIO, 2020' in tela
     assert 'atualizado pelo Ministério em 25/01/2027' in tela
     assert 'PE000012/2027' not in tela                   # acordo coletivo
+    # o resultado da busca não repete o texto das cláusulas (só o da abrangência)
+    with app.state.banco_de_teste.conectar() as c:
+        achado = aplicacao._ler_busca(c)['achados']['PE000010/2027']
+    assert {x['titulo'] for x in achado['clausulas'] if 'z' in x} == {'ABRANGÊNCIA'}
     cid = primeira_cct(app)
     _, caminho, tela = n.pedir('/mediador/revisar', {'registro': 'PE000010/2027', 'sindicato': '1',
                                                      'destino': f'atualizar:{cid}'})
