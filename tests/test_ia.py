@@ -183,3 +183,20 @@ def test_falha_de_rede_tenta_de_novo_e_depois_avisa(monkeypatch):
     with pytest.raises(ia.ErroIA, match='rede ou demora'):
         ia.ler(CLAUSULAS)
     assert len(tentativas) == 2
+
+
+def test_demora_do_modelo_principal_cai_no_reserva(monkeypatch):
+    import io
+    monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
+    monkeypatch.delenv('GEMINI_MODELO', raising=False)
+    monkeypatch.setattr(ia, 'ESPERA', 0)
+    pedidos = []
+
+    def responde(pedido, **k):
+        pedidos.append(pedido.full_url)
+        if len(pedidos) == 1:
+            raise TimeoutError('demorou')
+        return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'text': '{}'}]}}]}).encode())
+    monkeypatch.setattr(ia.urllib.request, 'urlopen', responde)
+    ia.ler(CLAUSULAS)
+    assert ia.MODELO_PADRAO in pedidos[0] and ia.MODELO_RESERVA in pedidos[1]

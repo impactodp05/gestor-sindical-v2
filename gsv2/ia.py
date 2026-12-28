@@ -19,6 +19,8 @@ from gsv2.leitor import DINHEIRO, PERCENTUAL, sem_acento
 
 ENDERECO = 'https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent'
 MODELO_PADRAO = 'gemini-flash-latest'
+# Se o modelo principal demorar, estiver sobrecarregado ou sem cota, tenta o reserva, menor e mais rápido.
+MODELO_RESERVA = 'gemini-3.5-flash-lite'
 TEMPO = 120
 LIMITE_DE_TEXTO = 120_000         # caracteres enviados por leitura (cerca de 35 mil tokens)
 
@@ -37,6 +39,10 @@ def ativa() -> bool:
 
 def modelo() -> str:
     return os.environ.get('GEMINI_MODELO', '').strip() or MODELO_PADRAO
+
+
+def modelo_reserva() -> str:
+    return os.environ.get('GEMINI_MODELO_RESERVA', '').strip() or MODELO_RESERVA
 
 
 # ---------------------------------------------------------------- o que é enviado
@@ -171,9 +177,9 @@ ESQUEMA = {'type': 'OBJECT', 'required': ['beneficios', 'adicionais', 'contribui
     'propertyOrdering': ['beneficios', 'adicionais', 'contribuicoes', 'funcoes']}
 
 
-def _pensamento() -> dict:
+def _pensamento(nome='') -> dict:
     """Pouco raciocínio: com o padrão o modelo gastava a cota pensando e devolvia só um item."""
-    if modelo().startswith('gemini-2'):
+    if (nome or modelo()).startswith('gemini-2'):
         return {'thinkingBudget': 1024}
     return {'thinkingLevel': 'low'}
 
@@ -191,58 +197,69 @@ def montar_pedido(escolhidas, padrao=()) -> dict:
 
 # ---------------------------------------------------------------- chamada
 def _enviar(corpo: dict) -> dict:
-    """Envia o pedido; se o Gemini estiver sobrecarregado (503/500), tenta mais uma vez."""
+    """Envia o pedido ao modelo principal; se falhar por demora, sobrecarga ou cota, tenta o reserva."""
     try:
-        return _enviar_uma_vez(corpo)
-    except _Sobrecarga:
+        return _enviar_uma_vez(corpo, modelo())
+    except _Passageira:
         time.sleep(ESPERA)
+        reserva = modelo_reserva()
+        corpo = {**corpo, 'generationConfig': {**corpo['generationConfig'], 'thinkingConfig': _pensamento(reserva)}}
         try:
-            return _enviar_uma_vez(corpo)
-        except _Sobrecarga as e:
-            if e.rede:
-                raise ErroIA('Não consegui falar com o Gemini (rede ou demora), mesmo tentando duas vezes. '
-                             'Use "Ler com IA" de novo em alguns minutos.') from e
-            raise ErroIA('O Gemini está sobrecarregado agora. Tente de novo em alguns minutos.') from e
+            return _enviar_uma_vez(corpo, reserva)
+        except _Passageira as e:
+            raise ErroIA(e.mensagem) from e
 
 
-class _Sobrecarga(Exception):
-    """Falha passageira (503/500 ou rede): vale tentar de novo."""
+class _Passageira(Exception):
+    """Falha que vale tentar de novo com outro modelo; a mensagem é a que o usuário vê se nada der certo."""
 
-    def __init__(self, rede=False):
-        super().__init__()
-        self.rede = rede
+    def __init__(self, mensagem):
+        super().__init__(mensagem)
+        self.mensagem = mensagem
 
 
 ESPERA = 5
+REGISTRO = logging.getLogger('uvicorn.error')
 
 
-def _enviar_uma_vez(corpo: dict) -> dict:
+def _enviar_uma_vez(corpo: dict, nome: str) -> dict:
+    dados = json.dumps(corpo, ensure_ascii=False).encode()
     pedido = urllib.request.Request(
-        ENDERECO.format(modelo=modelo()), data=json.dumps(corpo, ensure_ascii=False).encode(),
+        ENDERECO.format(modelo=nome), data=dados,
         headers={'Content-Type': 'application/json', 'x-goog-api-key': chave()}, method='POST')
+    inicio = time.monotonic()
+    # No registro do servidor vai o motivo e o tempo (sem a chave, que só vai no cabeçalho).
+    REGISTRO.info('Gemini: enviando %d bytes ao modelo %s', len(dados), nome)
     try:
         with urllib.request.urlopen(pedido, timeout=TEMPO) as r:
-            return json.loads(r.read().decode())
+            resposta = json.loads(r.read().decode())
+        REGISTRO.info('Gemini: modelo %s respondeu em %.0f s', nome, time.monotonic() - inicio)
+        return resposta
     except urllib.error.HTTPError as e:
         motivo, mensagem = _erro_do_google(e)
+        REGISTRO.warning('Gemini: modelo %s, erro %s após %.0f s: %s %s', nome, e.code,
+                         time.monotonic() - inicio, motivo, mensagem)
         if motivo == 'API_KEY_INVALID':
             raise ErroIA('O Google não aceitou a chave GEMINI_API_KEY. Confira se ela foi colada inteira, '
                          'sem aspas nem espaços, e se foi criada no Google AI Studio.') from e
         if e.code == 429:
-            raise ErroIA('O limite gratuito do Gemini foi atingido. Tente de novo em alguns minutos '
-                         '(ou amanhã, se for o limite do dia).') from e
+            raise _Passageira('O limite gratuito do Gemini foi atingido. Tente de novo em alguns minutos '
+                              '(ou amanhã, se for o limite do dia).') from e
         if e.code in (400, 401, 403):
-            raise ErroIA(f'O Gemini recusou o pedido (código {e.code}, modelo "{modelo()}"). '
+            raise ErroIA(f'O Gemini recusou o pedido (código {e.code}, modelo "{nome}"). '
                          f'Resposta do Google: {mensagem or "sem detalhes"}') from e
-        if e.code in (500, 503):
-            raise _Sobrecarga() from e
+        if e.code in (500, 503, 504):
+            raise _Passageira('O Gemini está sobrecarregado: o serviço do Google está indisponível no momento '
+                              '(erro do lado deles), mesmo tentando o modelo reserva. Sua chave está certa. '
+                              'Use "Ler com IA" de novo mais tarde.') from e
         if e.code == 404:
-            raise ErroIA(f'O modelo "{modelo()}" não existe mais no Gemini. Ajuste GEMINI_MODELO.') from e
+            raise ErroIA(f'O modelo "{nome}" não existe mais no Gemini. Ajuste GEMINI_MODELO.') from e
         raise ErroIA(f'O Gemini respondeu com erro {e.code}. Tente de novo mais tarde.') from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        # O motivo vai para o registro do servidor (sem a chave, que só vai no cabeçalho).
-        REGISTRO.warning('Gemini: falha de rede (%s: %s)', type(e).__name__, getattr(e, 'reason', e))
-        raise _Sobrecarga(rede=True) from e
+        REGISTRO.warning('Gemini: modelo %s, falha de rede após %.0f s (%s: %s)', nome, time.monotonic() - inicio,
+                         type(e).__name__, getattr(e, 'reason', e))
+        raise _Passageira('Não consegui falar com o Gemini (rede ou demora), mesmo tentando duas vezes. '
+                          'Use "Ler com IA" de novo em alguns minutos.') from e
 
 
 def _erro_do_google(e) -> tuple:
@@ -253,9 +270,6 @@ def _erro_do_google(e) -> tuple:
         return '', ''
     motivo = next((d.get('reason', '') for d in erro.get('details') or [] if isinstance(d, dict) and d.get('reason')), '')
     return motivo, ' '.join(str(erro.get('message', '')).split())[:300]
-
-
-REGISTRO = logging.getLogger('uvicorn.error')
 
 
 def _ler_resposta(resposta: dict) -> dict:
