@@ -12,6 +12,13 @@ from gsv2.dados import ler_conteudo
 COLUNAS = ('id, sindicato_id, nome_completo, registro_mte, vigencia_inicio, vigencia_fim, data_base, '
            'ordem, busca, criado_em, md5(dados) AS marca')
 _LOTE = 50
+# No PostgreSQL o texto das cláusulas já é retirado no banco, para não trafegar (e mantém a ordem dos campos).
+_LEVE_NO_BANCO = '''(SELECT json_object_agg(d.key, CASE
+    WHEN d.key = 'clausulas' AND json_typeof(d.value) = 'array' THEN COALESCE((
+        SELECT json_agg(json_build_object('numero', x.v -> 'numero', 'ordinal', x.v -> 'ordinal',
+                                          'titulo', x.v -> 'titulo', 'grupo', x.v -> 'grupo') ORDER BY x.n)
+        FROM json_array_elements(d.value) WITH ORDINALITY AS x(v, n)), '[]'::json)
+    ELSE d.value END)::text FROM json_each(convencoes.dados::json) AS d)'''
 _guardados = {}            # (banco, id) -> (marca, conteúdo leve em JSON)
 _trava = threading.Lock()
 
@@ -29,10 +36,11 @@ def convencoes(c, where='', parametros=(), ordem='ordem DESC, id DESC'):
     origem = getattr(c, 'origem', '')
     with _trava:
         faltam = [v['id'] for v in linhas if _guardados.get((origem, v['id']), ('',))[0] != v['marca']]
+    coluna = _LEVE_NO_BANCO if getattr(c, 'postgres', False) else 'dados'
     for i in range(0, len(faltam), _LOTE):
         lote = faltam[i:i + _LOTE]
         marcas = ', '.join('?' * len(lote))
-        for x in c.todos(f'SELECT id, md5(dados) AS marca, dados FROM convencoes WHERE id IN ({marcas})', lote):
+        for x in c.todos(f'SELECT id, md5(dados) AS marca, {coluna} AS dados FROM convencoes WHERE id IN ({marcas})', lote):
             texto = json.dumps(leve(ler_conteudo(x['dados'])), ensure_ascii=False, separators=(',', ':'))
             with _trava:
                 _guardados[(origem, x['id'])] = (x['marca'], texto)

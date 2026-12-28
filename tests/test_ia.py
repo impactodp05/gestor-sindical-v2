@@ -190,13 +190,15 @@ def test_demora_do_modelo_principal_cai_no_reserva(monkeypatch):
     monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
     monkeypatch.delenv('GEMINI_MODELO', raising=False)
     monkeypatch.setattr(ia, 'ESPERA', 0)
-    pedidos = []
+    pedidos, esperas = [], []
 
     def responde(pedido, **k):
         pedidos.append(pedido.full_url)
+        esperas.append(k['timeout'])
         if len(pedidos) == 1:
             raise TimeoutError('demorou')
         return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'text': '{}'}]}}]}).encode())
     monkeypatch.setattr(ia.urllib.request, 'urlopen', responde)
     ia.ler(CLAUSULAS)
     assert ia.MODELO_PADRAO in pedidos[0] and ia.MODELO_RESERVA in pedidos[1]
+    assert esperas == [ia.TEMPO_PRINCIPAL, ia.TEMPO]

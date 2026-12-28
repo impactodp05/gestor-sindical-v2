@@ -66,7 +66,7 @@ def test_procura_so_os_sindicatos_cadastrados_e_junta_as_partes():
     cct = achados['PE000010/2027']
     assert set(cct['partes']) == {LABORAL, PATRONAL}                  # o patronal vem das outras linhas
     assert len(cct['clausulas']) == 4                                 # sem repetir por parte
-    assert 'R$ 35,00' in cct['clausulas'][1]['html']                  # quebra de linha dentro das aspas
+    assert 'R$ 35,00' in ba.html_da_clausula(cct['clausulas'][1])                  # quebra de linha dentro das aspas
     assert partes['PE000013/2027'] == {'12345678000199': 'NINGUÉM'}
 
 

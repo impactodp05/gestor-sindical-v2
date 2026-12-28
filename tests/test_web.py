@@ -2455,3 +2455,21 @@ def test_consulta_une_beneficios_iguais_de_ccts_diferentes(servidor, monkeypatch
     assert 'Campinas' in linha_paf.upper().title() or 'CAMPINAS' in linha_paf.upper()
     assert 'CAPITAL' in linha_paf.upper() and linha_paf.count('cl. 7') == 2
     assert html.count('<b>PAF</b>') == 1 and html.count('<b>Cesta básica</b>') == 2
+
+
+def test_lista_de_ccts_nao_traz_o_texto_das_clausulas(servidor):
+    from gsv2 import leves
+    app, base = servidor
+    n = logado(base)
+    sid = novo_sindicato(n)
+    _, revisao, _ = enviar_cct(n, sid)
+    n.pedir(revisao, [('acao', 'salvar'), ('identificacao', 'Asseio'), ('nome_completo', 'X'), ('registro_mte', ''),
+                      ('vigencia_inicio', '01/01/2026'), ('vigencia_fim', '31/12/2099'), ('data_base', '01/01'),
+                      ('municipios', 'Recife/PE')])
+    leves.esquecer()
+    with app.state.banco_de_teste.conectar() as c:
+        [v] = leves.convencoes(c)
+        inteiro = json.loads(c.um('SELECT dados FROM convencoes')['dados'])
+    assert inteiro['clausulas'] and list(v['conteudo']) == list(inteiro)
+    assert [x['titulo'] for x in v['conteudo']['clausulas']] == [x['titulo'] for x in inteiro['clausulas']]
+    assert all('texto' not in x for x in v['conteudo']['clausulas'])

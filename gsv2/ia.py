@@ -22,6 +22,7 @@ MODELO_PADRAO = 'gemini-flash-latest'
 # Se o modelo principal demorar, estiver sobrecarregado ou sem cota, tenta o reserva, menor e mais rápido.
 MODELO_RESERVA = 'gemini-3.5-flash-lite'
 TEMPO = 120
+TEMPO_PRINCIPAL = 45          # depois disso passa para o reserva, sem deixar a pessoa esperando
 LIMITE_DE_TEXTO = 120_000         # caracteres enviados por leitura (cerca de 35 mil tokens)
 
 
@@ -199,13 +200,13 @@ def montar_pedido(escolhidas, padrao=()) -> dict:
 def _enviar(corpo: dict) -> dict:
     """Envia o pedido ao modelo principal; se falhar por demora, sobrecarga ou cota, tenta o reserva."""
     try:
-        return _enviar_uma_vez(corpo, modelo())
+        return _enviar_uma_vez(corpo, modelo(), TEMPO_PRINCIPAL)
     except _Passageira:
         time.sleep(ESPERA)
         reserva = modelo_reserva()
         corpo = {**corpo, 'generationConfig': {**corpo['generationConfig'], 'thinkingConfig': _pensamento(reserva)}}
         try:
-            return _enviar_uma_vez(corpo, reserva)
+            return _enviar_uma_vez(corpo, reserva, TEMPO)
         except _Passageira as e:
             raise ErroIA(e.mensagem) from e
 
@@ -222,7 +223,7 @@ ESPERA = 5
 REGISTRO = logging.getLogger('uvicorn.error')
 
 
-def _enviar_uma_vez(corpo: dict, nome: str) -> dict:
+def _enviar_uma_vez(corpo: dict, nome: str, tempo: int) -> dict:
     dados = json.dumps(corpo, ensure_ascii=False).encode()
     pedido = urllib.request.Request(
         ENDERECO.format(modelo=nome), data=dados,
@@ -231,7 +232,7 @@ def _enviar_uma_vez(corpo: dict, nome: str) -> dict:
     # No registro do servidor vai o motivo e o tempo (sem a chave, que só vai no cabeçalho).
     REGISTRO.info('Gemini: enviando %d bytes ao modelo %s', len(dados), nome)
     try:
-        with urllib.request.urlopen(pedido, timeout=TEMPO) as r:
+        with urllib.request.urlopen(pedido, timeout=tempo) as r:
             resposta = json.loads(r.read().decode())
         REGISTRO.info('Gemini: modelo %s respondeu em %.0f s', nome, time.monotonic() - inicio)
         return resposta
