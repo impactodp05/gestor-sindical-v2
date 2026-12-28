@@ -177,12 +177,23 @@ ESQUEMA = {'type': 'OBJECT', 'required': ['beneficios', 'adicionais', 'contribui
     'funcoes': {'type': 'ARRAY', 'items': _FUNCAO}},
     'propertyOrdering': ['beneficios', 'adicionais', 'contribuicoes', 'funcoes']}
 
+# O modelo reserva é menor e tende a pular itens: recebe um roteiro de conferência.
+REFORCO = """
 
-def _pensamento(nome='') -> dict:
+Antes de responder, faça esta conferência:
+1. Percorra as cláusulas uma a uma, na ordem, sem pular nenhuma. Toda cláusula que paga, fornece ou desconta
+   algo tem de gerar pelo menos um item.
+2. Numa cláusula com vários valores (por jornada, função, cidade ou data especial), verifique cada valor.
+3. Confira se não faltou: vale em dobro ou extra em data específica, PLR ou PPR, cesta básica, seguro de
+   vida, auxílio funeral ou creche, e todas as contribuições (de empregados e de empresas).
+4. Releia valor, percentual, periodicidade e pagamento de cada item no texto da cláusula."""
+
+
+def _pensamento(nome='', nivel='low') -> dict:
     """Pouco raciocínio: com o padrão o modelo gastava a cota pensando e devolvia só um item."""
     if (nome or modelo()).startswith('gemini-2'):
         return {'thinkingBudget': 1024}
-    return {'thinkingLevel': 'low'}
+    return {'thinkingLevel': nivel}
 
 
 def montar_pedido(escolhidas, padrao=()) -> dict:
@@ -204,7 +215,10 @@ def _enviar(corpo: dict) -> dict:
     except _Passageira:
         time.sleep(ESPERA)
         reserva = modelo_reserva()
-        corpo = {**corpo, 'generationConfig': {**corpo['generationConfig'], 'thinkingConfig': _pensamento(reserva)}}
+        corpo = {**corpo,
+                 'systemInstruction': {'parts': [{'text': corpo['systemInstruction']['parts'][0]['text'] + REFORCO}]},
+                 'generationConfig': {**corpo['generationConfig'],
+                                      'thinkingConfig': _pensamento(reserva, 'medium')}}
         try:
             return _enviar_uma_vez(corpo, reserva, TEMPO)
         except _Passageira as e:
