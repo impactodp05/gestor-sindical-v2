@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 # Conexões PostgreSQL guardadas para reuso dentro do mesmo processo. Abrir uma conexão nova custa
 # várias idas e voltas até o servidor (TLS e senha); reusar custa uma só (o SELECT 1 de conferência).
-REUSO_MAXIMO = 4            # conexões paradas guardadas por banco
+REUSO_MAXIMO = 8            # conexões paradas guardadas por banco
 REUSO_SEGUNDOS = 240        # parada há mais tempo que isso é fechada (o Neon desliga após 5 min)
 _paradas = {}               # url -> [(conexão, quando foi devolvida)]
 _trava = threading.Lock()
@@ -135,6 +135,7 @@ def _md5(texto):
 class _Conexao:
     def __init__(self, con, postgres, origem=''):
         self._con, self._postgres = con, postgres
+        self.postgres = postgres
         self.origem = origem        # identifica o banco (para guardar em memória o que já foi lido dele)
 
     def executar(self, sql, parametros=()):

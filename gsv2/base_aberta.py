@@ -9,6 +9,7 @@ monta a mesma leitura que o PDF gera. Nada é gravado sem a revisão do usuário
 """
 from __future__ import annotations
 
+import base64
 import csv
 import ctypes
 import gc
@@ -22,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from datetime import date
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
@@ -214,9 +216,12 @@ def procurar(arquivo_zip, cnpjs, partes=None) -> dict:
             if not nome.lower().endswith('.csv'):
                 continue
             with z.open(nome) as binario:
-                texto = b''.join(_linhas_dos_cnpjs(binario, cnpjs, partes)).decode('utf-8-sig', errors='replace')
-            for r in csv.DictReader(io.StringIO(texto, newline=''), delimiter=';'):
-                _acrescentar(achados, r)
+                # Um registro por vez, sem juntar tudo num texto só: poupa memória no servidor.
+                linhas = (linha for n, pedaco in enumerate(_linhas_dos_cnpjs(binario, cnpjs, partes))
+                          for linha in io.StringIO(pedaco.decode('utf-8-sig' if not n else 'utf-8',
+                                                                 errors='replace'), newline=''))
+                for r in csv.DictReader(linhas, delimiter=';'):
+                    _acrescentar(achados, r)
     _decodificar_partes(partes)
     for registro, i in list(achados.items()):
         if 'ACORDO' in sem_acento(i['tipo']):
@@ -242,9 +247,28 @@ def _acrescentar(achados, r):
             'partes': {}, 'clausulas': []}
     i['partes'].setdefault(so_digitos(r.get('NRCNPJ')), ' '.join((r.get('NORazaoSocial') or '').split()))
     clausula = {'titulo': ' '.join((r.get('NOTituloClausula') or '').split()), 'grupo': (r.get('NOGrupo') or '').strip(),
-                'subgrupo': (r.get('NOSubGrupo') or '').strip(), 'html': r.get('DSClausula') or ''}
-    if not any(c['titulo'] == clausula['titulo'] and c['html'] == clausula['html'] for c in i['clausulas']):
+                'subgrupo': (r.get('NOSubGrupo') or '').strip(), 'z': _comprimir(r.get('DSClausula') or '')}
+    if not any(c['titulo'] == clausula['titulo'] and c['z'] == clausula['z'] for c in i['clausulas']):
         i['clausulas'].append(clausula)
+
+
+# O texto das cláusulas fica compactado enquanto a busca junta os meses: aberto, passava
+# dos 512 MB do servidor gratuito e o sistema reiniciava.
+def _comprimir(texto: str) -> str:
+    return base64.b64encode(zlib.compress(texto.encode(), 6)).decode()
+
+
+def html_da_clausula(c: dict) -> str:
+    return zlib.decompress(base64.b64decode(c['z'])).decode() if 'z' in c else c['html']
+
+
+def compactar(achados: dict) -> dict:
+    """Compacta achados guardados por versões anteriores."""
+    for i in achados.values():
+        for c in i['clausulas']:
+            if 'html' in c:
+                c['z'] = _comprimir(c.pop('html'))
+    return achados
 
 
 def _data(texto):
@@ -353,7 +377,7 @@ def montar_clausulas(instrumento):
     """Cláusulas no formato do leitor de PDF, na ordem do documento do Mediador."""
     clausulas, tabelas = [], []
     for n, c in enumerate(sorted(instrumento['clausulas'], key=_ordem), start=1):
-        linhas, quadros = texto_da_clausula(c['html'])
+        linhas, quadros = texto_da_clausula(html_da_clausula(c))
         clausulas.append({
             'numero': n, 'ordinal': ordinal(n), 'titulo': c['titulo'].upper(),
             'grupo': c['subgrupo'] or c['grupo'], 'inicio': (n, 0),

@@ -1,6 +1,7 @@
 """Gestor Sindical V2: aplicação web."""
 import base64
 import hashlib
+import asyncio
 import json
 import os
 import secrets
@@ -172,8 +173,7 @@ def _banco_da_empresa(central, empresa):
 
 def protegido(funcao):
     """Exige login, escolhe o banco da empresa da sessão e confere a permissão em toda requisição."""
-    @wraps(funcao)
-    async def interna(request):
+    async def atender(request):
         central = request.app.state.central
         eid, uid = request.session.get('eid'), request.session.get('uid')
         empresa = central.empresa(eid) if eid and uid else None
@@ -195,6 +195,15 @@ def protegido(funcao):
             raise HTTPException(403, 'Seu usuário não tem autorização para esta ação. Fale com o administrador.')
         passar_contratos_agendados(banco)
         return await funcao(request)
+
+    @wraps(funcao)
+    async def interna(request):
+        if request.method != 'GET':
+            return await atender(request)
+        # Telas de consulta rodam fora do laço principal: a espera pelo banco de um usuário não
+        # trava os outros. O limite evita que muitas telas juntas estourem a memória.
+        async with request.app.state.paginas:
+            return await run_in_threadpool(lambda: asyncio.run(atender(request)))
     return interna
 
 
@@ -530,6 +539,7 @@ def _passar_contratos(c, contratos, de, para):
 
 _AGENDADOS_CONFERIDOS = {}         # banco -> (dia, momento) da última conferência
 AGENDADOS_INTERVALO = 30 * 60      # segundos
+_AGENDADOS_TRAVA = threading.Lock()
 
 
 def passar_contratos_agendados(banco):
@@ -538,10 +548,11 @@ def passar_contratos_agendados(banco):
     Conferido na primeira tela do dia e depois a cada 30 minutos, não a cada requisição: a
     conferência percorre o conteúdo de todas as CCTs no banco."""
     hoje = date.today().isoformat()
-    dia, quando = _AGENDADOS_CONFERIDOS.get(banco.url, ('', 0.0))
-    if dia == hoje and time.monotonic() - quando < AGENDADOS_INTERVALO:
-        return
-    _AGENDADOS_CONFERIDOS[banco.url] = (hoje, time.monotonic())
+    with _AGENDADOS_TRAVA:           # duas telas ao mesmo tempo não conferem duas vezes
+        dia, quando = _AGENDADOS_CONFERIDOS.get(banco.url, ('', 0.0))
+        if dia == hoje and time.monotonic() - quando < AGENDADOS_INTERVALO:
+            return
+        _AGENDADOS_CONFERIDOS[banco.url] = (hoje, time.monotonic())
     with banco.conectar() as c:
         for v in c.todos("SELECT id, dados FROM convencoes WHERE ordem <> '' AND ordem <= ? AND dados LIKE ?",
                          (hoje, '%"mover_ao_iniciar": true%')):
@@ -1685,7 +1696,7 @@ def _arquivo_ja_lido(banco, arquivo, cnpjs):
             not set(cnpjs) <= set(json.loads(guardado['cnpjs'])):
         return None
     partes = {r: dict.fromkeys(lista, '') for r, lista in json.loads(guardado['partes']).items()}
-    return json.loads(guardado['achados']), partes
+    return ba.compactar(json.loads(guardado['achados'])), partes
 
 
 def _guardar_arquivo_lido(banco, arquivo, cnpjs, achados, partes):
@@ -2883,8 +2894,6 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
     primeira: dados da primeira empresa (nome, cnpj e, se o banco principal estiver vazio, usuario e
     senha do administrador dela), usados só enquanto não houver empresa cadastrada.
     """
-    import asyncio
-
     if desenvolvimento is None:
         desenvolvimento = os.environ.get('GSV2_DEV') == '1'
     url = url or os.environ.get('DATABASE_URL') or ('sqlite:///gsv2.db' if desenvolvimento else '')
@@ -2991,4 +3000,5 @@ def criar_app(url=None, chave=None, admin=None, desenvolvimento=None, primeira=N
     app.state.central = central
     app.state.tentativas = Tentativas()
     app.state.fila = asyncio.Semaphore(1)
+    app.state.paginas = asyncio.Semaphore(8)
     return app
