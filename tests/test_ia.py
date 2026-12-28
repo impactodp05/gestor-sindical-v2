@@ -168,3 +168,18 @@ def test_forma_de_pagamento_da_ia_so_aceita_valores_conhecidos():
     b = ia._beneficio_da_ia({'nome': 'Vale', 'forma_pagamento': 'cartao_gift'}, '10')
     assert b['forma_pagamento'] == 'cartao_gift'
     assert ia._beneficio_da_ia({'nome': 'Vale', 'forma_pagamento': 'pix'}, '10')['forma_pagamento'] == ''
+
+
+def test_falha_de_rede_tenta_de_novo_e_depois_avisa(monkeypatch):
+    import urllib.error
+    monkeypatch.setenv('GEMINI_API_KEY', 'chave-de-teste')
+    monkeypatch.setattr(ia, 'ESPERA', 0)
+    tentativas = []
+
+    def cai(*a, **k):
+        tentativas.append(1)
+        raise TimeoutError('demorou')
+    monkeypatch.setattr(ia.urllib.request, 'urlopen', cai)
+    with pytest.raises(ia.ErroIA, match='rede ou demora'):
+        ia.ler(CLAUSULAS)
+    assert len(tentativas) == 2
