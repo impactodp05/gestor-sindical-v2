@@ -262,6 +262,14 @@ def html_da_clausula(c: dict) -> str:
     return zlib.decompress(base64.b64decode(c['z'])).decode() if 'z' in c else c['html']
 
 
+def resumir(instrumento: dict, arquivo: str) -> dict:
+    """O que a lista de resultados precisa. O texto das cláusulas fica só no arquivo já lido
+    (guardado no banco): com muitos resultados, juntar tudo chegava perto dos 512 MB."""
+    clausulas = [c if 'ABRANGENCIA' in sem_acento(c['titulo']) else {'titulo': c['titulo']}
+                 for c in instrumento['clausulas']]
+    return dict(instrumento, clausulas=clausulas, arquivo=arquivo)
+
+
 def compactar(achados: dict) -> dict:
     """Compacta achados guardados por versões anteriores."""
     for i in achados.values():

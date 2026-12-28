@@ -1734,7 +1734,8 @@ def _rodar_busca(banco, busca, cnpjs, registros):
                 ba.devolver_memoria()
             for registro, i in do_arquivo.items():
                 if set(i['partes']) & set(cnpjs):
-                    achados.setdefault(registro, i)        # o mais recente primeiro
+                    if registro not in achados:            # o mais recente primeiro
+                        achados[registro] = ba.resumir(i, arquivo['nome'])
             for registro, p in partes_do_arquivo.items():
                 if registro in registros or registro in do_arquivo:
                     partes.setdefault(registro, set()).update(p)
@@ -1745,6 +1746,15 @@ def _rodar_busca(banco, busca, cnpjs, registros):
     except Exception as e:      # o erro aparece na tela; nada foi gravado nas CCTs
         busca.update(estado='erro', erro=f'Não consegui ler a base aberta: {e}'[:400])
     _gravar_busca(banco, busca)
+
+
+def _instrumento_completo(c, resumo):
+    """O resultado da busca com o texto das cláusulas, lido do arquivo guardado."""
+    if not resumo or 'arquivo' not in resumo:       # busca feita antes: já veio completa
+        return resumo
+    guardado = c.um('SELECT achados FROM base_aberta_arquivos WHERE nome = ?', (resumo['arquivo'],))
+    instrumento = json.loads(guardado['achados']).get(resumo['registro']) if guardado else None
+    return ba.compactar({resumo['registro']: instrumento})[resumo['registro']] if instrumento else None
 
 
 def _registros_conhecidos(convencoes):
@@ -1834,7 +1844,7 @@ async def mediador_revisar(request):
     banco = request.state.banco
     with banco.conectar() as c:
         busca = _ler_busca(c)
-        instrumento = (busca or {}).get('achados', {}).get(registro)
+        instrumento = _instrumento_completo(c, (busca or {}).get('achados', {}).get(registro))
         s = c.um('SELECT * FROM sindicatos WHERE id = ?', (form.get('sindicato'),)) \
             if str(form.get('sindicato', '')).isdigit() else None
         if not instrumento or not s or d.so_digitos(s['cnpj']) not in instrumento['partes']:
